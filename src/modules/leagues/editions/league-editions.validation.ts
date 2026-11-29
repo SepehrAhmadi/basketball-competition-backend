@@ -3,14 +3,9 @@ import { z } from "zod";
 import {
   optionalSearchSchema,
   paginationQuerySchema,
+  idField,
 } from "../../../shared/schemas.validation.ts";
 
-const idField = (example: number) =>
-  z.coerce
-    .number({ invalid_type_error: "The value must be a number" })
-    .int()
-    .positive()
-    .openapi({ example });
 
 export const editionIdParamSchema = z.object({
   editionId: idField(1),
@@ -50,9 +45,9 @@ export const publicLeagueEditionListQuerySchema = paginationQuerySchema.extend({
     .optional()
     .openapi({ example: 1 }),
   search: optionalSearchSchema.openapi({
-    example: "Ø¨Ø±ØªØ±",
+    example: "برتر",
     description:
-      "Series name contains. Trimmed, with Arabic ÙŠ/Ùƒ mapped to Persian ÛŒ/Ú©.",
+      "Series name contains. Trimmed, with Arabic ي/ك mapped to Persian ی/ک.",
   }),
 });
 
@@ -61,7 +56,7 @@ export const myLeagueEditionsQuerySchema = paginationQuerySchema.extend({
 });
 
 export const leagueTeamsQuerySchema = paginationQuerySchema.extend({
-  search: z.string().optional().openapi({ example: "Ø¹Ù‚Ø§Ø¨" }),
+  search: z.string().optional().openapi({ example: "عقاب" }),
 });
 
 export const membersQuerySchema = paginationQuerySchema.extend({
@@ -69,11 +64,11 @@ export const membersQuerySchema = paginationQuerySchema.extend({
 });
 
 export const candidatesQuerySchema = membersQuerySchema.extend({
-  search: z.string().optional().openapi({ example: "Ø¹Ù„ÛŒ" }),
+  search: z.string().optional().openapi({ example: "علی" }),
 });
 
 export const eligibleTeamsQuerySchema = paginationQuerySchema.extend({
-  search: z.string().optional().openapi({ example: "Ø¹Ù‚Ø§Ø¨" }),
+  search: z.string().optional().openapi({ example: "عقاب" }),
   organizationId: z.coerce
     .number()
     .int()

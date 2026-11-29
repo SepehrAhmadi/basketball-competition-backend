@@ -2,6 +2,7 @@ import prisma from "../../../../config/db.config.ts";
 import AppError from "../../../../utils/appError.ts";
 import { messages } from "../../../../language/message.ts";
 import { jalaliToGregorian, gregorianToJalali } from "../../../../utils/date.util.ts";
+import type { Prisma } from "../../../../prisma/generated/prisma/client.ts";
 
 type CutoffRow = {
   id: number;
@@ -48,7 +49,7 @@ interface ListCutoffsQuery {
 }
 
 async function listCutoffs(query: ListCutoffsQuery) {
-  const where: any = {};
+  const where: Prisma.AgeCategoryCutoffWhereInput = {};
   if (query.ageCategoryId) where.ageCategoryId = query.ageCategoryId;
   if (query.seasonId) where.seasonId = query.seasonId;
 

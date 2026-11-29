@@ -9,7 +9,7 @@ app.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`);
 });
 
-// Lifecycle (single description lives in league.lifecycle.ts): REGISTRATION
+// Lifecycle (single description lives in league-edition.lifecycle.ts): REGISTRATION
 // always carries a today-or-future deadline; once it passes, the job below
 // promotes to ACTIVE when requirements hold (≥2 teams, each with ≥1 player).
 // Reads never write. Manual admin changes always remain possible (override),

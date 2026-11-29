@@ -13,13 +13,13 @@ const publicGroupTeamSchema = z
     leagueTeamId: z.number().openapi({ example: 11 }),
     team: z.object({
       id: z.number().openapi({ example: 5 }),
-      name: z.string().openapi({ example: "ÃƒËœÃ‚Â¹Ãƒâ„¢Ã¢â‚¬Å¡ÃƒËœÃ‚Â§ÃƒËœÃ‚Â¨" }),
+      name: z.string().openapi({ example: "عقاب" }),
       logoUrl: z.string().nullable().openapi({ example: null }),
     }),
     organization: z
       .object({
         id: z.number().openapi({ example: 2 }),
-        name: z.string().openapi({ example: "ÃƒËœÃ‚Â¨ÃƒËœÃ‚Â§ÃƒËœÃ‚Â´ÃƒÅ¡Ã‚Â¯ÃƒËœÃ‚Â§Ãƒâ„¢Ã¢â‚¬Â¡ ÃƒËœÃ‚Â¹Ãƒâ„¢Ã¢â‚¬Å¡ÃƒËœÃ‚Â§ÃƒËœÃ‚Â¨" }),
+        name: z.string().openapi({ example: "باشگاه عقاب" }),
       })
       .nullable(),
     teamStatus: z
@@ -37,7 +37,7 @@ const publicGroupTeamSchema = z
 const publicGroupSchema = z
   .object({
     id: z.number().openapi({ example: 3 }),
-    name: z.string().openapi({ example: "ÃƒÅ¡Ã‚Â¯ÃƒËœÃ‚Â±Ãƒâ„¢Ã‹â€ Ãƒâ„¢Ã¢â‚¬Â¡ ÃƒËœÃ‚Â§Ãƒâ„¢Ã¢â‚¬Å¾Ãƒâ„¢Ã‚Â" }),
+    name: z.string().openapi({ example: "گروه الف" }),
     qualifiers: z.number().nullable().openapi({ example: 2 }),
     teams: z.array(publicGroupTeamSchema),
     standings: z.array(standingRowSchema).openapi({

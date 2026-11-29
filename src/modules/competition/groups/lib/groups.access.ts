@@ -35,7 +35,7 @@ export async function loadGroup(leagueEditionId: number, groupId: number) {
 }
 
 // The loaders run together, but errors surface in the documented order:
-// league 404 Ã¢â€ â€™ FINISHED 409 Ã¢â€ â€™ group 404 Ã¢â€ â€™ league team 404.
+// league 404 → FINISHED 409 → group 404 → league team 404.
 export async function loadAssignmentContext(
   leagueEditionId: number,
   groupId: number,

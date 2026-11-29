@@ -4,7 +4,7 @@ import type { IneligibilityReason } from "./league-edition.rules.ts";
 import { toCandidateItem } from "./league-edition.mapper.ts";
 import type { LeagueEditionContext, LeagueTeamAccess } from "./league-edition.types.ts";
 import { rosterRowPolicy } from "../league-editions.policy.ts";
-import { buildIneligibility, buildToggleLock } from "./league.advisories.ts";
+import { buildIneligibility, buildToggleLock } from "./league-edition.advisories.ts";
 
 export interface CandidatesQuery {
   page: number;

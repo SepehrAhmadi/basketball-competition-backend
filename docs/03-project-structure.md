@@ -17,14 +17,18 @@ src/
 └── modules/
     ├── age-categories/admin/age-categories|age-category-cutoffs/  # admin-only category + cutoff CRUD
     ├── competition/         # competition structure (see modules/competition.md)
-    │   ├── format/          # league format settings on League (admin/ + lib/)
-    │   ├── groups/          # league grouping (admin/ + lib/ + public read)
+    │   ├── format/          # format settings on LeagueEdition (admin/ + lib/)
+    │   ├── groups/          # edition grouping (admin/ + lib/ + public read)
     │   ├── games/           # group-stage games (admin/ + lib/ + public read)
     │   └── standings/       # computed group tables (lib/ only, no routes)
-    ├── leagues/              # league CRUD, registration, roster (see modules/leagues.md)
-    │   ├── services/         # 3+ services live here (leagues, league-teams, league-roster)
-    │   ├── lib/              # module-private logic (rules, access, mapper, lifecycle)
-    │   └── admin/            # nested admin folders: league/ and league-team/
+    ├── leagues/              # league identity + editions (see modules/leagues.md, league-series.md)
+    │   ├── series/           # LeagueSeries identity + admin CRUD (/league-series, /admin/league-series)
+    │   │   ├── lib/          # league-series.rules|advisories|mapper (+ rules test)
+    │   │   └── admin/        # league-series.admin.*
+    │   └── editions/         # one season of a series (/league-editions, /admin/league-editions)
+    │       ├── services/     # league-editions, league-teams, league-roster
+    │       ├── lib/          # league-edition.{access,advisories,candidates,head-coach-sync,lifecycle,mapper,players,roster-writes,rules,types}
+    │       └── admin/        # nested admin folders: edition/ and league-team/
     ├── organizations/      # org CRUD + logos + managers + admin/ (restore, status filter)
     ├── people/auth|user (with user/admin)|players|coaches|referees/
     ├── seasons/            # season lifecycle

@@ -19,7 +19,7 @@ import {
 const valueLabelItemSchema = z
   .object({
     value: z.string().openapi({ example: "ACTIVE" }),
-    label: z.string().openapi({ example: "ÙØ¹Ø§Ù„" }),
+    label: z.string().openapi({ example: "فعال" }),
   })
   .openapi("DropdownItem");
 
@@ -51,7 +51,7 @@ const leagueEditionDropdownItemSchema = z
     value: z.number().openapi({ example: 3 }),
     label: z
       .string()
-      .openapi({ example: "Ù„ÛŒÚ¯ Ø¨Ø±ØªØ± Ù†ÙˆØ¬ÙˆØ§Ù†Ø§Ù† â€” ÙØµÙ„ Û±Û´Û°Ûµ â€” Ù†ÙˆØ¬ÙˆØ§Ù†Ø§Ù†" }),
+      .openapi({ example: "لیگ برتر نوجوانان — فصل ۱۴۰۵ — نوجوانان" }),
     status: z
       .enum(["INACTIVE", "REGISTRATION", "ACTIVE", "FINISHED"])
       .openapi({ example: "REGISTRATION" }),
@@ -73,7 +73,7 @@ const leagueGroupDropdownItemSchema = idLabelItemSchema.openapi("LeagueGroupDrop
 
 const leagueTeamDropdownItemSchema = idLabelItemSchema
   .extend({
-    organizationName: z.string().nullable().openapi({ example: "Ø¨Ø§Ø´Ú¯Ø§Ù‡ Ø¹Ù‚Ø§Ø¨" }),
+    organizationName: z.string().nullable().openapi({ example: "باشگاه عقاب" }),
     groupId: z.number().nullable().openapi({ example: 1 }),
   })
   .openapi("LeagueTeamDropdownItem");
@@ -87,7 +87,7 @@ function registerStaticDropdown(path: string, summary: string, itemName: string)
     path,
     tags: ["Dropdowns"],
     summary,
-    description: `${itemName} â€” static enum values with Persian labels. No hardcoded frontend values needed.`,
+    description: `${itemName} — static enum values with Persian labels. No hardcoded frontend values needed.`,
     security: [{ bearerAuth: [] }],
     responses: {
       "200": {

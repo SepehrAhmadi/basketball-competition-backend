@@ -294,23 +294,33 @@ async function assignTeam(
   let assignment: { changed: boolean; previousGroupId: number | null };
   try {
     assignment = await prisma.$transaction(async (tx) => {
-      const preLock = await tx.groupTeam.findUnique({
+      // 1. Unlocked read: find the group the team is in right now.
+      const before = await tx.groupTeam.findUnique({
         where: { leagueTeamId },
       });
-      await lockGroups(
-        tx,
-        preLock ? [groupId, preLock.groupId] : [groupId],
-      );
-      // Re-read: the team may have moved while waiting for the lock.
+
+      // 2. Lock the target group and the current group, once, in sorted order.
+      const groupIdsToLock =
+        before && before.groupId !== groupId
+          ? [groupId, before.groupId]
+          : [groupId];
+      await lockGroups(tx, groupIdsToLock);
+
+      // 3. Re-read after acquiring locks: the team may have moved meanwhile.
       const existing = await tx.groupTeam.findUnique({
         where: { leagueTeamId },
       });
 
-      if (existing && existing.groupId !== preLock?.groupId)
-        await lockGroups(tx, [existing.groupId]);
+      if (existing?.groupId !== before?.groupId) {
+        // Moved between the unlocked read and the lock: report a conflict
+        // instead of retrying inside the transaction; the client retries
+        // with fresh state.
+        throw new AppError(409, messages.error.group.teamAssignConflict);
+      }
 
-      if (existing && existing.groupId === groupId)
+      if (existing && existing.groupId === groupId) {
         return { changed: false, previousGroupId: existing.groupId };
+      }
 
       await assertGroupHasNoGames(groupId, tx);
       if (existing) await assertGroupHasNoGames(existing.groupId, tx);

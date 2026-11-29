@@ -22,14 +22,14 @@ const groupTeamSchema = z
     team: z
       .object({
         id: z.number().openapi({ example: 5 }),
-        name: z.string().openapi({ example: "ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â¹ÃƒÆ’Ã¢â€žÂ¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â§ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â¨" }),
+        name: z.string().openapi({ example: "عقاب" }),
         logoUrl: z.string().nullable().openapi({ example: null }),
       })
       .openapi("GroupTeamItem"),
     organization: z
       .object({
         id: z.number().openapi({ example: 2 }),
-        name: z.string().openapi({ example: "ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â¨ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â§ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â´ÃƒÆ’Ã…Â¡Ãƒâ€šÃ‚Â¯ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â§ÃƒÆ’Ã¢â€žÂ¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¡ ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â¹ÃƒÆ’Ã¢â€žÂ¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â§ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â¨" }),
+        name: z.string().openapi({ example: "باشگاه عقاب" }),
       })
       .nullable(),
     teamStatus: z
@@ -47,7 +47,7 @@ const groupTeamSchema = z
 const groupItemSchema = z
   .object({
     id: z.number().openapi({ example: 3 }),
-    name: z.string().openapi({ example: "ÃƒÆ’Ã…Â¡Ãƒâ€šÃ‚Â¯ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â±ÃƒÆ’Ã¢â€žÂ¢Ãƒâ€¹Ã¢â‚¬Â ÃƒÆ’Ã¢â€žÂ¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¡ ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â§ÃƒÆ’Ã¢â€žÂ¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾ÃƒÆ’Ã¢â€žÂ¢Ãƒâ€šÃ‚Â" }),
+    name: z.string().openapi({ example: "گروه الف" }),
     qualifiersOverride: z.number().nullable().openapi({ example: null }),
     qualifiers: z.number().nullable().openapi({ example: 2 }),
     teamsCount: z.number().openapi({ example: 1 }),

@@ -2,20 +2,20 @@
 
 ## Purpose
 
-Owns the competition structure and scoring rules of a league. Stage 1 stores the
-format as settings on the existing `League` row and exposes admin endpoints for
+Owns the competition structure and scoring rules of a league edition. Stage 1 stores the
+format as settings on the existing `LeagueEdition` row and exposes admin endpoints for
 reading and replacing it. Later stages add groups, games, standings, brackets and
 player stats under the same parent folder.
 
 ## Entities
 
-- `League.format`, `winPoints`, `lossPoints`, `groupRoundType` and
+- `LeagueEdition.format`, `winPoints`, `lossPoints`, `groupRoundType` and
   `defaultQualifiersPerGroup` hold the format settings.
-- `Group` (`league_groups`: `leagueId`, unique `leagueId`+`name`,
+- `Group` (`league_groups`: `leagueEditionId`, unique `leagueEditionId`+`name`,
   `qualifiersOverride`) and `GroupTeam` (`league_group_teams`: `groupId`,
   unique `leagueTeamId`). One group per league team; hard-deleted on
   unregister; group delete unassigns teams first.
-- `Game` (`games`: `leagueId`, nullable `groupId`, `homeLeagueTeamId`,
+- `Game` (`games`: `leagueEditionId`, nullable `groupId`, `homeLeagueTeamId`,
   `awayLeagueTeamId`, `status` `SCHEDULED`/`LIVE`/`FINISHED`/`CANCELED`,
   separate `scheduledDate` (`@db.Date`) and `scheduledTime` (`HH:mm`), scores,
   `resultType` `NORMAL`/`FORFEIT`, `forfeitLeagueTeamId`, `resultNote`,
@@ -27,7 +27,7 @@ player stats under the same parent folder.
 ## Sub-modules
 
 - `format/` — done.
-  - `format/admin/` — `GET` / `PUT` `/admin/leagues/:leagueId/format` (routes,
+  - `format/admin/` — `GET` / `PUT` `/admin/league-editions/:editionId/format` (routes,
     controller, service, validation, docs).
   - `format/lib/format.rules.ts` — pure constants, value lists, format
     normalization, `isGroupedFormat`, `getFormatLockReason`, value lists derived
@@ -36,7 +36,7 @@ player stats under the same parent folder.
 - `groups/` — done.
   - `groups/admin/` — admin grouping endpoints (list, unassigned list,
     create, update, delete, assign/move, remove) with `groups.*` permissions.
-  - `groups/groups.*` — public read `GET /leagues/:leagueId/groups`.
+  - `groups/groups.*` — public read `GET /league-editions/:editionId/groups`.
   - `groups/lib/` — pure `groups.rules.ts` (create/qualifier/issue rules,
     lock reason), `groups.advisories.ts` (issue/lock builders),
     `groups.access.ts` (league/group/team loaders; `loadAssignmentContext`
@@ -46,11 +46,11 @@ player stats under the same parent folder.
     (`toGroupItem`, `toGroupTeamItem`).
 - `games/` — done (Stage 3, group-stage games only).
   - `games/games.*` + `games.validation.ts` — public read
-    `GET /leagues/:leagueId/games[/:gameId]` (no `resultNote`/`cancelReason`;
-    `teamStatus` only in `FINISHED` leagues).
+    `GET /league-editions/:editionId/games[/:gameId]` (no `resultNote`/`cancelReason`;
+    `teamStatus` only in `FINISHED` editions).
   - `games/admin/` — `GET` (admin `adminGamesListQuerySchema`: shared filters plus `resultPending`), `GET /:gameId`, `POST`, `PUT /:gameId` (schedule),
     `PATCH /:gameId/status`, `PUT` and `DELETE /:gameId/result`,
-    `DELETE /:gameId` under `/admin/leagues/:leagueId/games`. Permissions:
+    `DELETE /:gameId` under `/admin/league-editions/:editionId/games`. Permissions:
     `games.view`, `games.create`, `games.update` (schedule, status),
     `games.result` (enter, edit, clear), `games.delete`.
   - `games/lib/` — `games.rules.ts` (pure: `evaluateGameActions`,
@@ -117,11 +117,14 @@ player stats under the same parent folder.
 - Row locks: `assignTeam` and `createGame` run in a default-isolation
   transaction and first lock the affected `league_groups` rows with
   `lockGroups` (`lib/competition.locks.ts`, `SELECT ... FOR UPDATE`, ids sorted).
-  `assignTeam` locks the target and current group, re-reads the membership, then
-  checks `hasGames` and upserts. `createGame` locks the home team's group,
-  re-reads both memberships (409 `teamAssignConflict` if a team moved), then
-  checks the pair quota and inserts. A move and a game creation in the same group
-  therefore serialize. `Serializable` is not used.
+  `assignTeam` reads the current membership unlocked, locks the union of the
+  target and current group once (sorted by `lockGroups`), re-reads the membership,
+  and if the team moved in between throws 409 `teamAssignConflict` (the client
+  retries with fresh state); otherwise it checks `hasGames` and upserts.
+  `createGame` locks the home team's group, re-reads both memberships (409
+  `teamAssignConflict` if a team moved), then checks the pair quota and inserts.
+  A move and a game creation in the same group therefore serialize.
+  `Serializable` is not used.
   Admin group items carry `lock` (`HAS_GAMES` or `null`) plus `gamesCount` (non-`CANCELED` games) and `finishedGamesCount` (status `FINISHED`), from one `game.groupBy` query (`loadGroupGameCounts`); the lock still counts all games including canceled.
 - Games exist only in `ACTIVE` leagues with a group format. One pure function
   (`evaluateGameActions`) decides `schedule`, `start`, `cancel`, `result` and

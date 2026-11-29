@@ -10,6 +10,7 @@ import { getTeamLockReason } from "../lib/team.rules.ts";
 import { toPublicTeam } from "../lib/team.mapper.ts";
 import getPublicFileUrl from "../../../utils/getFileUrl.ts";
 import { jalaliPatchValue } from "../../../utils/date.util.ts";
+import type { Prisma } from "../../../prisma/generated/prisma/client.ts";
 
 const baseUrl = process.env.BASE_URL;
 
@@ -54,7 +55,7 @@ async function assertActiveOrganization(organizationId: number) {
 }
 
 async function adminListTeams(query: AdminListTeamsQuery) {
-  const where: any = {};
+  const where: Prisma.TeamWhereInput = {};
 
   if (!query.status || query.status === "ALL") {
     if (!query.status) where.status = { not: "DELETED" };
@@ -186,12 +187,12 @@ async function adminGetRoster(teamId: number, query: AdminRosterQuery) {
   if (!team) throw new AppError(404, messages.error.team.notFound);
   if (!season) throw new AppError(404, messages.error.team.seasonNotFound);
 
-  const where: any = { teamId, seasonId: season.id, status: "ACTIVE" };
+  const where: Prisma.TeamSeasonMemberWhereInput = { teamId, seasonId: season.id, status: "ACTIVE" };
   if (query.role) where.role = query.role;
 
   const search = query.search?.trim();
   if (search) {
-    const orConditions: any[] = [
+    const orConditions: Prisma.TeamSeasonMemberWhereInput[] = [
       { user: { fullName: { contains: search } } },
       { user: { phone: { contains: search } } },
     ];

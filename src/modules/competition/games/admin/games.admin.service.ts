@@ -134,9 +134,7 @@ async function listGames(leagueEditionId: number, query: GamesListQuery) {
     CANCELED: 0,
   };
   for (const entry of statusCounts) {
-    const count = entry._count;
-    byStatus[entry.status] =
-      typeof count === "object" && count !== null ? (count._all ?? 0) : 0;
+    byStatus[entry.status] = entry._count._all;
   }
   const unfinished = byStatus.SCHEDULED + byStatus.LIVE;
   return {

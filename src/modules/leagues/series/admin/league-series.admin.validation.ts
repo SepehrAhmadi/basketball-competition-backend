@@ -3,18 +3,13 @@ import { z } from "zod";
 import {
   optionalSearchSchema,
   paginationQuerySchema,
+  idField,
 } from "../../../../shared/schemas.validation.ts";
 import { messages } from "../../../../language/message.ts";
 import { normalizePersianText } from "../../../../utils/persian.util.ts";
 
 export { seriesIdParamSchema } from "../league-series.validation.ts";
 
-const idField = (example: number) =>
-  z.coerce
-    .number({ invalid_type_error: "The value must be a number" })
-    .int()
-    .positive()
-    .openapi({ example });
 
 const seriesNameField = z
   .string({ required_error: messages.error.leagueSeries.nameRequired })
@@ -26,13 +21,13 @@ const seriesNameField = z
   .refine((v) => v.length <= 100, {
     message: messages.error.leagueSeries.nameRequired,
   })
-  .openapi({ example: "ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â³ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚ÂªÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â§ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â±ÃƒÆ’Ã…Â¡Ãƒâ€šÃ‚Â¯ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â§ÃƒÆ’Ã¢â€žÂ¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â " });
+  .openapi({ example: "ستارگان" });
 
 export const adminLeagueSeriesListQuerySchema = paginationQuerySchema.extend({
   search: optionalSearchSchema.openapi({
-    example: "ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â³ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚ÂªÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â§ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â±ÃƒÆ’Ã…Â¡Ãƒâ€šÃ‚Â¯ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â§ÃƒÆ’Ã¢â€žÂ¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ",
+    example: "ستارگان",
     description:
-      "League series name contains. Trimmed, with Arabic ÃƒÆ’Ã¢â€žÂ¢Ãƒâ€¦Ã‚Â /ÃƒÆ’Ã¢â€žÂ¢Ãƒâ€ Ã¢â‚¬â„¢ mapped to Persian ÃƒÆ’Ã¢â‚¬ÂºÃƒâ€¦Ã¢â‚¬â„¢/ÃƒÆ’Ã…Â¡Ãƒâ€šÃ‚Â©.",
+      "League series name contains. Trimmed, with Arabic ي/ك mapped to Persian ی/ک.",
   }),
   ageCategoryId: z.coerce
     .number()

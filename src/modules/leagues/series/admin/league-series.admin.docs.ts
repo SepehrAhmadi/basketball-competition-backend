@@ -16,13 +16,13 @@ import { seriesIdParamSchema } from "../league-series.validation.ts";
 const adminSeriesSchema = z
   .object({
     id: z.number().openapi({ example: 1 }),
-    name: z.string().openapi({ example: "ÃƒËœÃ‚Â³ÃƒËœÃ‚ÂªÃƒËœÃ‚Â§ÃƒËœÃ‚Â±ÃƒÅ¡Ã‚Â¯ÃƒËœÃ‚Â§Ãƒâ„¢Ã¢â‚¬Â " }),
+    name: z.string().openapi({ example: "ستارگان" }),
     ageCategory: z.object({
       id: z.number().openapi({ example: 3 }),
-      name: z.string().openapi({ example: "Ãƒâ„¢Ã¢â‚¬Â Ãƒâ„¢Ã‹â€ ÃƒËœÃ‚Â¬Ãƒâ„¢Ã‹â€ ÃƒËœÃ‚Â§Ãƒâ„¢Ã¢â‚¬Â ÃƒËœÃ‚Â§Ãƒâ„¢Ã¢â‚¬Â " }),
+      name: z.string().openapi({ example: "نوجوانان" }),
     }),
     editionsCount: z.number().openapi({ example: 2 }),
-    deleteLock: advisorySchema.nullable(),
+    deleteLock: z.union([advisorySchema, z.null()]),
     createdAt: z.date().openapi({ example: "2026-01-01T10:00:00.000Z" }),
     updatedAt: z.date().openapi({ example: "2026-01-01T10:00:00.000Z" }),
   })
@@ -138,7 +138,8 @@ registry.registerPath({
   path: "/admin/league-series/{seriesId}",
   tags: ["Admin - League Series"],
   summary: "Update a league series name (admin)",
-  description: "The age category of a series is immutable.",
+  description:
+    "The age category of a series is immutable; sending ageCategoryId returns 400.",
   request: {
     params: seriesIdParamSchema,
     body: { content: { "application/json": { schema: updateLeagueSeriesSchema } } },
@@ -177,7 +178,7 @@ registry.registerPath({
   path: "/admin/league-series/{seriesId}",
   tags: ["Admin - League Series"],
   summary: "Delete a league series (admin)",
-  description: "A series can only be deleted while it has zero editions.",
+  description: "Allowed only while the series has zero editions (any status).",
   request: { params: seriesIdParamSchema },
   responses: {
     "200": {

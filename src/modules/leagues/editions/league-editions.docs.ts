@@ -37,7 +37,10 @@ const leagueTeamCanSchema = z
 export const leagueEditionSchema = z
   .object({
     id: z.number().openapi({ example: 1 }),
-    name: z.string().openapi({ example: "ÃƒÆ’Ã¢â€žÂ¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾ÃƒÆ’Ã¢â‚¬ÂºÃƒâ€¦Ã¢â‚¬â„¢ÃƒÆ’Ã…Â¡Ãƒâ€šÃ‚Â¯ ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â¨ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â±ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚ÂªÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â± ÃƒÆ’Ã¢â€žÂ¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã¢â€žÂ¢Ãƒâ€¹Ã¢â‚¬Â ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â€žÂ¢Ãƒâ€¹Ã¢â‚¬Â ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â§ÃƒÆ’Ã¢â€žÂ¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â§ÃƒÆ’Ã¢â€žÂ¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â " }),
+    series: z.object({
+      id: z.number().openapi({ example: 1 }),
+      name: z.string().openapi({ example: "ستارگان" }),
+    }),
     description: z.string().nullable().openapi({ example: null }),
     status: z.string().openapi({ example: "REGISTRATION" }),
     startDate: z.string().nullable().openapi({ example: "1404/06/01" }),
@@ -60,11 +63,11 @@ export const leagueEditionSchema = z
       .openapi({ example: 2 }),
     ageCategory: z.object({
       id: z.number().openapi({ example: 1 }),
-      name: z.string().openapi({ example: "ÃƒÆ’Ã¢â€žÂ¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã¢â€žÂ¢Ãƒâ€¹Ã¢â‚¬Â ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â€žÂ¢Ãƒâ€¹Ã¢â‚¬Â ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â§ÃƒÆ’Ã¢â€žÂ¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â§ÃƒÆ’Ã¢â€žÂ¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â " }),
+      name: z.string().openapi({ example: "نوجوانان" }),
     }),
     season: z.object({
       id: z.number().openapi({ example: 1 }),
-      name: z.string().openapi({ example: "ÃƒÆ’Ã¢â€žÂ¢Ãƒâ€šÃ‚ÂÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚ÂµÃƒÆ’Ã¢â€žÂ¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾ ÃƒÆ’Ã¢â‚¬ÂºÃƒâ€šÃ‚Â±ÃƒÆ’Ã¢â‚¬ÂºÃƒâ€šÃ‚Â´ÃƒÆ’Ã¢â‚¬ÂºÃƒâ€šÃ‚Â°ÃƒÆ’Ã¢â‚¬ÂºÃƒâ€šÃ‚Â´" }),
+      name: z.string().openapi({ example: "فصل ۱۴۰۴" }),
     }),
     minBirthDate: z.string().nullable().openapi({ example: "1390/10/11" }),
     teamsCount: z.number().openapi({ example: 4 }),
@@ -87,12 +90,12 @@ export const leagueTeamItemSchema = z
     status: z.string().openapi({ example: "ACTIVE" }),
     team: z.object({
       id: z.number().openapi({ example: 1 }),
-      name: z.string().openapi({ example: "ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â¹ÃƒÆ’Ã¢â€žÂ¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â§ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â¨" }),
+      name: z.string().openapi({ example: "عقاب" }),
       logoUrl: z.string().nullable().openapi({ example: null }),
     }),
     organization: z.object({
       id: z.number().openapi({ example: 1 }),
-      name: z.string().openapi({ example: "ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â¨ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â§ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â´ÃƒÆ’Ã…Â¡Ãƒâ€šÃ‚Â¯ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â§ÃƒÆ’Ã¢â€žÂ¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¡ ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â¹ÃƒÆ’Ã¢â€žÂ¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â§ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â¨" }),
+      name: z.string().openapi({ example: "باشگاه عقاب" }),
     }),
     teamStatus: z
       .enum(["ACTIVE", "INACTIVE", "DELETED"])
@@ -121,7 +124,7 @@ export const leagueMemberSchema = z
     id: z.number().openapi({ example: 1 }),
     teamSeasonMemberId: z.number().openapi({ example: 3 }),
     userId: z.number().openapi({ example: 7 }),
-    fullName: z.string().openapi({ example: "ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â¹ÃƒÆ’Ã¢â€žÂ¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾ÃƒÆ’Ã¢â‚¬ÂºÃƒâ€¦Ã¢â‚¬â„¢ ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â±ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â¶ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â§ÃƒÆ’Ã¢â‚¬ÂºÃƒâ€¦Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬ÂºÃƒâ€¦Ã¢â‚¬â„¢" }),
+    fullName: z.string().openapi({ example: "علی رضایی" }),
     avatarUrl: z.string().nullable().openapi({ example: null }),
     role: z.string().openapi({ example: "PLAYER" }),
     jerseyNumber: z.number().nullable().openapi({ example: 10 }),
@@ -155,7 +158,7 @@ export const leagueCandidateSchema = leagueMemberSchema
         example: null,
         description:
           "Why this row cannot be toggled. Codes: `OWN_ROW`, `MANAGER_ONLY`. " +
-          "Null also means \"no specific row rule\" ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â view-only roles get " +
+          "Null also means \"no specific row rule\" — view-only roles get " +
           "`canToggle: false` with a null lock.",
       }),
     selected: z.boolean().openapi({ example: false }),
@@ -182,12 +185,12 @@ export const eligibleTeamSchema = z
   .object({
     team: z.object({
       id: z.number().openapi({ example: 1 }),
-      name: z.string().openapi({ example: "ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â¹ÃƒÆ’Ã¢â€žÂ¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â§ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â¨" }),
+      name: z.string().openapi({ example: "عقاب" }),
       logoUrl: z.string().nullable().openapi({ example: null }),
     }),
     organization: z.object({
       id: z.number().openapi({ example: 1 }),
-      name: z.string().openapi({ example: "ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â¨ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â§ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â´ÃƒÆ’Ã…Â¡Ãƒâ€šÃ‚Â¯ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â§ÃƒÆ’Ã¢â€žÂ¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¡ ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â¹ÃƒÆ’Ã¢â€žÂ¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â§ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â¨" }),
+      name: z.string().openapi({ example: "باشگاه عقاب" }),
     }),
     activeRosterCount: z.number().openapi({ example: 8 }),
     alreadyRegistered: z.boolean().openapi({ example: false }),
@@ -219,11 +222,11 @@ const editionSummarySchema = z.object({
   id: z.number().openapi({ example: 1 }),
   series: z.object({
     id: z.number().openapi({ example: 1 }),
-    name: z.string().openapi({ example: "Ã™â€žÃ›Å’ÃšÂ¯ Ã˜Â¨Ã˜Â±Ã˜ÂªÃ˜Â± Ã™â€ Ã™Ë†Ã˜Â¬Ã™Ë†Ã˜Â§Ã™â€ Ã˜Â§Ã™â€ " }),
+    name: z.string().openapi({ example: "لیگ برتر نوجوانان" }),
   }),
   season: z.object({
     id: z.number().openapi({ example: 1 }),
-    name: z.string().openapi({ example: "Ã™ÂÃ˜ÂµÃ™â€ž Ã›Â±Ã›Â´Ã›Â°Ã›Â´" }),
+    name: z.string().openapi({ example: "فصل ۱۴۰۴" }),
   }),
   status: z.string().openapi({ example: "REGISTRATION" }),
   rosterDeadline: z.string().nullable().openapi({ example: "1404/05/20" }),
@@ -231,13 +234,13 @@ const editionSummarySchema = z.object({
 
 const teamRefSchema = z.object({
   id: z.number().openapi({ example: 12 }),
-  name: z.string().openapi({ example: "ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â¹ÃƒÆ’Ã¢â€žÂ¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â§ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â¨" }),
+  name: z.string().openapi({ example: "عقاب" }),
   logoUrl: z.string().nullable().openapi({ example: null }),
 });
 
 const organizationRefSchema = z.object({
   id: z.number().openapi({ example: 3 }),
-  name: z.string().openapi({ example: "ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â¨ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â§ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â´ÃƒÆ’Ã…Â¡Ãƒâ€šÃ‚Â¯ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â§ÃƒÆ’Ã¢â€žÂ¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¡ ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â¹ÃƒÆ’Ã¢â€žÂ¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â§ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â¨" }),
+  name: z.string().openapi({ example: "باشگاه عقاب" }),
 });
 
 const myLeagueTeamSchema = z
@@ -278,7 +281,7 @@ const leagueTeamDetailSchema = z
     group: z
       .object({
         id: z.number().openapi({ example: 3 }),
-        name: z.string().openapi({ example: "ÃƒÆ’Ã…Â¡Ãƒâ€šÃ‚Â¯ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â±ÃƒÆ’Ã¢â€žÂ¢Ãƒâ€¹Ã¢â‚¬Â ÃƒÆ’Ã¢â€žÂ¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¡ ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â§ÃƒÆ’Ã¢â€žÂ¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾ÃƒÆ’Ã¢â€žÂ¢Ãƒâ€šÃ‚Â" }),
+        name: z.string().openapi({ example: "گروه الف" }),
       })
       .nullable()
       .openapi({ example: null }),
@@ -310,7 +313,10 @@ registry.registerPath({
   path: "/league-editions",
   tags: ["League Editions"],
   summary: "List public league editions",
-  description: publicNote,
+  description:
+    publicNote +
+    " Supports filtering by `seriesId`, `seasonId`, `ageCategoryId` and `status`. " +
+    "INACTIVE editions are hidden from non-admins. Ordered by season start date DESC, then id DESC.",
   security: [],
   request: { query: publicLeagueEditionListQuerySchema },
   responses: {

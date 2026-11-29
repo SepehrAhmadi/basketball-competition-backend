@@ -1,6 +1,8 @@
 import "../../../../swagger/zod-extend.ts";
 import { z } from "zod";
-import { paginationQuerySchema } from "../../../../shared/schemas.validation.ts";
+import { paginationQuerySchema,
+  idField,
+} from "../../../../shared/schemas.validation.ts";
 import { jalaliToGregorian } from "../../../../utils/date.util.ts";
 
 const jalaliDateSchema = z
@@ -18,12 +20,6 @@ const jalaliDateSchema = z
   )
   .openapi({ example: "1390/10/11", description: "Jalali date in YYYY/MM/DD format" });
 
-const idField = (example: number) =>
-  z.coerce
-    .number({ invalid_type_error: "The value must be a number" })
-    .int()
-    .positive()
-    .openapi({ example });
 
 export const cutoffIdParamSchema = z.object({
   cutoffId: idField(1),

@@ -63,7 +63,7 @@ interface SearchQuery {
 }
 
 async function getOrganizationsDropdown(query: SearchQuery) {
-  const where: any = { status: { not: "DELETED" } };
+  const where: Prisma.OrganizationWhereInput = { status: { not: "DELETED" } };
   if (query.search?.trim()) {
     where.name = { contains: query.search.trim() };
   }
@@ -86,7 +86,7 @@ async function getOrganizationsDropdown(query: SearchQuery) {
 }
 
 async function getTeamsDropdown(query: SearchQuery) {
-  const where: any = { status: { not: "DELETED" } };
+  const where: Prisma.TeamWhereInput = { status: { not: "DELETED" } };
   if (query.organizationId) where.organizationId = query.organizationId;
   if (query.search?.trim()) {
     where.name = { contains: query.search.trim() };
@@ -110,7 +110,7 @@ async function getTeamsDropdown(query: SearchQuery) {
 }
 
 async function getSeasonsDropdown(query: SearchQuery) {
-  const where: any = {};
+  const where: Prisma.SeasonWhereInput = {};
   if (query.search?.trim()) {
     where.name = { contains: query.search.trim() };
   }
@@ -135,7 +135,7 @@ async function getSeasonsDropdown(query: SearchQuery) {
 // General user options: ACTIVE users, optionally filtered by domain role.
 // Omit role to return users with any role.
 async function getUsersDropdown(query: SearchQuery) {
-  const where: any = { status: "ACTIVE" };
+  const where: Prisma.UserWhereInput = { status: "ACTIVE" };
   if (query.role) {
     where.roles = { some: { role: query.role } };
   }
@@ -166,7 +166,7 @@ async function getUsersDropdown(query: SearchQuery) {
 }
 
 async function getAgeCategoriesDropdown(query: SearchQuery) {
-  const where: any = {};
+  const where: Prisma.AgeCategoryWhereInput = {};
   if (query.search?.trim()) {
     where.name = { contains: query.search.trim() };
   }
