@@ -1,0 +1,51 @@
+import { Router } from "express";
+import validate from "../../../../middleware/validate.ts";
+import verifyJWT from "../../../../middleware/auth/verifyJWT.middleware.ts";
+import verifyAdminLevel from "../../../../middleware/auth/verifyAdminLevel.middleware.ts";
+import verifyPermission from "../../../../middleware/auth/verifyPermission.middleware.ts";
+import leagueSeriesAdminValidation from "./league-series.admin.validation.ts";
+import leagueSeriesAdminController from "./league-series.admin.controller.ts";
+import { seriesIdParamSchema } from "../league-series.validation.ts";
+
+const router = Router();
+
+router.use(verifyJWT);
+router.use(verifyAdminLevel("ADMIN", "SUPER_ADMIN"));
+
+router.get(
+  "/",
+  verifyPermission("league-series.view"),
+  validate(leagueSeriesAdminValidation.adminLeagueSeriesListQuerySchema, "query"),
+  leagueSeriesAdminController.list,
+);
+
+router.get(
+  "/:seriesId",
+  verifyPermission("league-series.view"),
+  validate(seriesIdParamSchema, "params"),
+  leagueSeriesAdminController.getById,
+);
+
+router.post(
+  "/",
+  verifyPermission("league-series.create"),
+  validate(leagueSeriesAdminValidation.createLeagueSeriesSchema),
+  leagueSeriesAdminController.create,
+);
+
+router.put(
+  "/:seriesId",
+  verifyPermission("league-series.update"),
+  validate(seriesIdParamSchema, "params"),
+  validate(leagueSeriesAdminValidation.updateLeagueSeriesSchema),
+  leagueSeriesAdminController.update,
+);
+
+router.delete(
+  "/:seriesId",
+  verifyPermission("league-series.delete"),
+  validate(seriesIdParamSchema, "params"),
+  leagueSeriesAdminController.remove,
+);
+
+export default router;

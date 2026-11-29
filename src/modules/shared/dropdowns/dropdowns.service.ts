@@ -9,8 +9,12 @@ import {
   type LeagueStatus,
 } from "../../../prisma/generated/prisma/enums.ts";
 import type { Prisma } from "../../../prisma/generated/prisma/client.ts";
-import { visibleLeagueTeamWhere } from "../../leagues/lib/league.mapper.ts";
-import { resolveLeagueStatuses, buildLeagueLabel } from "./lib/league-dropdown.rules.ts";
+import { visibleLeagueTeamWhere } from "../../leagues/editions/lib/league-edition.mapper.ts";
+import {
+  resolveLeagueStatuses,
+  buildLeagueEditionLabel,
+  buildLeagueSeriesLabel,
+} from "./lib/league-dropdown.rules.ts";
 
 const ORGANIZATION_STATUS_LABELS_FA: Record<OrganizationStatus, string> = {
   ACTIVE: "فعال",
@@ -184,23 +188,23 @@ async function getAgeCategoriesDropdown(query: SearchQuery) {
   };
 }
 
-interface AdminLeagueDropdownQuery {
+interface AdminLeagueEditionDropdownQuery {
   search?: string;
   seasonId?: number;
   ageCategoryId?: number;
+  seriesId?: number;
   status?: LeagueStatus;
   page: number;
   pageSize: number;
 }
 
 // Admin-only: every status is visible, including INACTIVE drafts.
-async function getLeaguesDropdown(query: AdminLeagueDropdownQuery) {
-  const where: Prisma.LeagueWhereInput = {
+async function getLeagueEditionsDropdown(query: AdminLeagueEditionDropdownQuery) {
+  const where: Prisma.LeagueEditionWhereInput = {
     status: { in: [...resolveLeagueStatuses(query.status)] },
   };
-  if (query.search) {
-    where.name = { contains: query.search };
-  }
+  if (query.seriesId) where.seriesId = query.seriesId;
+  if (query.search) where.series = { name: { contains: query.search } };
   if (query.seasonId || query.ageCategoryId) {
     where.ageCategoryCutoff = {
       ...(query.seasonId ? { seasonId: query.seasonId } : {}),
@@ -209,15 +213,19 @@ async function getLeaguesDropdown(query: AdminLeagueDropdownQuery) {
   }
 
   const [items, total] = await prisma.$transaction([
-    prisma.league.findMany({
+    prisma.leagueEdition.findMany({
       where,
-      orderBy: { id: "desc" },
+      orderBy: [
+        { ageCategoryCutoff: { season: { startDate: "desc" } } },
+        { id: "desc" },
+      ],
       skip: (query.page - 1) * query.pageSize,
       take: query.pageSize,
       select: {
         id: true,
-        name: true,
+        seriesId: true,
         status: true,
+        series: { select: { name: true } },
         ageCategoryCutoff: {
           select: {
             seasonId: true,
@@ -228,20 +236,65 @@ async function getLeaguesDropdown(query: AdminLeagueDropdownQuery) {
         },
       },
     }),
-    prisma.league.count({ where }),
+    prisma.leagueEdition.count({ where }),
   ]);
 
   return {
-    items: items.map((league) => ({
-      value: league.id,
-      label: buildLeagueLabel({
-        name: league.name,
-        seasonName: league.ageCategoryCutoff.season.name,
-        ageCategoryName: league.ageCategoryCutoff.ageCategory.name,
+    items: items.map((edition) => ({
+      value: edition.id,
+      label: buildLeagueEditionLabel({
+        seriesName: edition.series.name,
+        seasonName: edition.ageCategoryCutoff.season.name,
+        ageCategoryName: edition.ageCategoryCutoff.ageCategory.name,
       }),
-      status: league.status,
-      seasonId: league.ageCategoryCutoff.seasonId,
-      ageCategoryId: league.ageCategoryCutoff.ageCategoryId,
+      status: edition.status,
+      seasonId: edition.ageCategoryCutoff.seasonId,
+      ageCategoryId: edition.ageCategoryCutoff.ageCategoryId,
+      seriesId: edition.seriesId,
+    })),
+    total,
+    page: query.page,
+    pageSize: query.pageSize,
+  };
+}
+
+interface AdminLeagueSeriesDropdownQuery {
+  search?: string;
+  ageCategoryId?: number;
+  page: number;
+  pageSize: number;
+}
+
+// Admin-only: league identity options for series/edition selectors.
+async function getLeagueSeriesDropdown(query: AdminLeagueSeriesDropdownQuery) {
+  const where: Prisma.LeagueSeriesWhereInput = {};
+  if (query.search) where.name = { contains: query.search };
+  if (query.ageCategoryId) where.ageCategoryId = query.ageCategoryId;
+
+  const [items, total] = await prisma.$transaction([
+    prisma.leagueSeries.findMany({
+      where,
+      orderBy: { name: "asc" },
+      skip: (query.page - 1) * query.pageSize,
+      take: query.pageSize,
+      select: {
+        id: true,
+        name: true,
+        ageCategoryId: true,
+        ageCategory: { select: { name: true } },
+      },
+    }),
+    prisma.leagueSeries.count({ where }),
+  ]);
+
+  return {
+    items: items.map((series) => ({
+      value: series.id,
+      label: buildLeagueSeriesLabel({
+        name: series.name,
+        ageCategoryName: series.ageCategory.name,
+      }),
+      ageCategoryId: series.ageCategoryId,
     })),
     total,
     page: query.page,
@@ -250,20 +303,20 @@ async function getLeaguesDropdown(query: AdminLeagueDropdownQuery) {
 }
 
 interface AdminLeagueGroupsDropdownQuery {
-  leagueId: number;
+  leagueEditionId: number;
   search?: string;
   page: number;
   pageSize: number;
 }
 
 async function getLeagueGroupsDropdown(query: AdminLeagueGroupsDropdownQuery) {
-  const league = await prisma.league.findUnique({
-    where: { id: query.leagueId },
+  const edition = await prisma.leagueEdition.findUnique({
+    where: { id: query.leagueEditionId },
     select: { status: true },
   });
-  if (!league) throw new AppError(404, messages.error.league.notFound);
+  if (!edition) throw new AppError(404, messages.error.leagueEdition.notFound);
   const where: Prisma.GroupWhereInput = {
-    leagueId: query.leagueId,
+    leagueEditionId: query.leagueEditionId,
     ...(query.search ? { name: { contains: query.search } } : {}),
   };
   const [items, total] = await prisma.$transaction([
@@ -289,13 +342,13 @@ interface AdminLeagueTeamsDropdownQuery extends AdminLeagueGroupsDropdownQuery {
 }
 
 async function getLeagueTeamsDropdown(query: AdminLeagueTeamsDropdownQuery) {
-  const league = await prisma.league.findUnique({
-    where: { id: query.leagueId },
+  const edition = await prisma.leagueEdition.findUnique({
+    where: { id: query.leagueEditionId },
     select: { status: true },
   });
-  if (!league) throw new AppError(404, messages.error.league.notFound);
+  if (!edition) throw new AppError(404, messages.error.leagueEdition.notFound);
   const where: Prisma.LeagueTeamWhereInput = {
-    ...visibleLeagueTeamWhere(query.leagueId, league.status, query.search),
+    ...visibleLeagueTeamWhere(query.leagueEditionId, edition.status, query.search),
     ...(query.groupId ? { groupTeam: { groupId: query.groupId } } : {}),
   };
   const [items, total] = await prisma.$transaction([
@@ -333,7 +386,8 @@ export default {
   getSeasonsDropdown,
   getUsersDropdown,
   getAgeCategoriesDropdown,
-  getLeaguesDropdown,
+  getLeagueEditionsDropdown,
+  getLeagueSeriesDropdown,
   getLeagueGroupsDropdown,
   getLeagueTeamsDropdown,
 };

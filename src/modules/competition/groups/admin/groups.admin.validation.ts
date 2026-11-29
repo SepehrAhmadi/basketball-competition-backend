@@ -2,9 +2,9 @@ import "../../../../swagger/zod-extend.ts";
 import { z } from "zod";
 import { messages } from "../../../../language/message.ts";
 import { paginationQuerySchema } from "../../../../shared/schemas.validation.ts";
-import { leagueIdParamSchema } from "../../../leagues/leagues.validation.ts";
+import { editionIdParamSchema } from "../../../leagues/editions/league-editions.validation.ts";
 
-export { leagueIdParamSchema };
+export { editionIdParamSchema };
 
 const idField = (example: number) =>
   z.coerce
@@ -14,7 +14,7 @@ const idField = (example: number) =>
     .openapi({ example });
 
 function normalizeGroupName(value: string): string {
-  return value.trim().replace(/ي/g, "ی").replace(/ك/g, "ک");
+  return value.trim().replace(/Ã™Å /g, "Ã›Å’").replace(/Ã™Æ’/g, "ÃšÂ©");
 }
 
 const groupNameField = z
@@ -23,7 +23,7 @@ const groupNameField = z
   .max(100, messages.error.group.nameTooLong)
   .transform(normalizeGroupName)
   .refine((v) => v.length >= 2, messages.error.group.nameRequired)
-  .openapi({ example: "گروه الف" });
+  .openapi({ example: "ÃšÂ¯Ã˜Â±Ã™Ë†Ã™â€¡ Ã˜Â§Ã™â€žÃ™Â" });
 
 const qualifiersField = z
   .number()
@@ -35,12 +35,12 @@ const qualifiersField = z
   .openapi({ example: 2 });
 
 export const groupParamSchema = z.object({
-  leagueId: idField(1),
+  leagueEditionId: idField(1),
   groupId: idField(1),
 });
 
 export const groupTeamParamSchema = z.object({
-  leagueId: idField(1),
+  leagueEditionId: idField(1),
   groupId: idField(1),
   leagueTeamId: idField(1),
 });
@@ -63,11 +63,11 @@ export const updateGroupSchema = z
   });
 
 export const unassignedTeamsQuerySchema = paginationQuerySchema.extend({
-  search: z.string().optional().openapi({ example: "عقاب" }),
+  search: z.string().optional().openapi({ example: "Ã˜Â¹Ã™â€šÃ˜Â§Ã˜Â¨" }),
 });
 
 export default {
-  leagueIdParamSchema,
+  editionIdParamSchema,
   groupParamSchema,
   groupTeamParamSchema,
   createGroupSchema,

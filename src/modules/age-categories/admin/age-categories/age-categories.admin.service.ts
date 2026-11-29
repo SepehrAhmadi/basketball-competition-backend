@@ -88,6 +88,12 @@ async function updateAgeCategory(ageCategoryId: number, input: { name?: string }
 async function deleteAgeCategory(ageCategoryId: number) {
   await findOrFail(prisma.ageCategory, ageCategoryId, messages.error.ageCategory.notFound);
 
+  const seriesCount = await prisma.leagueSeries.count({
+    where: { ageCategoryId },
+  });
+  if (seriesCount > 0)
+    throw new AppError(409, messages.error.ageCategory.hasSeries);
+
   try {
     return await prisma.ageCategory.delete({ where: { id: ageCategoryId } });
   } catch (err: any) {

@@ -53,7 +53,7 @@ export function resultPendingWhere(now: Date = new Date()): Prisma.GameWhereInpu
 }
 
 export function buildGamesWhere(
-  leagueId: number,
+  leagueEditionId: number,
   query: GamesListQuery,
   now: Date = new Date(),
 ): Prisma.GameWhereInput {
@@ -65,7 +65,7 @@ export function buildGamesWhere(
   ] });
   if (query.resultPending) and.push(resultPendingWhere(now));
   return {
-    leagueId,
+    leagueEditionId,
     ...(query.status ? { status: query.status } : {}),
     ...(query.groupId ? { groupId: query.groupId } : {}),
     ...(query.dateFrom || query.dateTo
@@ -101,7 +101,7 @@ const pairGameSelect = {
  * rows' pairs; `notSwappedGameIds` groups by pair so extras are harmless).
  */
 export function loadPairGames(
-  leagueId: number,
+  leagueEditionId: number,
   rows: { homeLeagueTeamId: number; awayLeagueTeamId: number }[],
   client: typeof prisma | CompetitionTransactionClient = prisma,
 ) {
@@ -111,7 +111,7 @@ export function loadPairGames(
   ];
   return client.game.findMany({
     where: {
-      leagueId,
+      leagueEditionId,
       status: { not: "CANCELED" },
       homeLeagueTeamId: { in: ids },
       awayLeagueTeamId: { in: ids },
@@ -121,19 +121,19 @@ export function loadPairGames(
   });
 }
 
-export function countGamesByStatus(leagueId: number) {
+export function countGamesByStatus(leagueEditionId: number) {
   return prisma.game.groupBy({
     by: ["status"],
-    where: { leagueId },
+    where: { leagueEditionId },
     orderBy: { status: "asc" },
     _count: { _all: true },
   });
 }
 
-export function countResultPending(leagueId: number, now: Date = new Date()) {
+export function countResultPending(leagueEditionId: number, now: Date = new Date()) {
   return prisma.game.count({
     where: {
-      leagueId,
+      leagueEditionId,
       ...resultPendingWhere(now),
     },
   });

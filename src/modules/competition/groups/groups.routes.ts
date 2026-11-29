@@ -11,7 +11,7 @@ router.get(
   "/",
   optionalJWT,
   optionalActor,
-  validate(groupsValidation.leagueIdParamSchema, "params"),
+  validate(groupsValidation.editionIdParamSchema, "params"),
   groupsController.list,
 );
 

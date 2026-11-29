@@ -1,7 +1,7 @@
 import "./swagger/zod-extend.ts";
 import "dotenv/config";
 import app from "./app.ts";
-import { startLeagueLifecycleJob } from "./modules/leagues/lib/league.lifecycle.ts";
+import { startLeagueEditionLifecycleJob } from "./modules/leagues/editions/lib/league-edition.lifecycle.ts";
 
 const PORT = process.env.PORT || 8081;
 
@@ -15,4 +15,4 @@ app.listen(PORT, () => {
 // Reads never write. Manual admin changes always remain possible (override),
 // except FINISHED which only SUPER_ADMIN may reopen.
 const LEAGUE_LIFECYCLE_INTERVAL_MS = 90 * 1000;
-startLeagueLifecycleJob(LEAGUE_LIFECYCLE_INTERVAL_MS);
+startLeagueEditionLifecycleJob(LEAGUE_LIFECYCLE_INTERVAL_MS);

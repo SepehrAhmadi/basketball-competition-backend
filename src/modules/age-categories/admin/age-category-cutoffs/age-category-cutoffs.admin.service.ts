@@ -33,7 +33,7 @@ const cutoffInclude = {
 } as const;
 
 async function assertCutoffEditable(cutoffId: number) {
-  const used = await prisma.league.count({
+  const used = await prisma.leagueEdition.count({
     where: { ageCategoryCutoffId: cutoffId },
   });
   if (used > 0)

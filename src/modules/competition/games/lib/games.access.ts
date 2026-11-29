@@ -2,11 +2,11 @@ import prisma from "../../../../config/db.config.ts";
 import AppError from "../../../../utils/appError.ts";
 import { messages } from "../../../../language/message.ts";
 import {
-  loadCompetitionLeague,
+  loadCompetitionEdition,
   unwrap,
-  type CompetitionLeague,
+  type CompetitionEdition,
 } from "../../lib/competition.access.ts";
-import { isLeagueFinished } from "../../../leagues/lib/league.rules.ts";
+import { isLeagueFinished } from "../../../leagues/editions/lib/league-edition.rules.ts";
 import { gameInclude } from "./games.queries.ts";
 import type { CompetitionTransactionClient } from "../../lib/competition.tx.ts";
 import {
@@ -16,7 +16,7 @@ import {
 } from "./games.rules.ts";
 
 
-export function assertGamesCreatable(league: CompetitionLeague): void {
+export function assertGamesCreatable(league: CompetitionEdition): void {
   const reason = getGamesLockReason({
     status: league.status,
     format: league.format,
@@ -25,7 +25,7 @@ export function assertGamesCreatable(league: CompetitionLeague): void {
     case null:
       return;
     case "FINISHED":
-      throw new AppError(409, messages.error.league.finishedLocked);
+      throw new AppError(409, messages.error.leagueEdition.finishedLocked);
     case "LEAGUE_NOT_ACTIVE":
       throw new AppError(409, messages.error.game.leagueNotActive);
     case "FORMAT_NOT_SET":
@@ -42,7 +42,7 @@ export function throwGameDenial(
   if (reason === null) return;
   switch (reason) {
     case "FINISHED":
-      throw new AppError(409, messages.error.league.finishedLocked);
+      throw new AppError(409, messages.error.leagueEdition.finishedLocked);
     case "LEAGUE_NOT_ACTIVE":
       throw new AppError(409, messages.error.game.leagueNotActive);
     case "HAS_REPLACEMENT":
@@ -58,9 +58,9 @@ export function throwGameDenial(
   }
 }
 
-export async function loadGame(leagueId: number, gameId: number) {
+export async function loadGame(leagueEditionId: number, gameId: number) {
   const game = await prisma.game.findFirst({
-    where: { id: gameId, leagueId },
+    where: { id: gameId, leagueEditionId },
     include: gameInclude,
   });
   if (!game) throw new AppError(404, messages.error.game.notFound);
@@ -68,17 +68,17 @@ export async function loadGame(leagueId: number, gameId: number) {
 }
 
 export async function loadRescheduleSource(
-  leagueId: number,
+  leagueEditionId: number,
   rescheduledFromGameId: number,
   homeLeagueTeamId: number,
   awayLeagueTeamId: number,
   client: typeof prisma | CompetitionTransactionClient = prisma,
 ) {
   const source = await client.game.findFirst({
-    where: { id: rescheduledFromGameId, leagueId },
+    where: { id: rescheduledFromGameId, leagueEditionId },
     select: {
       id: true,
-      leagueId: true,
+      leagueEditionId: true,
       status: true,
       homeLeagueTeamId: true,
       awayLeagueTeamId: true,
@@ -98,13 +98,13 @@ export async function loadRescheduleSource(
   return source;
 }
 
-export async function loadGameWriteContext(leagueId: number, gameId: number) {
+export async function loadGameWriteContext(leagueEditionId: number, gameId: number) {
   const [league, game] = await Promise.allSettled([
-    loadCompetitionLeague(leagueId),
-    loadGame(leagueId, gameId),
+    loadCompetitionEdition(leagueEditionId),
+    loadGame(leagueEditionId, gameId),
   ]);
   const loadedLeague = unwrap(league);
   if (isLeagueFinished(loadedLeague.status))
-    throw new AppError(409, messages.error.league.finishedLocked);
+    throw new AppError(409, messages.error.leagueEdition.finishedLocked);
   return { league: loadedLeague, game: unwrap(game) };
 }

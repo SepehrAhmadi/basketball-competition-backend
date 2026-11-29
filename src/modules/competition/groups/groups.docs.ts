@@ -5,7 +5,7 @@ import {
   errorResponseSchema,
   successResponseSchema,
 } from "../../../swagger/helpers.ts";
-import { leagueIdParamSchema } from "./admin/groups.admin.validation.ts";
+import { editionIdParamSchema } from "./admin/groups.admin.validation.ts";
 import { standingRowSchema } from "../standings/standings.docs.ts";
 
 const publicGroupTeamSchema = z
@@ -13,13 +13,13 @@ const publicGroupTeamSchema = z
     leagueTeamId: z.number().openapi({ example: 11 }),
     team: z.object({
       id: z.number().openapi({ example: 5 }),
-      name: z.string().openapi({ example: "عقاب" }),
+      name: z.string().openapi({ example: "ÃƒËœÃ‚Â¹Ãƒâ„¢Ã¢â‚¬Å¡ÃƒËœÃ‚Â§ÃƒËœÃ‚Â¨" }),
       logoUrl: z.string().nullable().openapi({ example: null }),
     }),
     organization: z
       .object({
         id: z.number().openapi({ example: 2 }),
-        name: z.string().openapi({ example: "باشگاه عقاب" }),
+        name: z.string().openapi({ example: "ÃƒËœÃ‚Â¨ÃƒËœÃ‚Â§ÃƒËœÃ‚Â´ÃƒÅ¡Ã‚Â¯ÃƒËœÃ‚Â§Ãƒâ„¢Ã¢â‚¬Â¡ ÃƒËœÃ‚Â¹Ãƒâ„¢Ã¢â‚¬Å¡ÃƒËœÃ‚Â§ÃƒËœÃ‚Â¨" }),
       })
       .nullable(),
     teamStatus: z
@@ -37,7 +37,7 @@ const publicGroupTeamSchema = z
 const publicGroupSchema = z
   .object({
     id: z.number().openapi({ example: 3 }),
-    name: z.string().openapi({ example: "گروه الف" }),
+    name: z.string().openapi({ example: "ÃƒÅ¡Ã‚Â¯ÃƒËœÃ‚Â±Ãƒâ„¢Ã‹â€ Ãƒâ„¢Ã¢â‚¬Â¡ ÃƒËœÃ‚Â§Ãƒâ„¢Ã¢â‚¬Å¾Ãƒâ„¢Ã‚Â" }),
     qualifiers: z.number().nullable().openapi({ example: 2 }),
     teams: z.array(publicGroupTeamSchema),
     standings: z.array(standingRowSchema).openapi({
@@ -59,7 +59,7 @@ const publicGroupsSchema = z
 
 registry.registerPath({
   method: "get",
-  path: "/leagues/{leagueId}/groups",
+  path: "/league-editions/{editionId}/groups",
   tags: ["League Groups"],
   summary: "List groups of a league (public)",
   description:
@@ -68,7 +68,7 @@ registry.registerPath({
     "standings table ordered by rank. No admin-only data is exposed. " +
     "Public endpoint. A Bearer token is optional.",
   security: [],
-  request: { params: leagueIdParamSchema },
+  request: { params: editionIdParamSchema },
   responses: {
     "200": {
       description: "Groups fetched",
@@ -84,7 +84,7 @@ registry.registerPath({
       description: "League not found",
       content: {
         "application/json": {
-          schema: errorResponseSchema(404, messages.error.league.notFound),
+          schema: errorResponseSchema(404, messages.error.leagueEdition.notFound),
         },
       },
     },

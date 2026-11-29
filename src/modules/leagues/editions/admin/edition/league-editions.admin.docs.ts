@@ -1,0 +1,286 @@
+import { z } from "zod";
+import { messages } from "../../../../../language/message.ts";
+import { registry } from "../../../../../swagger/registry.ts";
+import {
+  errorResponseSchema,
+  successResponseSchema,
+} from "../../../../../swagger/helpers.ts";
+import {
+  editionIdParamSchema,
+  adminLeagueEditionListQuerySchema,
+  createLeagueEditionSchema,
+  updateLeagueEditionSchema,
+  updateLeagueEditionStatusSchema,
+} from "./league-editions.admin.validation.ts";
+import { leagueEditionSchema as baseLeagueSchema } from "../../league-editions.docs.ts";
+
+const leagueEditionSchema = baseLeagueSchema
+  .omit({ can: true })
+  .openapi("AdminLeagueEdition");
+
+const leagueListDataSchema = z.object({
+  items: z.array(leagueEditionSchema),
+  total: z.number(),
+  page: z.number(),
+  pageSize: z.number(),
+});
+
+const unauthorizedError = errorResponseSchema(401, "Unauthorized");
+const forbiddenError = errorResponseSchema(403, "Forbidden");
+const badRequestError = errorResponseSchema(400, "Bad request");
+const conflictError = errorResponseSchema(409, "Conflict");
+
+registry.registerPath({
+  method: "get",
+  path: "/admin/league-editions",
+  tags: ["Admin - League Editions"],
+  summary: "List league editions (admin, paginated)",
+  request: { query: adminLeagueEditionListQuerySchema },
+  responses: {
+    "200": {
+      description: "Leagues fetched",
+      content: {
+        "application/json": {
+          schema: successResponseSchema(leagueListDataSchema, {
+            messageExample: messages.success.leagueEdition.list,
+          }),
+        },
+      },
+    },
+    "401": {
+      description: "Missing or invalid access token",
+      content: { "application/json": { schema: unauthorizedError } },
+    },
+    "403": {
+      description: "Missing permission: leagues.view",
+      content: { "application/json": { schema: forbiddenError } },
+    },
+  },
+});
+
+registry.registerPath({
+  method: "get",
+  path: "/admin/league-editions/{editionId}",
+  tags: ["Admin - League Editions"],
+  summary: "Get a single league (admin)",
+  request: { params: editionIdParamSchema },
+  responses: {
+    "200": {
+      description: "League found",
+      content: {
+        "application/json": {
+          schema: successResponseSchema(leagueEditionSchema, {
+            messageExample: messages.success.leagueEdition.found,
+          }),
+        },
+      },
+    },
+    "401": {
+      description: "Missing or invalid access token",
+      content: { "application/json": { schema: unauthorizedError } },
+    },
+    "403": {
+      description: "Missing permission: leagues.view",
+      content: { "application/json": { schema: forbiddenError } },
+    },
+    "404": {
+      description: "League not found",
+      content: {
+        "application/json": {
+          schema: errorResponseSchema(404, messages.error.leagueEdition.notFound),
+        },
+      },
+    },
+  },
+});
+
+registry.registerPath({
+  method: "post",
+  path: "/admin/league-editions",
+  tags: ["Admin - League Editions"],
+  summary: "Create a league edition (status INACTIVE without deadline, else REGISTRATION)",
+  request: {
+    body: {
+      content: { "application/json": { schema: createLeagueEditionSchema } },
+    },
+  },
+  responses: {
+    "201": {
+      description: "League created",
+      content: {
+        "application/json": {
+          schema: successResponseSchema(leagueEditionSchema, {
+            statusCode: 201,
+            messageExample: messages.success.leagueEdition.created,
+          }),
+        },
+      },
+    },
+    "400": {
+      description: "Validation or date order error",
+      content: { "application/json": { schema: badRequestError } },
+    },
+    "401": {
+      description: "Missing or invalid access token",
+      content: { "application/json": { schema: unauthorizedError } },
+    },
+    "403": {
+      description: "Missing permission: leagues.create",
+      content: { "application/json": { schema: forbiddenError } },
+    },
+    "404": {
+      description: "Age category cutoff not found",
+      content: {
+        "application/json": {
+          schema: errorResponseSchema(
+            404,
+            messages.error.ageCategoryCutoff.notFound,
+          ),
+        },
+      },
+    },
+    "409": {
+      description: "Duplicate league name under the same cutoff",
+      content: { "application/json": { schema: conflictError } },
+    },
+  },
+});
+
+registry.registerPath({
+  method: "put",
+  path: "/admin/league-editions/{editionId}",
+  tags: ["Admin - League Editions"],
+  summary: "Update a league (admin)",
+  request: {
+    params: editionIdParamSchema,
+    body: {
+      content: { "application/json": { schema: updateLeagueEditionSchema } },
+    },
+  },
+  responses: {
+    "200": {
+      description: "League updated",
+      content: {
+        "application/json": {
+          schema: successResponseSchema(leagueEditionSchema, {
+            messageExample: messages.success.leagueEdition.updated,
+          }),
+        },
+      },
+    },
+    "400": {
+      description: "Validation or date order error",
+      content: { "application/json": { schema: badRequestError } },
+    },
+    "401": {
+      description: "Missing or invalid access token",
+      content: { "application/json": { schema: unauthorizedError } },
+    },
+    "403": {
+      description: "Missing permission: leagues.update",
+      content: { "application/json": { schema: forbiddenError } },
+    },
+    "404": {
+      description: "League or cutoff not found",
+      content: {
+        "application/json": {
+          schema: errorResponseSchema(404, messages.error.leagueEdition.notFound),
+        },
+      },
+    },
+    "409": {
+      description: "Finished locked, cutoff locked or duplicate name",
+      content: { "application/json": { schema: conflictError } },
+    },
+  },
+});
+
+registry.registerPath({
+  method: "patch",
+  path: "/admin/league-editions/{editionId}/status",
+  tags: ["Admin - League Editions"],
+  summary: "Change league edition status (admin)",
+  request: {
+    params: editionIdParamSchema,
+    body: {
+      content: { "application/json": { schema: updateLeagueEditionStatusSchema } },
+    },
+  },
+  responses: {
+    "200": {
+      description: "League status updated",
+      content: {
+        "application/json": {
+          schema: successResponseSchema(leagueEditionSchema, {
+            messageExample: messages.success.leagueEdition.statusUpdated,
+          }),
+        },
+      },
+    },
+    "401": {
+      description: "Missing or invalid access token",
+      content: { "application/json": { schema: unauthorizedError } },
+    },
+    "403": {
+      description: "Missing permission or FINISHED change by non SUPER_ADMIN",
+      content: { "application/json": { schema: forbiddenError } },
+    },
+    "404": {
+      description: "League not found",
+      content: {
+        "application/json": {
+          schema: errorResponseSchema(404, messages.error.leagueEdition.notFound),
+        },
+      },
+    },
+    "409": {
+      description:
+        "Minimum teams or players requirement not met, or the league has " +
+        "games and the target status is INACTIVE or REGISTRATION " +
+        "(`league.hasGames`; a league with games only moves between " +
+        "ACTIVE and FINISHED)",
+      content: { "application/json": { schema: conflictError } },
+    },
+  },
+});
+
+registry.registerPath({
+  method: "delete",
+  path: "/admin/league-editions/{editionId}",
+  tags: ["Admin - League Editions"],
+  summary: "Delete a league edition (admin)",
+  request: { params: editionIdParamSchema },
+  responses: {
+    "200": {
+      description: "League deleted",
+      content: {
+        "application/json": {
+          schema: successResponseSchema(z.null(), {
+            messageExample: messages.success.leagueEdition.deleted,
+          }),
+        },
+      },
+    },
+    "401": {
+      description: "Missing or invalid access token",
+      content: { "application/json": { schema: unauthorizedError } },
+    },
+    "403": {
+      description: "Missing permission: leagues.delete",
+      content: { "application/json": { schema: forbiddenError } },
+    },
+    "404": {
+      description: "League not found",
+      content: {
+        "application/json": {
+          schema: errorResponseSchema(404, messages.error.leagueEdition.notFound),
+        },
+      },
+    },
+    "409": {
+      description:
+        "League has teams, games (`league.hasGames`) or other dependents",
+      content: { "application/json": { schema: conflictError } },
+    },
+  },
+});

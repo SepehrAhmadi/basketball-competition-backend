@@ -103,17 +103,33 @@ async function getAgeCategories(req: Request, res: Response, next: NextFunction)
   }
 }
 
-async function getLeagues(req: Request, res: Response, next: NextFunction) {
+async function getLeagueEditions(req: Request, res: Response, next: NextFunction) {
   try {
     const query = (req.validatedQuery ?? req.query) as {
       search?: string;
       seasonId?: number;
       ageCategoryId?: number;
+      seriesId?: number;
       status?: "INACTIVE" | "REGISTRATION" | "ACTIVE" | "FINISHED";
       page: number;
       pageSize: number;
     };
-    const result = await dropdownsService.getLeaguesDropdown(query);
+    const result = await dropdownsService.getLeagueEditionsDropdown(query);
+    return sendDropdown(res, result);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function getLeagueSeries(req: Request, res: Response, next: NextFunction) {
+  try {
+    const query = (req.validatedQuery ?? req.query) as {
+      search?: string;
+      ageCategoryId?: number;
+      page: number;
+      pageSize: number;
+    };
+    const result = await dropdownsService.getLeagueSeriesDropdown(query);
     return sendDropdown(res, result);
   } catch (err) {
     next(err);
@@ -123,7 +139,7 @@ async function getLeagues(req: Request, res: Response, next: NextFunction) {
 async function getLeagueGroups(req: Request, res: Response, next: NextFunction) {
   try {
     const query = (req.validatedQuery ?? req.query) as {
-      leagueId: number;
+      leagueEditionId: number;
       search?: string;
       page: number;
       pageSize: number;
@@ -138,7 +154,7 @@ async function getLeagueGroups(req: Request, res: Response, next: NextFunction) 
 async function getLeagueTeams(req: Request, res: Response, next: NextFunction) {
   try {
     const query = (req.validatedQuery ?? req.query) as {
-      leagueId: number;
+      leagueEditionId: number;
       groupId?: number;
       search?: string;
       page: number;
@@ -160,7 +176,8 @@ export default {
   getSeasons,
   getUsers,
   getAgeCategories,
-  getLeagues,
+  getLeagueEditions,
+  getLeagueSeries,
   getLeagueGroups,
   getLeagueTeams,
 };

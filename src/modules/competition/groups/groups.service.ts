@@ -1,21 +1,21 @@
 import prisma from "../../../config/db.config.ts";
 import type { Actor } from "../../../authz/actor.ts";
 import { isGroupedFormat } from "../format/lib/format.rules.ts";
-import { isLeagueFinished } from "../../leagues/lib/league.rules.ts";
+import { isLeagueFinished } from "../../leagues/editions/lib/league-edition.rules.ts";
 import { effectiveQualifiers } from "./lib/groups.rules.ts";
-import { loadGroupsLeague } from "./lib/groups.access.ts";
+import { loadGroupsEdition } from "./lib/groups.access.ts";
 import { groupWithTeamsInclude } from "./lib/groups.queries.ts";
 import { toGroupTeamItem } from "./lib/groups.mapper.ts";
 import { buildGroupsStandings } from "../standings/lib/standings.build.ts";
 
-async function listPublicGroups(leagueId: number, actor: Actor) {
-  const league = await loadGroupsLeague(leagueId, { hideInactiveFrom: actor });
+async function listPublicGroups(leagueEditionId: number, actor: Actor) {
+  const league = await loadGroupsEdition(leagueEditionId, { hideInactiveFrom: actor });
   if (!isGroupedFormat(league.format)) {
     return { format: league.format, groups: [] };
   }
   const includeDeleted = isLeagueFinished(league.status);
   const groups = await prisma.group.findMany({
-    where: { leagueId },
+    where: { leagueEditionId },
     orderBy: { id: "asc" },
     include: groupWithTeamsInclude,
   });
@@ -32,7 +32,7 @@ async function listPublicGroups(leagueId: number, actor: Actor) {
       .map((lt) => toGroupTeamItem(lt, { includeStatus: includeDeleted })),
   }));
   const standingsByGroup = await buildGroupsStandings({
-    league: {
+    edition: {
       id: league.id,
       winPoints: league.winPoints,
       lossPoints: league.lossPoints,

@@ -2,7 +2,7 @@
 import "../../../swagger/zod-extend.ts";
 import { z } from "zod";
 import { optionalSearchSchema, paginationQuerySchema } from "../../../shared/schemas.validation.ts";
-import { LEAGUE_STATUS_VALUES } from "../../leagues/lib/league.rules.ts";
+import { LEAGUE_STATUS_VALUES } from "../../leagues/editions/lib/league-edition.rules.ts";
 
 export const dropdownSearchQuerySchema = paginationQuerySchema.extend({
   search: z.string().optional().openapi({ example: "Titans" }),
@@ -42,19 +42,25 @@ const requiredIdField = (example: number) =>
     .positive()
     .openapi({ example });
 
-export const adminLeagueDropdownQuerySchema = dropdownSearchQuerySchema.extend({
+export const adminLeagueEditionDropdownQuerySchema = dropdownSearchQuerySchema.extend({
   search: optionalSearchSchema.openapi({
     example: "برتر",
     description:
-      "League name contains. Trimmed, with Arabic ي/ك mapped to Persian ی/ک.",
+      "Series name contains. Trimmed, with Arabic ي/ك mapped to Persian ی/ک.",
   }),
   seasonId: optionalIdField(1),
   ageCategoryId: optionalIdField(1),
+  seriesId: optionalIdField(1),
   status: z.enum(LEAGUE_STATUS_VALUES).optional().openapi({ example: "ACTIVE" }),
 });
 
+export const adminLeagueSeriesDropdownQuerySchema = paginationQuerySchema.extend({
+  search: optionalSearchSchema.openapi({ example: "برتر" }),
+  ageCategoryId: optionalIdField(1),
+});
+
 export const adminLeagueGroupsDropdownQuerySchema = paginationQuerySchema.extend({
-  leagueId: requiredIdField(1),
+  leagueEditionId: requiredIdField(1),
   search: optionalSearchSchema.openapi({ example: "گروه" }),
 });
 
@@ -66,7 +72,8 @@ export default {
   dropdownSearchQuerySchema,
   teamsDropdownQuerySchema,
   usersDropdownQuerySchema,
-  adminLeagueDropdownQuerySchema,
+  adminLeagueEditionDropdownQuerySchema,
+  adminLeagueSeriesDropdownQuerySchema,
   adminLeagueGroupsDropdownQuerySchema,
   adminLeagueTeamsDropdownQuerySchema,
 };

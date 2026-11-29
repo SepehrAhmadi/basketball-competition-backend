@@ -11,7 +11,7 @@ import {
   createGroupSchema,
   groupParamSchema,
   groupTeamParamSchema,
-  leagueIdParamSchema,
+  editionIdParamSchema,
   unassignedTeamsQuerySchema,
   updateGroupSchema,
 } from "./groups.admin.validation.ts";
@@ -22,14 +22,14 @@ const groupTeamSchema = z
     team: z
       .object({
         id: z.number().openapi({ example: 5 }),
-        name: z.string().openapi({ example: "عقاب" }),
+        name: z.string().openapi({ example: "ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â¹ÃƒÆ’Ã¢â€žÂ¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â§ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â¨" }),
         logoUrl: z.string().nullable().openapi({ example: null }),
       })
       .openapi("GroupTeamItem"),
     organization: z
       .object({
         id: z.number().openapi({ example: 2 }),
-        name: z.string().openapi({ example: "باشگاه عقاب" }),
+        name: z.string().openapi({ example: "ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â¨ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â§ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â´ÃƒÆ’Ã…Â¡Ãƒâ€šÃ‚Â¯ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â§ÃƒÆ’Ã¢â€žÂ¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¡ ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â¹ÃƒÆ’Ã¢â€žÂ¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â§ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â¨" }),
       })
       .nullable(),
     teamStatus: z
@@ -47,7 +47,7 @@ const groupTeamSchema = z
 const groupItemSchema = z
   .object({
     id: z.number().openapi({ example: 3 }),
-    name: z.string().openapi({ example: "گروه الف" }),
+    name: z.string().openapi({ example: "ÃƒÆ’Ã…Â¡Ãƒâ€šÃ‚Â¯ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â±ÃƒÆ’Ã¢â€žÂ¢Ãƒâ€¹Ã¢â‚¬Â ÃƒÆ’Ã¢â€žÂ¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¡ ÃƒÆ’Ã‹Å“Ãƒâ€šÃ‚Â§ÃƒÆ’Ã¢â€žÂ¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾ÃƒÆ’Ã¢â€žÂ¢Ãƒâ€šÃ‚Â" }),
     qualifiersOverride: z.number().nullable().openapi({ example: null }),
     qualifiers: z.number().nullable().openapi({ example: 2 }),
     teamsCount: z.number().openapi({ example: 1 }),
@@ -89,7 +89,7 @@ const groupSummarySchema = z
 
 const groupsListSchema = z
   .object({
-    league: z.object({
+    edition: z.object({
       id: z.number().openapi({ example: 1 }),
       format: z.string().nullable().openapi({ example: "GROUPS_KNOCKOUT" }),
       defaultQualifiersPerGroup: z
@@ -148,7 +148,7 @@ function notFoundError(message: string) {
 
 registry.registerPath({
   method: "get",
-  path: "/admin/leagues/{leagueId}/groups",
+  path: "/admin/league-editions/{editionId}/groups",
   tags: ["Admin - League Groups"],
   summary: "List groups of a league (admin)",
   description:
@@ -156,7 +156,7 @@ registry.registerPath({
     "issues are warnings and never block saving. Group issues and " +
     "`TEAM_UNASSIGNED` are only produced for group formats; otherwise " +
     "`issues` is `[]`. `lock` is non-null when edits are blocked.",
-  request: { params: leagueIdParamSchema },
+  request: { params: editionIdParamSchema },
   responses: {
     "200": {
       description: "Groups fetched",
@@ -180,7 +180,7 @@ registry.registerPath({
       description: "League not found",
       content: {
         "application/json": {
-          schema: notFoundError(messages.error.league.notFound),
+          schema: notFoundError(messages.error.leagueEdition.notFound),
         },
       },
     },
@@ -189,11 +189,11 @@ registry.registerPath({
 
 registry.registerPath({
   method: "get",
-  path: "/admin/leagues/{leagueId}/groups/unassigned-teams",
+  path: "/admin/league-editions/{editionId}/groups/unassigned-teams",
   tags: ["Admin - League Groups"],
   summary: "List registered teams without a group (admin)",
   request: {
-    params: leagueIdParamSchema,
+    params: editionIdParamSchema,
     query: unassignedTeamsQuerySchema,
   },
   responses: {
@@ -219,7 +219,7 @@ registry.registerPath({
       description: "League not found",
       content: {
         "application/json": {
-          schema: notFoundError(messages.error.league.notFound),
+          schema: notFoundError(messages.error.leagueEdition.notFound),
         },
       },
     },
@@ -228,11 +228,11 @@ registry.registerPath({
 
 registry.registerPath({
   method: "post",
-  path: "/admin/leagues/{leagueId}/groups",
+  path: "/admin/league-editions/{editionId}/groups",
   tags: ["Admin - League Groups"],
   summary: "Create a group (admin)",
   request: {
-    params: leagueIdParamSchema,
+    params: editionIdParamSchema,
     body: {
       content: { "application/json": { schema: createGroupSchema } },
     },
@@ -264,7 +264,7 @@ registry.registerPath({
       description: "League not found",
       content: {
         "application/json": {
-          schema: notFoundError(messages.error.league.notFound),
+          schema: notFoundError(messages.error.leagueEdition.notFound),
         },
       },
     },
@@ -279,7 +279,7 @@ registry.registerPath({
 
 registry.registerPath({
   method: "put",
-  path: "/admin/leagues/{leagueId}/groups/{groupId}",
+  path: "/admin/league-editions/{editionId}/groups/{groupId}",
   tags: ["Admin - League Groups"],
   summary: "Update a group (admin)",
   request: {
@@ -328,7 +328,7 @@ registry.registerPath({
 
 registry.registerPath({
   method: "delete",
-  path: "/admin/leagues/{leagueId}/groups/{groupId}",
+  path: "/admin/league-editions/{editionId}/groups/{groupId}",
   tags: ["Admin - League Groups"],
   summary: "Delete a group (admin)",
   description:
@@ -370,7 +370,7 @@ registry.registerPath({
 
 registry.registerPath({
   method: "put",
-  path: "/admin/leagues/{leagueId}/groups/{groupId}/teams/{leagueTeamId}",
+  path: "/admin/league-editions/{editionId}/groups/{groupId}/teams/{leagueTeamId}",
   tags: ["Admin - League Groups"],
   summary: "Assign or move a team to a group (admin)",
   description:
@@ -417,7 +417,7 @@ registry.registerPath({
 
 registry.registerPath({
   method: "delete",
-  path: "/admin/leagues/{leagueId}/groups/{groupId}/teams/{leagueTeamId}",
+  path: "/admin/league-editions/{editionId}/groups/{groupId}/teams/{leagueTeamId}",
   tags: ["Admin - League Groups"],
   summary: "Remove a team from a group (admin)",
   request: { params: groupTeamParamSchema },

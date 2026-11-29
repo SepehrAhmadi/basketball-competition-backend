@@ -5,11 +5,11 @@ import {
   gameIdParamSchema,
   idField,
   jalaliDateSchema,
-  leagueIdParamSchema,
+  editionIdParamSchema,
   gamesListQuerySchema,
 } from "../games.validation.ts";
 
-export { leagueIdParamSchema, gameIdParamSchema, gamesListQuerySchema };
+export { editionIdParamSchema, gameIdParamSchema, gamesListQuerySchema };
 
 const timeField = z
   .string()
@@ -107,7 +107,7 @@ export const enterGameResultSchema = z.discriminatedUnion("resultType", [
 ]);
 
 export default {
-  leagueIdParamSchema,
+  editionIdParamSchema,
   gameIdParamSchema,
   gamesListQuerySchema,
   adminGamesListQuerySchema,

@@ -2,49 +2,49 @@ import prisma from "../../../../config/db.config.ts";
 import AppError from "../../../../utils/appError.ts";
 import { messages } from "../../../../language/message.ts";
 import type { Actor } from "../../../../authz/actor.ts";
-import type { CompetitionLeague } from "../../lib/competition.access.ts";
+import type { CompetitionEdition } from "../../lib/competition.access.ts";
 import {
   loadActiveLeagueTeam,
-  loadCompetitionLeague,
+  loadCompetitionEdition,
   unwrap,
 } from "../../lib/competition.access.ts";
 import { getGroupsLockReason } from "./groups.rules.ts";
 
 export { loadActiveLeagueTeam };
 
-export type GroupsLeague = CompetitionLeague;
+export type GroupsEdition = CompetitionEdition;
 
-export function loadGroupsLeague(
-  leagueId: number,
+export function loadGroupsEdition(
+  leagueEditionId: number,
   options?: { hideInactiveFrom?: Actor },
-): Promise<GroupsLeague> {
-  return loadCompetitionLeague(leagueId, options);
+): Promise<GroupsEdition> {
+  return loadCompetitionEdition(leagueEditionId, options);
 }
 
-export function assertGroupsEditable(league: GroupsLeague): void {
+export function assertGroupsEditable(league: GroupsEdition): void {
   if (getGroupsLockReason(league.status) !== null)
-    throw new AppError(409, messages.error.league.finishedLocked);
+    throw new AppError(409, messages.error.leagueEdition.finishedLocked);
 }
 
-export async function loadGroup(leagueId: number, groupId: number) {
+export async function loadGroup(leagueEditionId: number, groupId: number) {
   const group = await prisma.group.findFirst({
-    where: { id: groupId, leagueId },
+    where: { id: groupId, leagueEditionId },
   });
   if (!group) throw new AppError(404, messages.error.group.notFound);
   return group;
 }
 
 // The loaders run together, but errors surface in the documented order:
-// league 404 → FINISHED 409 → group 404 → league team 404.
+// league 404 Ã¢â€ â€™ FINISHED 409 Ã¢â€ â€™ group 404 Ã¢â€ â€™ league team 404.
 export async function loadAssignmentContext(
-  leagueId: number,
+  leagueEditionId: number,
   groupId: number,
   leagueTeamId: number,
 ) {
   const [league, group, leagueTeam] = await Promise.allSettled([
-    loadGroupsLeague(leagueId),
-    loadGroup(leagueId, groupId),
-    loadActiveLeagueTeam(leagueId, leagueTeamId),
+    loadGroupsEdition(leagueEditionId),
+    loadGroup(leagueEditionId, groupId),
+    loadActiveLeagueTeam(leagueEditionId, leagueTeamId),
   ]);
   const loadedLeague = unwrap(league);
   assertGroupsEditable(loadedLeague);
@@ -55,10 +55,10 @@ export async function loadAssignmentContext(
   };
 }
 
-export async function loadRemovalContext(leagueId: number, groupId: number) {
+export async function loadRemovalContext(leagueEditionId: number, groupId: number) {
   const [league, group] = await Promise.allSettled([
-    loadGroupsLeague(leagueId),
-    loadGroup(leagueId, groupId),
+    loadGroupsEdition(leagueEditionId),
+    loadGroup(leagueEditionId, groupId),
   ]);
   const loadedLeague = unwrap(league);
   assertGroupsEditable(loadedLeague);

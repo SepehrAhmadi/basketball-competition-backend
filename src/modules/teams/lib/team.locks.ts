@@ -11,7 +11,7 @@ export async function loadOpenLeagueTeamIds(
     where: {
       teamId: { in: teamIds },
       status: "ACTIVE",
-      league: { status: { in: [...TEAM_DELETE_BLOCKING_LEAGUE_STATUSES] } },
+      leagueEdition: { status: { in: [...TEAM_DELETE_BLOCKING_LEAGUE_STATUSES] } },
     },
     select: { teamId: true },
   });

@@ -7,7 +7,7 @@ import {
 } from "../../../swagger/helpers.ts";
 import {
   gameIdParamSchema,
-  leagueIdParamSchema,
+  editionIdParamSchema,
   gamesListQuerySchema,
 } from "./games.validation.ts";
 
@@ -20,13 +20,13 @@ export const publicGameTeamSchema = z
     leagueTeamId: z.number().openapi({ example: 11 }),
     team: z.object({
       id: z.number().openapi({ example: 5 }),
-      name: z.string().openapi({ example: "عقاب" }),
+      name: z.string().openapi({ example: "ÃƒËœÃ‚Â¹Ãƒâ„¢Ã¢â‚¬Å¡ÃƒËœÃ‚Â§ÃƒËœÃ‚Â¨" }),
       logoUrl: z.string().nullable().openapi({ example: null }),
     }),
     organization: z
       .object({
         id: z.number().openapi({ example: 2 }),
-        name: z.string().openapi({ example: "باشگاه عقاب" }),
+        name: z.string().openapi({ example: "ÃƒËœÃ‚Â¨ÃƒËœÃ‚Â§ÃƒËœÃ‚Â´ÃƒÅ¡Ã‚Â¯ÃƒËœÃ‚Â§Ãƒâ„¢Ã¢â‚¬Â¡ ÃƒËœÃ‚Â¹Ãƒâ„¢Ã¢â‚¬Å¡ÃƒËœÃ‚Â§ÃƒËœÃ‚Â¨" }),
       })
       .nullable(),
     teamStatus: z
@@ -47,7 +47,7 @@ export const publicGameSchema = z
     group: z
       .object({
         id: z.number().openapi({ example: 3 }),
-        name: z.string().openapi({ example: "گروه الف" }),
+        name: z.string().openapi({ example: "ÃƒÅ¡Ã‚Â¯ÃƒËœÃ‚Â±Ãƒâ„¢Ã‹â€ Ãƒâ„¢Ã¢â‚¬Â¡ ÃƒËœÃ‚Â§Ãƒâ„¢Ã¢â‚¬Å¾Ãƒâ„¢Ã‚Â" }),
       })
       .nullable(),
     homeTeam: publicGameTeamSchema,
@@ -86,14 +86,14 @@ const publicGamesListSchema = z
 
 registry.registerPath({
   method: "get",
-  path: "/leagues/{leagueId}/games",
+  path: "/league-editions/{editionId}/games",
   tags: ["League Games"],
   summary: "List games of a league (public)",
   description:
     "Group-stage games of a grouped league. Empty when the format is not grouped. " +
     publicNote,
   security: [],
-  request: { params: leagueIdParamSchema, query: gamesListQuerySchema },
+  request: { params: editionIdParamSchema, query: gamesListQuerySchema },
   responses: {
     "200": {
       description: "Games fetched",
@@ -109,7 +109,7 @@ registry.registerPath({
       description: "League not found",
       content: {
         "application/json": {
-          schema: errorResponseSchema(404, messages.error.league.notFound),
+          schema: errorResponseSchema(404, messages.error.leagueEdition.notFound),
         },
       },
     },
@@ -118,7 +118,7 @@ registry.registerPath({
 
 registry.registerPath({
   method: "get",
-  path: "/leagues/{leagueId}/games/{gameId}",
+  path: "/league-editions/{editionId}/games/{gameId}",
   tags: ["League Games"],
   summary: "Get a game (public)",
   description: "Full game detail including reschedule links. " + publicNote,

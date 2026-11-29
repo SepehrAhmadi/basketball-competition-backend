@@ -10,8 +10,8 @@ import { organizationPolicy } from "../organizations/organizations.policy.ts";
 import {
   syncHeadCoachToRegistrationLeagues,
   type TransactionClient,
-} from "../leagues/lib/league.head-coach-sync.ts";
-import { ROSTER_LOCKING_LEAGUE_STATUSES } from "../leagues/lib/league.rules.ts";
+} from "../leagues/editions/lib/league.head-coach-sync.ts";
+import { ROSTER_LOCKING_LEAGUE_STATUSES } from "../leagues/editions/lib/league-edition.rules.ts";
 import {
   teamPolicy,
   rosterPolicy,
@@ -130,7 +130,7 @@ async function isLockedByLeague(memberId: number): Promise<boolean> {
       status: "ACTIVE",
       leagueTeam: {
         status: "ACTIVE",
-        league: { status: { in: [...ROSTER_LOCKING_LEAGUE_STATUSES] } },
+        leagueEdition: { status: { in: [...ROSTER_LOCKING_LEAGUE_STATUSES] } },
       },
     },
     select: { id: true },

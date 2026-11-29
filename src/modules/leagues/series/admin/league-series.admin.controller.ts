@@ -1,0 +1,92 @@
+import type { Request, Response, NextFunction } from "express";
+import { messages } from "../../../../language/message.ts";
+import apiResponse from "../../../../utils/apiResponse.ts";
+import leagueSeriesAdminService from "./league-series.admin.service.ts";
+
+async function list(req: Request, res: Response, next: NextFunction) {
+  try {
+    const query = (req.validatedQuery ?? req.query) as {
+      page: number;
+      pageSize: number;
+      search?: string;
+      ageCategoryId?: number;
+    };
+    const result = await leagueSeriesAdminService.listSeries(query);
+    return apiResponse.sendResponse(
+      res,
+      200,
+      messages.success.leagueSeries.list,
+      result,
+    );
+  } catch (error) {
+    next(error);
+  }
+}
+
+async function getById(req: Request, res: Response, next: NextFunction) {
+  try {
+    const series = await leagueSeriesAdminService.getSeriesById(
+      Number(req.params.seriesId),
+    );
+    return apiResponse.sendResponse(
+      res,
+      200,
+      messages.success.leagueSeries.found,
+      series,
+    );
+  } catch (error) {
+    next(error);
+  }
+}
+
+async function create(req: Request, res: Response, next: NextFunction) {
+  try {
+    const input = (req.validatedBody ?? req.body) as {
+      name: string;
+      ageCategoryId: number;
+    };
+    const series = await leagueSeriesAdminService.createSeries(input);
+    return apiResponse.sendResponse(
+      res,
+      201,
+      messages.success.leagueSeries.created,
+      series,
+    );
+  } catch (error) {
+    next(error);
+  }
+}
+
+async function update(req: Request, res: Response, next: NextFunction) {
+  try {
+    const input = (req.validatedBody ?? req.body) as { name: string };
+    const series = await leagueSeriesAdminService.updateSeries(
+      Number(req.params.seriesId),
+      input,
+    );
+    return apiResponse.sendResponse(
+      res,
+      200,
+      messages.success.leagueSeries.updated,
+      series,
+    );
+  } catch (error) {
+    next(error);
+  }
+}
+
+async function remove(req: Request, res: Response, next: NextFunction) {
+  try {
+    await leagueSeriesAdminService.deleteSeries(Number(req.params.seriesId));
+    return apiResponse.sendResponse(
+      res,
+      200,
+      messages.success.leagueSeries.deleted,
+      null,
+    );
+  } catch (error) {
+    next(error);
+  }
+}
+
+export default { list, getById, create, update, remove };

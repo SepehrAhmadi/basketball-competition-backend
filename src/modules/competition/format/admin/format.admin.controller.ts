@@ -7,7 +7,7 @@ import formatAdminService from "./format.admin.service.ts";
 async function get(req: Request, res: Response, next: NextFunction) {
   try {
     const format = await formatAdminService.getFormat(
-      Number(req.params.leagueId),
+      Number(req.params.editionId),
     );
     return apiResponse.sendResponse(
       res,
@@ -24,7 +24,7 @@ async function update(req: Request, res: Response, next: NextFunction) {
   try {
     const input = (req.validatedBody ?? req.body) as FormatInput;
     const format = await formatAdminService.updateFormat(
-      Number(req.params.leagueId),
+      Number(req.params.editionId),
       input,
     );
     return apiResponse.sendResponse(

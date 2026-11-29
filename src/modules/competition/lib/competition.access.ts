@@ -7,9 +7,9 @@ import type {
   LeagueFormat,
   LeagueStatus,
 } from "../../../prisma/generated/prisma/enums.ts";
-import { activeLeagueTeamWhere } from "../../leagues/lib/league.mapper.ts";
+import { activeLeagueTeamWhere } from "../../leagues/editions/lib/league-edition.mapper.ts";
 
-export interface CompetitionLeague {
+export interface CompetitionEdition {
   id: number;
   status: LeagueStatus;
   format: LeagueFormat | null;
@@ -21,12 +21,12 @@ export interface CompetitionLeague {
   endDate: Date | null;
 }
 
-export async function loadCompetitionLeague(
-  leagueId: number,
+export async function loadCompetitionEdition(
+  leagueEditionId: number,
   options?: { hideInactiveFrom?: Actor },
-): Promise<CompetitionLeague> {
-  const league = await prisma.league.findUnique({
-    where: { id: leagueId },
+): Promise<CompetitionEdition> {
+  const league = await prisma.leagueEdition.findUnique({
+    where: { id: leagueEditionId },
     select: {
       id: true,
       status: true,
@@ -39,22 +39,22 @@ export async function loadCompetitionLeague(
       endDate: true,
     },
   });
-  if (!league) throw new AppError(404, messages.error.league.notFound);
+  if (!league) throw new AppError(404, messages.error.leagueEdition.notFound);
   if (
     options?.hideInactiveFrom &&
     league.status === "INACTIVE" &&
     !options.hideInactiveFrom.isAdmin
   )
-    throw new AppError(404, messages.error.league.notFound);
+    throw new AppError(404, messages.error.leagueEdition.notFound);
   return league;
 }
 
 export async function loadActiveLeagueTeam(
-  leagueId: number,
+  leagueEditionId: number,
   leagueTeamId: number,
 ) {
   const leagueTeam = await prisma.leagueTeam.findFirst({
-    where: { id: leagueTeamId, ...activeLeagueTeamWhere(leagueId) },
+    where: { id: leagueTeamId, ...activeLeagueTeamWhere(leagueEditionId) },
   });
   if (!leagueTeam)
     throw new AppError(404, messages.error.leagueTeam.notFound);

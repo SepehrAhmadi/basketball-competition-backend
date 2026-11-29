@@ -10,7 +10,7 @@ import {
   LEAGUE_FORMAT_VALUES,
 } from "../lib/format.rules.ts";
 import {
-  leagueIdParamSchema,
+  editionIdParamSchema,
   updateFormatSchema,
 } from "./format.admin.validation.ts";
 import { advisorySchema } from "../../../../swagger/advisory.docs.ts";
@@ -25,7 +25,7 @@ const groupRoundTypeValueSchema = z
 
 const leagueFormatSchema = z
   .object({
-    leagueId: z.number().openapi({ example: 1 }),
+    leagueEditionId: z.number().openapi({ example: 1 }),
     format: leagueFormatValueSchema
       .nullable()
       .openapi({ example: "GROUPS_KNOCKOUT" }),
@@ -56,7 +56,7 @@ const conflictError = errorResponseSchema(409, "Conflict");
 
 registry.registerPath({
   method: "get",
-  path: "/admin/leagues/{leagueId}/format",
+  path: "/admin/league-editions/{editionId}/format",
   tags: ["Admin - League Format"],
   summary: "Get the competition format of a league (admin)",
   description:
@@ -64,7 +64,7 @@ registry.registerPath({
     "case `groupRoundType` and `defaultQualifiersPerGroup` are also null and " +
     "points are the defaults (2/1). `lock` is non-null when the format cannot " +
     "be edited; render `lock.message` and use `lock.code` for icon/color.",
-  request: { params: leagueIdParamSchema },
+  request: { params: editionIdParamSchema },
   responses: {
     "200": {
       description: "League format fetched",
@@ -88,7 +88,7 @@ registry.registerPath({
       description: "League not found",
       content: {
         "application/json": {
-          schema: errorResponseSchema(404, messages.error.league.notFound),
+          schema: errorResponseSchema(404, messages.error.leagueEdition.notFound),
         },
       },
     },
@@ -97,7 +97,7 @@ registry.registerPath({
 
 registry.registerPath({
   method: "put",
-  path: "/admin/leagues/{leagueId}/format",
+  path: "/admin/league-editions/{editionId}/format",
   tags: ["Admin - League Format"],
   summary: "Replace the competition format of a league (admin)",
   description:
@@ -107,7 +107,7 @@ registry.registerPath({
     "required. `winPoints` must be greater than `lossPoints`. Locked when the " +
     "league is FINISHED or has games. Whole-object replace.",
   request: {
-    params: leagueIdParamSchema,
+    params: editionIdParamSchema,
     body: {
       content: { "application/json": { schema: updateFormatSchema } },
     },
@@ -139,7 +139,7 @@ registry.registerPath({
       description: "League not found",
       content: {
         "application/json": {
-          schema: errorResponseSchema(404, messages.error.league.notFound),
+          schema: errorResponseSchema(404, messages.error.leagueEdition.notFound),
         },
       },
     },

@@ -10,7 +10,8 @@ import {
   dropdownSearchQuerySchema,
   teamsDropdownQuerySchema,
   usersDropdownQuerySchema,
-  adminLeagueDropdownQuerySchema,
+  adminLeagueEditionDropdownQuerySchema,
+  adminLeagueSeriesDropdownQuerySchema,
   adminLeagueGroupsDropdownQuerySchema,
   adminLeagueTeamsDropdownQuerySchema,
 } from "./dropdowns.validation.ts";
@@ -18,7 +19,7 @@ import {
 const valueLabelItemSchema = z
   .object({
     value: z.string().openapi({ example: "ACTIVE" }),
-    label: z.string().openapi({ example: "فعال" }),
+    label: z.string().openapi({ example: "ÙØ¹Ø§Ù„" }),
   })
   .openapi("DropdownItem");
 
@@ -45,25 +46,34 @@ const userDropdownItemSchema = idLabelItemSchema
   .extend({ roles: z.array(z.string()).openapi({ example: ["COACH"] }) })
   .openapi("UserDropdownItem");
 
-const leagueDropdownItemSchema = z
+const leagueEditionDropdownItemSchema = z
   .object({
     value: z.number().openapi({ example: 3 }),
     label: z
       .string()
-      .openapi({ example: "لیگ برتر نوجوانان — فصل ۱۴۰۵ — نوجوانان" }),
+      .openapi({ example: "Ù„ÛŒÚ¯ Ø¨Ø±ØªØ± Ù†ÙˆØ¬ÙˆØ§Ù†Ø§Ù† â€” ÙØµÙ„ Û±Û´Û°Ûµ â€” Ù†ÙˆØ¬ÙˆØ§Ù†Ø§Ù†" }),
     status: z
       .enum(["INACTIVE", "REGISTRATION", "ACTIVE", "FINISHED"])
       .openapi({ example: "REGISTRATION" }),
     seasonId: z.number().openapi({ example: 2 }),
     ageCategoryId: z.number().openapi({ example: 1 }),
+    seriesId: z.number().openapi({ example: 4 }),
   })
-  .openapi("LeagueDropdownItem");
+  .openapi("LeagueEditionDropdownItem");
+
+const leagueSeriesDropdownItemSchema = z
+  .object({
+    value: z.number().openapi({ example: 4 }),
+    label: z.string().openapi({ example: "لیگ برتر نوجوانان — نوجوانان" }),
+    ageCategoryId: z.number().openapi({ example: 1 }),
+  })
+  .openapi("LeagueSeriesDropdownItem");
 
 const leagueGroupDropdownItemSchema = idLabelItemSchema.openapi("LeagueGroupDropdownItem");
 
 const leagueTeamDropdownItemSchema = idLabelItemSchema
   .extend({
-    organizationName: z.string().nullable().openapi({ example: "باشگاه عقاب" }),
+    organizationName: z.string().nullable().openapi({ example: "Ø¨Ø§Ø´Ú¯Ø§Ù‡ Ø¹Ù‚Ø§Ø¨" }),
     groupId: z.number().nullable().openapi({ example: 1 }),
   })
   .openapi("LeagueTeamDropdownItem");
@@ -77,7 +87,7 @@ function registerStaticDropdown(path: string, summary: string, itemName: string)
     path,
     tags: ["Dropdowns"],
     summary,
-    description: `${itemName} — static enum values with Persian labels. No hardcoded frontend values needed.`,
+    description: `${itemName} â€” static enum values with Persian labels. No hardcoded frontend values needed.`,
     security: [{ bearerAuth: [] }],
     responses: {
       "200": {
@@ -218,20 +228,60 @@ registry.registerPath({
 
 registry.registerPath({
   method: "get",
-  path: "/dropdowns/admin/leagues",
+  path: "/dropdowns/admin/league-editions",
   tags: ["Dropdowns"],
   summary: "League options (admin)",
   description:
     "Searchable id/label list of leagues for admin selectors. Returns every status, including INACTIVE drafts. Admin or super admin only.",
   security: [{ bearerAuth: [] }],
-  request: { query: adminLeagueDropdownQuerySchema },
+  request: { query: adminLeagueEditionDropdownQuerySchema },
   responses: {
     "200": {
       description: "League options",
       content: {
         "application/json": {
           schema: successResponseSchema(
-            paginatedResponseSchema(leagueDropdownItemSchema),
+            paginatedResponseSchema(leagueEditionDropdownItemSchema),
+            { messageExample: messages.success.dropdown.fetched },
+          ),
+        },
+      },
+    },
+    "400": {
+      description: "Invalid query",
+      content: {
+        "application/json": {
+          schema: errorResponseSchema(400, "pageSize: Too big"),
+        },
+      },
+    },
+    "401": {
+      description: "Missing or invalid access token",
+      content: { "application/json": { schema: unauthorizedError } },
+    },
+    "403": {
+      description: "Caller is not an admin",
+      content: { "application/json": { schema: forbiddenError } },
+    },
+  },
+});
+
+registry.registerPath({
+  method: "get",
+  path: "/dropdowns/admin/league-series",
+  tags: ["Dropdowns"],
+  summary: "League series options (admin)",
+  description:
+    "Searchable id/label list of league series for admin selectors, ordered by name. Optionally scoped by ageCategoryId. Admin or super admin only.",
+  security: [{ bearerAuth: [] }],
+  request: { query: adminLeagueSeriesDropdownQuerySchema },
+  responses: {
+    "200": {
+      description: "League series options",
+      content: {
+        "application/json": {
+          schema: successResponseSchema(
+            paginatedResponseSchema(leagueSeriesDropdownItemSchema),
             { messageExample: messages.success.dropdown.fetched },
           ),
         },
@@ -296,7 +346,7 @@ registry.registerPath({
       description: "League not found",
       content: {
         "application/json": {
-          schema: errorResponseSchema(404, messages.error.league.notFound),
+          schema: errorResponseSchema(404, messages.error.leagueEdition.notFound),
         },
       },
     },
@@ -343,7 +393,7 @@ registry.registerPath({
       description: "League not found",
       content: {
         "application/json": {
-          schema: errorResponseSchema(404, messages.error.league.notFound),
+          schema: errorResponseSchema(404, messages.error.leagueEdition.notFound),
         },
       },
     },

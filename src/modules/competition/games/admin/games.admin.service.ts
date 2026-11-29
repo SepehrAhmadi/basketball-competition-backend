@@ -4,9 +4,9 @@ import { messages } from "../../../../language/message.ts";
 import { isGroupedFormat } from "../../format/lib/format.rules.ts";
 import {
   loadActiveLeagueTeam,
-  loadCompetitionLeague,
+  loadCompetitionEdition,
   unwrap,
-  type CompetitionLeague,
+  type CompetitionEdition,
 } from "../../lib/competition.access.ts";
 import { lockGroups } from "../../lib/competition.locks.ts";
 import {
@@ -62,7 +62,7 @@ const RESULT_DENIAL_MESSAGES: Record<ResultDenial, string> = {
 };
 
 async function notSwappedFor(
-  league: CompetitionLeague,
+  league: CompetitionEdition,
   rows: GameRow[],
 ): Promise<Set<number>> {
   if (league.groupRoundType !== "DOUBLE_ROUND") return new Set();
@@ -71,7 +71,7 @@ async function notSwappedFor(
 }
 
 function toItem(
-  league: CompetitionLeague,
+  league: CompetitionEdition,
   row: GameRow,
   notSwappedIds: ReadonlySet<number>,
 ) {
@@ -83,7 +83,7 @@ function toItem(
   });
 }
 
-async function toItemWithPairs(league: CompetitionLeague, row: GameRow) {
+async function toItemWithPairs(league: CompetitionEdition, row: GameRow) {
   return toItem(league, row, await notSwappedFor(league, [row]));
 }
 
@@ -97,12 +97,12 @@ function emptySummary() {
   };
 }
 
-async function listGames(leagueId: number, query: GamesListQuery) {
-  const league = await loadCompetitionLeague(leagueId);
+async function listGames(leagueEditionId: number, query: GamesListQuery) {
+  const league = await loadCompetitionEdition(leagueEditionId);
   const lock = buildGamesLock(
     getGamesLockReason({ status: league.status, format: league.format }),
   );
-  const header = { league: { id: league.id, format: league.format }, lock };
+  const header = { edition: { id: league.id, format: league.format }, lock };
   if (!isGroupedFormat(league.format)) {
     return {
       ...header,
@@ -113,7 +113,7 @@ async function listGames(leagueId: number, query: GamesListQuery) {
       summary: emptySummary(),
     };
   }
-  const where = buildGamesWhere(leagueId, query);
+  const where = buildGamesWhere(leagueEditionId, query);
   const [rows, total, statusCounts, resultPending] = await prisma.$transaction([
     prisma.game.findMany({
       where,
@@ -123,8 +123,8 @@ async function listGames(leagueId: number, query: GamesListQuery) {
       include: gameInclude,
     }),
     prisma.game.count({ where }),
-    countGamesByStatus(leagueId),
-    countResultPending(leagueId),
+    countGamesByStatus(leagueEditionId),
+    countResultPending(leagueEditionId),
   ]);
   const notSwappedIds = await notSwappedFor(league, rows);
   const byStatus: Record<GameStatus, number> = {
@@ -154,22 +154,22 @@ async function listGames(leagueId: number, query: GamesListQuery) {
   };
 }
 
-async function getGame(leagueId: number, gameId: number) {
+async function getGame(leagueEditionId: number, gameId: number) {
   const [league, game] = await Promise.allSettled([
-    loadCompetitionLeague(leagueId),
-    loadGame(leagueId, gameId),
+    loadCompetitionEdition(leagueEditionId),
+    loadGame(leagueEditionId, gameId),
   ]);
   const loadedLeague = unwrap(league);
   return toItemWithPairs(loadedLeague, unwrap(game));
 }
 
-async function createGame(leagueId: number, input: CreateGameInput) {
-  const league = await loadCompetitionLeague(leagueId);
+async function createGame(leagueEditionId: number, input: CreateGameInput) {
+  const league = await loadCompetitionEdition(leagueEditionId);
   assertGamesCreatable(league);
 
   const [home, away] = await Promise.allSettled([
-    loadActiveLeagueTeam(leagueId, input.homeLeagueTeamId),
-    loadActiveLeagueTeam(leagueId, input.awayLeagueTeamId),
+    loadActiveLeagueTeam(leagueEditionId, input.homeLeagueTeamId),
+    loadActiveLeagueTeam(leagueEditionId, input.awayLeagueTeamId),
   ]);
   unwrap(home);
   unwrap(away);
@@ -186,7 +186,7 @@ async function createGame(leagueId: number, input: CreateGameInput) {
             leagueTeamId: {
               in: [input.homeLeagueTeamId, input.awayLeagueTeamId],
             },
-            group: { leagueId },
+            group: { leagueEditionId },
           },
           select: { groupId: true, leagueTeamId: true },
         });
@@ -213,7 +213,7 @@ async function createGame(leagueId: number, input: CreateGameInput) {
         throw new AppError(409, messages.error.group.teamAssignConflict);
 
       const existingPair = await loadPairGames(
-        leagueId,
+        leagueEditionId,
         [
           {
             homeLeagueTeamId: input.homeLeagueTeamId,
@@ -231,7 +231,7 @@ async function createGame(leagueId: number, input: CreateGameInput) {
 
       if (input.rescheduledFromGameId != null) {
         await loadRescheduleSource(
-          leagueId,
+          leagueEditionId,
           input.rescheduledFromGameId,
           input.homeLeagueTeamId,
           input.awayLeagueTeamId,
@@ -240,7 +240,7 @@ async function createGame(leagueId: number, input: CreateGameInput) {
       }
       const created = await tx.game.create({
         data: {
-          leagueId,
+          leagueEditionId,
           groupId,
           homeLeagueTeamId: input.homeLeagueTeamId,
           awayLeagueTeamId: input.awayLeagueTeamId,
@@ -267,11 +267,11 @@ async function createGame(leagueId: number, input: CreateGameInput) {
 }
 
 async function updateSchedule(
-  leagueId: number,
+  leagueEditionId: number,
   gameId: number,
   input: { scheduledDate?: string | null; scheduledTime?: string | null },
 ) {
-  const { league, game } = await loadGameWriteContext(leagueId, gameId);
+  const { league, game } = await loadGameWriteContext(leagueEditionId, gameId);
   const actions = evaluateGameActions({
     status: game.status,
     leagueStatus: league.status,
@@ -293,11 +293,11 @@ async function updateSchedule(
 }
 
 async function updateStatus(
-  leagueId: number,
+  leagueEditionId: number,
   gameId: number,
   input: { status: "LIVE" | "CANCELED"; cancelReason?: string | null },
 ) {
-  const { league, game } = await loadGameWriteContext(leagueId, gameId);
+  const { league, game } = await loadGameWriteContext(leagueEditionId, gameId);
   const actions = evaluateGameActions({
     status: game.status,
     leagueStatus: league.status,
@@ -319,11 +319,11 @@ async function updateStatus(
 }
 
 async function enterResult(
-  leagueId: number,
+  leagueEditionId: number,
   gameId: number,
   input: ResultInput,
 ) {
-  const { league, game } = await loadGameWriteContext(leagueId, gameId);
+  const { league, game } = await loadGameWriteContext(leagueEditionId, gameId);
   const actions = evaluateGameActions({
     status: game.status,
     leagueStatus: league.status,
@@ -349,8 +349,8 @@ async function enterResult(
   return toItemWithPairs(league, updated);
 }
 
-async function clearResult(leagueId: number, gameId: number) {
-  const { league, game } = await loadGameWriteContext(leagueId, gameId);
+async function clearResult(leagueEditionId: number, gameId: number) {
+  const { league, game } = await loadGameWriteContext(leagueEditionId, gameId);
   const actions = evaluateGameActions({
     status: game.status,
     leagueStatus: league.status,
@@ -374,8 +374,8 @@ async function clearResult(leagueId: number, gameId: number) {
   return toItemWithPairs(league, updated);
 }
 
-async function deleteGame(leagueId: number, gameId: number) {
-  const { league, game } = await loadGameWriteContext(leagueId, gameId);
+async function deleteGame(leagueEditionId: number, gameId: number) {
+  const { league, game } = await loadGameWriteContext(leagueEditionId, gameId);
   const actions = evaluateGameActions({
     status: game.status,
     leagueStatus: league.status,

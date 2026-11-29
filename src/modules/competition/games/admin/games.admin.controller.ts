@@ -9,7 +9,7 @@ async function list(req: Request, res: Response, next: NextFunction) {
   try {
     const query = req.validatedQuery as GamesListQuery;
     const data = await gamesAdminService.listGames(
-      Number(req.params.leagueId),
+      Number(req.params.editionId),
       query,
     );
     return apiResponse.sendResponse(res, 200, messages.success.game.list, data);
@@ -21,7 +21,7 @@ async function list(req: Request, res: Response, next: NextFunction) {
 async function get(req: Request, res: Response, next: NextFunction) {
   try {
     const data = await gamesAdminService.getGame(
-      Number(req.params.leagueId),
+      Number(req.params.editionId),
       Number(req.params.gameId),
     );
     return apiResponse.sendResponse(res, 200, messages.success.game.found, data);
@@ -40,7 +40,7 @@ async function create(req: Request, res: Response, next: NextFunction) {
       rescheduledFromGameId?: number | null;
     };
     const data = await gamesAdminService.createGame(
-      Number(req.params.leagueId),
+      Number(req.params.editionId),
       input,
     );
     return apiResponse.sendResponse(
@@ -61,7 +61,7 @@ async function updateSchedule(req: Request, res: Response, next: NextFunction) {
       scheduledTime?: string | null;
     };
     const data = await gamesAdminService.updateSchedule(
-      Number(req.params.leagueId),
+      Number(req.params.editionId),
       Number(req.params.gameId),
       input,
     );
@@ -83,7 +83,7 @@ async function updateStatus(req: Request, res: Response, next: NextFunction) {
       cancelReason?: string | null;
     };
     const data = await gamesAdminService.updateStatus(
-      Number(req.params.leagueId),
+      Number(req.params.editionId),
       Number(req.params.gameId),
       input,
     );
@@ -102,7 +102,7 @@ async function enterResult(req: Request, res: Response, next: NextFunction) {
   try {
     const input = (req.validatedBody ?? req.body) as ResultInput;
     const data = await gamesAdminService.enterResult(
-      Number(req.params.leagueId),
+      Number(req.params.editionId),
       Number(req.params.gameId),
       input,
     );
@@ -120,7 +120,7 @@ async function enterResult(req: Request, res: Response, next: NextFunction) {
 async function clearResult(req: Request, res: Response, next: NextFunction) {
   try {
     const data = await gamesAdminService.clearResult(
-      Number(req.params.leagueId),
+      Number(req.params.editionId),
       Number(req.params.gameId),
     );
     return apiResponse.sendResponse(
@@ -137,7 +137,7 @@ async function clearResult(req: Request, res: Response, next: NextFunction) {
 async function remove(req: Request, res: Response, next: NextFunction) {
   try {
     const data = await gamesAdminService.deleteGame(
-      Number(req.params.leagueId),
+      Number(req.params.editionId),
       Number(req.params.gameId),
     );
     return apiResponse.sendResponse(

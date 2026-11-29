@@ -10,11 +10,18 @@ const router = Router();
 router.use(verifyJWT);
 router.use(verifyAdminLevel("ADMIN", "SUPER_ADMIN"));
 
-// Admin-only league selector: every status is returned, including INACTIVE drafts.
+// Admin-only league edition selector: every status is returned, including
+// INACTIVE drafts.
 router.get(
-  "/leagues",
-  validate(dropdownsValidation.adminLeagueDropdownQuerySchema, "query"),
-  dropdownsController.getLeagues,
+  "/league-editions",
+  validate(dropdownsValidation.adminLeagueEditionDropdownQuerySchema, "query"),
+  dropdownsController.getLeagueEditions,
+);
+
+router.get(
+  "/league-series",
+  validate(dropdownsValidation.adminLeagueSeriesDropdownQuerySchema, "query"),
+  dropdownsController.getLeagueSeries,
 );
 
 router.get(

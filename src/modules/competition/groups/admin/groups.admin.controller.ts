@@ -6,7 +6,7 @@ import groupsAdminService from "./groups.admin.service.ts";
 async function list(req: Request, res: Response, next: NextFunction) {
   try {
     const data = await groupsAdminService.listGroups(
-      Number(req.params.leagueId),
+      Number(req.params.editionId),
     );
     return apiResponse.sendResponse(res, 200, messages.success.group.list, data);
   } catch (error) {
@@ -22,7 +22,7 @@ async function listUnassigned(req: Request, res: Response, next: NextFunction) {
       search?: string;
     };
     const data = await groupsAdminService.listUnassignedTeams(
-      Number(req.params.leagueId),
+      Number(req.params.editionId),
       query,
     );
     return apiResponse.sendResponse(
@@ -43,7 +43,7 @@ async function create(req: Request, res: Response, next: NextFunction) {
       qualifiersOverride?: number | null;
     };
     const data = await groupsAdminService.createGroup(
-      Number(req.params.leagueId),
+      Number(req.params.editionId),
       input,
     );
     return apiResponse.sendResponse(
@@ -64,7 +64,7 @@ async function update(req: Request, res: Response, next: NextFunction) {
       qualifiersOverride?: number | null;
     };
     const data = await groupsAdminService.updateGroup(
-      Number(req.params.leagueId),
+      Number(req.params.editionId),
       Number(req.params.groupId),
       input,
     );
@@ -82,7 +82,7 @@ async function update(req: Request, res: Response, next: NextFunction) {
 async function remove(req: Request, res: Response, next: NextFunction) {
   try {
     const data = await groupsAdminService.deleteGroup(
-      Number(req.params.leagueId),
+      Number(req.params.editionId),
       Number(req.params.groupId),
     );
     return apiResponse.sendResponse(
@@ -99,7 +99,7 @@ async function remove(req: Request, res: Response, next: NextFunction) {
 async function assign(req: Request, res: Response, next: NextFunction) {
   try {
     const data = await groupsAdminService.assignTeam(
-      Number(req.params.leagueId),
+      Number(req.params.editionId),
       Number(req.params.groupId),
       Number(req.params.leagueTeamId),
     );
@@ -117,7 +117,7 @@ async function assign(req: Request, res: Response, next: NextFunction) {
 async function unassign(req: Request, res: Response, next: NextFunction) {
   try {
     const data = await groupsAdminService.removeTeam(
-      Number(req.params.leagueId),
+      Number(req.params.editionId),
       Number(req.params.groupId),
       Number(req.params.leagueTeamId),
     );
