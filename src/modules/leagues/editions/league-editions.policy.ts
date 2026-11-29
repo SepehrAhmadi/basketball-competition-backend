@@ -56,7 +56,7 @@ export function throwDenial(reason: Denial): never {
 
 /**
  * Single source for "may this actor register a team in this league?".
- * Check order is identity (403) ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ status (409) ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ window (409).
+ * Check order is identity (403) → status (409) → window (409).
  */
 export function evaluateRegister(
   actor: Actor,
@@ -75,7 +75,7 @@ export function evaluateRegister(
 
 /**
  * Single source for "may this actor unregister a team?".
- * Order: identity (403) ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ ACTIVE league (409) ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ shared status/window rule.
+ * Order: identity (403) → ACTIVE league (409) → shared status/window rule.
  * Head coaches are rejected at the identity step.
  */
 export function evaluateUnregister(
@@ -93,7 +93,7 @@ export function evaluateUnregister(
 
 /**
  * Single source for "may this roster role edit this league's roster?".
- * Check order is identity (403) ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ status (409) ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ window (409).
+ * Check order is identity (403) → status (409) → window (409).
  */
 export function evaluateRosterEdit(
   access: LeagueTeamAccess,

@@ -17,12 +17,12 @@ import {
   mapCandidate,
   paginateSelectedFirst,
   type CandidatesQuery,
-} from "../lib/league.candidates.ts";
+} from "../lib/league-edition.candidates.ts";
 import {
   assertPlayersEligible,
   loadAddableRows,
   persistRosterRows,
-} from "../lib/league.roster-writes.ts";
+} from "../lib/league-edition.roster-writes.ts";
 import {
   loadLeagueEditionContext,
   loadLeagueTeam,
@@ -32,7 +32,7 @@ import type {
   LeagueEditionContext,
   LeagueTeamAccess,
 } from "../lib/league-edition.types.ts";
-import { findPlayerUserIdsInOtherTeams } from "../lib/league.players.ts";
+import { findPlayerUserIdsInOtherTeams } from "../lib/league-edition.players.ts";
 import {
   evaluateRosterEdit,
   leagueTeamPolicy,
@@ -41,7 +41,7 @@ import {
   throwDenial,
 } from "../league-editions.policy.ts";
 
-/** Identity ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ status ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ window, using the role-specific rule. */
+/** Identity → status → window, using the role-specific rule. */
 function assertRosterEditable(access: LeagueTeamAccess, edition: LeagueEditionContext) {
   const result = evaluateRosterEdit(access, edition);
   if (!result.allowed) throwDenial(result.reason);

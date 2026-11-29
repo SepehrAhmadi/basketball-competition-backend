@@ -4,7 +4,7 @@ import { messages } from "../../../../language/message.ts";
 import { isPlayerAgeEligible } from "./league-edition.rules.ts";
 import { memberInclude } from "./league-edition.mapper.ts";
 import type { LeagueEditionContext, LeagueTeamAccess } from "./league-edition.types.ts";
-import { findPlayerUserIdsInOtherTeams } from "./league.players.ts";
+import { findPlayerUserIdsInOtherTeams } from "./league-edition.players.ts";
 import { rosterRowPolicy, lockReasonMessage } from "../league-editions.policy.ts";
 
 export type AddableRow = {

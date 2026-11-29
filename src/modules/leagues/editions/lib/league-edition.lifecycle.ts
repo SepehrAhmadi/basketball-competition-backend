@@ -9,9 +9,9 @@ import { isRosterWindowOpen } from "./league-edition.rules.ts";
  * - REGISTRATION always has a today-or-future deadline (enforced by
  *   assertRegistrationAllowed; clearing the deadline moves REGISTRATION
  *   back to INACTIVE via updateLeague).
- * - Deadline today/future  Ã¢â€ â€™ REGISTRATION (window open).
- * - Deadline past          Ã¢â€ â€™ ACTIVE (window closed), if ACTIVE requirements
- *   hold (Ã¢â€°Â¥2 teams, each with Ã¢â€°Â¥1 player). Otherwise stays REGISTRATION.
+ * - Deadline today/future  → REGISTRATION (window open).
+ * - Deadline past          → ACTIVE (window closed), if ACTIVE requirements
+ *   hold (≥2 teams, each with ≥1 player). Otherwise stays REGISTRATION.
  * Promotion is owned by the background job (advanceExpiredRegistrations);
  * reads never write. Manual status changes by an admin always remain
  * possible (override), except FINISHED which only SUPER_ADMIN may reopen.
@@ -169,7 +169,7 @@ export async function advanceLeagueEditionIfExpired(
 let lifecycleJobRunning = false;
 
 /**
- * Owns REGISTRATION Ã¢â€ â€™ ACTIVE promotion. Runs once at startup, then on the
+ * Owns REGISTRATION → ACTIVE promotion. Runs once at startup, then on the
  * interval. Guarded against overlapping runs; errors are logged.
  * Kept as one function so it can later move to node-cron or an external
  * scheduler without touching callers.

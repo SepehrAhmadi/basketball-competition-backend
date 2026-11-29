@@ -22,6 +22,14 @@ export const idParamSchema = z.object({
     .openapi({ example: 1 }),
 });
 
+// Shared positive-integer id field for params/bodies, with an OpenAPI example.
+export const idField = (example: number) =>
+  z.coerce
+    .number({ invalid_type_error: "The value must be a number" })
+    .int()
+    .positive()
+    .openapi({ example });
+
 // Base pagination query params, reused/extended by every list endpoint.
 export const paginationQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),

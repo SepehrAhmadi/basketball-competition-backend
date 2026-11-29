@@ -146,7 +146,7 @@ async function createLeagueEdition(input: CreateLeagueEditionInput) {
       data: {
         seriesId: input.seriesId,
         ageCategoryCutoffId: cutoff.id,
-        // No deadline or past deadline â†’ INACTIVE; today/future deadline â†’
+        // No deadline or past deadline → INACTIVE; today/future deadline →
         // REGISTRATION. A fresh row can never be promotable, so no
         // lifecycle call is needed here.
         status: initialStatusForDeadline(rosterDeadline),

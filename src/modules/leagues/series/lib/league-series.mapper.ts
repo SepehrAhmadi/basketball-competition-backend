@@ -1,4 +1,3 @@
-import { gregorianToJalali } from "../../../../utils/date.util.ts";
 import type { Advisory } from "../../../../shared/advisory.ts";
 import type { LeagueStatus } from "../../../../prisma/generated/prisma/enums.ts";
 import type { SeriesLockCode } from "./league-series.rules.ts";
@@ -70,9 +69,3 @@ export function mapLatestEdition(
     season: edition.ageCategoryCutoff.season,
   };
 }
-
-export function seriesDates(row: { createdAt: Date; updatedAt: Date }) {
-  return { createdAt: row.createdAt, updatedAt: row.updatedAt };
-}
-
-export { gregorianToJalali };

@@ -6,11 +6,12 @@ import { jalaliPatchValue } from "../../utils/date.util.ts";
 import { removeFileIfExists, uploadUrlToPath } from "../../utils/files.ts";
 import type { Actor } from "../../authz/actor.ts";
 import { assertAllowed } from "../../authz/assert.ts";
+import type { Prisma } from "../../prisma/generated/prisma/client.ts";
 import { organizationPolicy } from "../organizations/organizations.policy.ts";
 import {
   syncHeadCoachToRegistrationLeagues,
   type TransactionClient,
-} from "../leagues/editions/lib/league.head-coach-sync.ts";
+} from "../leagues/editions/lib/league-edition.head-coach-sync.ts";
 import { ROSTER_LOCKING_LEAGUE_STATUSES } from "../leagues/editions/lib/league-edition.rules.ts";
 import {
   teamPolicy,
@@ -145,7 +146,7 @@ async function listTeams(query: {
   pageSize: number;
   organizationId?: number;
 }, actor: Actor) {
-  const where: any = { status: { not: "DELETED" } };
+  const where: Prisma.TeamWhereInput = { status: { not: "DELETED" } };
   if (query.organizationId) {
     where.organizationId = query.organizationId;
   }
@@ -373,7 +374,7 @@ async function updateLogo(teamId: number, file: Express.Multer.File, actor: Acto
 
 async function getRoster(
   teamId: number,
-  query: { seasonId?: number; role?: string; page: number; pageSize: number },
+  query: { seasonId?: number; role?: "COACH" | "PLAYER"; page: number; pageSize: number },
   actor: Actor,
 ) {
   const team = await prisma.team.findFirst({
@@ -393,7 +394,7 @@ async function getRoster(
     seasonId: season.id,
   });
 
-  const where: any = {
+  const where: Prisma.TeamSeasonMemberWhereInput = {
     teamId,
     seasonId: season.id,
     status: "ACTIVE",

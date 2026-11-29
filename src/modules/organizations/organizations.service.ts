@@ -1,6 +1,7 @@
 import prisma from "../../config/db.config.ts";
 import AppError from "../../utils/appError.ts";
 import { messages } from "../../language/message.ts";
+import type { Prisma } from "../../prisma/generated/prisma/client.ts";
 import {
   removeFileIfExists,
   uploadUrlToPath,
@@ -83,12 +84,15 @@ async function getMembershipInfoForOrgs(userId: number, orgIds: number[]) {
 
 async function getAllOrganizations(actor: Actor, query: ListOrganizationsQuery) {
   const userId = actor.userId;
-  const where: any = { status: { not: "DELETED" } };
-  if (!actor.isAdmin) {
+  const where: Prisma.OrganizationWhereInput = { status: { not: "DELETED" } };
+  if (!actor.isAdmin && userId !== null) {
     where.OR = [
       { managers: { some: { userId } } },
       { teamSeasonMembers: { some: { userId, status: "ACTIVE" } } },
     ];
+  } else if (!actor.isAdmin) {
+    // Guest (or tokenless) actor: matches nothing.
+    where.OR = [];
   }
 
   const [items, total] = await prisma.$transaction([

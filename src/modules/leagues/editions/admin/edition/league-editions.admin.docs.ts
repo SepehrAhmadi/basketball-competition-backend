@@ -106,7 +106,7 @@ registry.registerPath({
   },
   responses: {
     "201": {
-      description: "League created",
+      description: "League edition created",
       content: {
         "application/json": {
           schema: successResponseSchema(leagueEditionSchema, {
@@ -117,8 +117,16 @@ registry.registerPath({
       },
     },
     "400": {
-      description: "Validation or date order error",
-      content: { "application/json": { schema: badRequestError } },
+      description:
+        "Validation error, unknown field, date order error, or cutoffMissing (no age-category cutoff for this series' category and the season)",
+      content: {
+        "application/json": {
+          schema: errorResponseSchema(
+            400,
+            messages.error.leagueEdition.cutoffMissing,
+          ),
+        },
+      },
     },
     "401": {
       description: "Missing or invalid access token",
@@ -129,19 +137,26 @@ registry.registerPath({
       content: { "application/json": { schema: forbiddenError } },
     },
     "404": {
-      description: "Age category cutoff not found",
+      description: "League series or season not found",
       content: {
         "application/json": {
           schema: errorResponseSchema(
             404,
-            messages.error.ageCategoryCutoff.notFound,
+            messages.error.leagueSeries.notFound,
           ),
         },
       },
     },
     "409": {
-      description: "Duplicate league name under the same cutoff",
-      content: { "application/json": { schema: conflictError } },
+      description: "An edition for this series and season already exists",
+      content: {
+        "application/json": {
+          schema: errorResponseSchema(
+            409,
+            messages.error.leagueEdition.alreadyExists,
+          ),
+        },
+      },
     },
   },
 });
@@ -150,7 +165,10 @@ registry.registerPath({
   method: "put",
   path: "/admin/league-editions/{editionId}",
   tags: ["Admin - League Editions"],
-  summary: "Update a league (admin)",
+  summary: "Update a league edition (admin)",
+  description:
+    "Body is strict: `seriesId`, `seasonId`, `name` and `ageCategoryCutoffId` are rejected (400). " +
+    "A FINISHED edition cannot be edited.",
   request: {
     params: editionIdParamSchema,
     body: {
@@ -159,7 +177,7 @@ registry.registerPath({
   },
   responses: {
     "200": {
-      description: "League updated",
+      description: "League edition updated",
       content: {
         "application/json": {
           schema: successResponseSchema(leagueEditionSchema, {
@@ -169,7 +187,7 @@ registry.registerPath({
       },
     },
     "400": {
-      description: "Validation or date order error",
+      description: "Validation error, unknown field or date order error",
       content: { "application/json": { schema: badRequestError } },
     },
     "401": {
@@ -181,7 +199,7 @@ registry.registerPath({
       content: { "application/json": { schema: forbiddenError } },
     },
     "404": {
-      description: "League or cutoff not found",
+      description: "League edition not found",
       content: {
         "application/json": {
           schema: errorResponseSchema(404, messages.error.leagueEdition.notFound),
@@ -189,8 +207,15 @@ registry.registerPath({
       },
     },
     "409": {
-      description: "Finished locked, cutoff locked or duplicate name",
-      content: { "application/json": { schema: conflictError } },
+      description: "Edition is FINISHED or date-related conflict",
+      content: {
+        "application/json": {
+          schema: errorResponseSchema(
+            409,
+            messages.error.leagueEdition.finishedLocked,
+          ),
+        },
+      },
     },
   },
 });

@@ -19,8 +19,8 @@ const seriesAdminInclude = {
 } as const;
 
 function mapSeries(row: Parameters<typeof toAdminSeriesItem>[0]) {
-  const lock =
-    row._count.editions > 0 ? buildSeriesDeleteLock("HAS_EDITIONS") : null;
+  const decision = evaluateSeriesDelete(row._count.editions);
+  const lock = decision.allowed ? null : buildSeriesDeleteLock(decision.reason);
   return toAdminSeriesItem(row, lock);
 }
 

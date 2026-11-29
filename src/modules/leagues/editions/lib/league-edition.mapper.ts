@@ -8,7 +8,7 @@ import type {
 import type { Prisma } from "../../../../prisma/generated/prisma/client.ts";
 import type { LeagueTeamCan } from "../league-editions.policy.ts";
 import type { Advisory } from "../../../../shared/advisory.ts";
-import type { ToggleLockCode } from "./league.advisories.ts";
+import type { ToggleLockCode } from "./league-edition.advisories.ts";
 import type { IneligibilityReason } from "./league-edition.rules.ts";
 
 export const leagueEditionInclude = {

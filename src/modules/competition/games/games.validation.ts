@@ -1,18 +1,17 @@
 import "../../../swagger/zod-extend.ts";
 import { z } from "zod";
-import { optionalSearchSchema, paginationQuerySchema } from "../../../shared/schemas.validation.ts";
+import {
+  optionalSearchSchema,
+  paginationQuerySchema,
+  idField,
+} from "../../../shared/schemas.validation.ts";
 import { jalaliToGregorian } from "../../../utils/date.util.ts";
 import { editionIdParamSchema } from "../../leagues/editions/league-editions.validation.ts";
 import { GAME_STATUS_VALUES } from "./lib/games.rules.ts";
 
 export { editionIdParamSchema };
+export { idField };
 
-export const idField = (example: number) =>
-  z.coerce
-    .number({ invalid_type_error: "The value must be a number" })
-    .int()
-    .positive()
-    .openapi({ example });
 
 export const jalaliDateSchema = z
   .string()
@@ -33,7 +32,7 @@ export const jalaliDateSchema = z
   });
 
 export const gameIdParamSchema = z.object({
-  leagueEditionId: idField(1),
+  editionId: idField(1),
   gameId: idField(1),
 });
 
@@ -46,7 +45,7 @@ export const gamesListQuerySchema = paginationQuerySchema.extend({
     .positive()
     .optional()
     .openapi({ example: 11 }),
-  search: optionalSearchSchema.openapi({ example: "Ã˜Â¹Ã™â€šÃ˜Â§Ã˜Â¨", description: "Team name contains (home or away)" }),
+  search: optionalSearchSchema.openapi({ example: "عقاب", description: "Team name contains (home or away)" }),
   dateFrom: jalaliDateSchema.optional(),
   dateTo: jalaliDateSchema.optional(),
 });

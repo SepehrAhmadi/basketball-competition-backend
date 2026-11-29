@@ -10,7 +10,7 @@ import { seriesIdParamSchema } from "./league-series.validation.ts";
 export const leagueSeriesSummarySchema = z
   .object({
     id: z.number().openapi({ example: 1 }),
-    name: z.string().openapi({ example: "Ø³ØªØ§Ø±Ú¯Ø§Ù†" }),
+    name: z.string().openapi({ example: "ستارگان" }),
   })
   .openapi("LeagueSeriesSummary");
 
@@ -20,7 +20,7 @@ const latestEditionSchema = z
     status: z.string().openapi({ example: "ACTIVE" }),
     season: z.object({
       id: z.number().openapi({ example: 2 }),
-      name: z.string().openapi({ example: "ÙØµÙ„ Û±Û´Û°Û´" }),
+      name: z.string().openapi({ example: "فصل ۱۴۰۴" }),
     }),
   })
   .nullable();
@@ -28,10 +28,10 @@ const latestEditionSchema = z
 const publicSeriesSchema = z
   .object({
     id: z.number().openapi({ example: 1 }),
-    name: z.string().openapi({ example: "Ø³ØªØ§Ø±Ú¯Ø§Ù†" }),
+    name: z.string().openapi({ example: "ستارگان" }),
     ageCategory: z.object({
       id: z.number().openapi({ example: 3 }),
-      name: z.string().openapi({ example: "Ù†ÙˆØ¬ÙˆØ§Ù†Ø§Ù†" }),
+      name: z.string().openapi({ example: "نوجوانان" }),
     }),
     editionsCount: z.number().openapi({ example: 2 }),
     latestEdition: latestEditionSchema,

@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   optionalSearchSchema,
   paginationQuerySchema,
+  idField,
 } from "../../../../../shared/schemas.validation.ts";
 import { jalaliToGregorian } from "../../../../../utils/date.util.ts";
 import { LEAGUE_STATUS_VALUES } from "../../lib/league-edition.rules.ts";
@@ -10,12 +11,6 @@ import { editionIdParamSchema } from "../../league-editions.validation.ts";
 
 export { editionIdParamSchema };
 
-const idField = (example: number) =>
-  z.coerce
-    .number({ invalid_type_error: "The value must be a number" })
-    .int()
-    .positive()
-    .openapi({ example });
 
 const jalaliDateSchema = z
   .string()
@@ -42,7 +37,7 @@ const descriptionField = z
   .max(5000)
   .nullable()
   .optional()
-  .openapi({ example: "ØªÙˆØ¶ÛŒØ­Ø§Øª Ø¯ÙˆØ±Ù‡â€ŒÛŒ Ù„ÛŒÚ¯" });
+  .openapi({ example: "توضیحات دوره‌ی لیگ" });
 
 export const adminLeagueEditionListQuerySchema = paginationQuerySchema.extend({
   status: z.enum(LEAGUE_STATUS_VALUES).optional(),
@@ -55,9 +50,9 @@ export const adminLeagueEditionListQuerySchema = paginationQuerySchema.extend({
     .optional()
     .openapi({ example: 1 }),
   search: optionalSearchSchema.openapi({
-    example: "Ø¨Ø±ØªØ±",
+    example: "برتر",
     description:
-      "Series name contains. Trimmed, with Arabic ÙŠ/Ùƒ mapped to Persian ÛŒ/Ú©.",
+      "Series name contains. Trimmed, with Arabic ي/ك mapped to Persian ی/ک.",
   }),
 });
 

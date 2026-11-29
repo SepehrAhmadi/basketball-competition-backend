@@ -2,6 +2,7 @@ import prisma from "../../../../config/db.config.ts";
 import AppError from "../../../../utils/appError.ts";
 import findOrFail from "../../../../utils/findOrFail.ts";
 import { messages } from "../../../../language/message.ts";
+import type { Prisma } from "../../../../prisma/generated/prisma/client.ts";
 
 interface ListAgeCategoriesQuery {
   page: number;
@@ -10,7 +11,7 @@ interface ListAgeCategoriesQuery {
 }
 
 async function listAgeCategories(query: ListAgeCategoriesQuery) {
-  const where: any = {};
+  const where: Prisma.AgeCategoryWhereInput = {};
   if (query.search?.trim()) {
     where.name = { contains: query.search.trim() };
   }

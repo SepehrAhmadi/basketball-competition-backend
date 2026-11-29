@@ -5,8 +5,7 @@ import type { SeriesLockCode } from "./league-series.rules.ts";
 /** Why a league series cannot be deleted right now. */
 export function buildSeriesDeleteLock(
   reason: SeriesLockCode,
-): Advisory<SeriesLockCode> | null {
-  if (reason !== "HAS_EDITIONS") return null;
+): Advisory<SeriesLockCode> {
   return makeAdvisory(
     reason,
     "BLOCKER",

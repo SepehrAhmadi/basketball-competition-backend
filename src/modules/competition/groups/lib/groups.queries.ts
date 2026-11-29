@@ -65,7 +65,7 @@ export async function loadGroupGameCounts(
 
 /**
  * Counter-only summaries for the given groups: one query, no team rows.
- * Only active (non-deleted) teams are counted Ã¢â‚¬â€ mutations never run on
+ * Only active (non-deleted) teams are counted — mutations never run on
  * FINISHED leagues, so deleted-team inclusion is not needed here.
  */
 export async function loadGroupSummaries(

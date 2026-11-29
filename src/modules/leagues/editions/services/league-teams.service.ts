@@ -18,7 +18,7 @@ import type {
   LeagueEditionContext,
   LeagueTeamAccess,
 } from "../lib/league-edition.types.ts";
-import { addHeadCoachToLeagueRoster } from "../lib/league.head-coach-sync.ts";
+import { addHeadCoachToLeagueRoster } from "../lib/league-edition.head-coach-sync.ts";
 import {
   evaluateRegister,
   evaluateUnregister,
