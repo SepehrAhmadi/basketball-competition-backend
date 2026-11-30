@@ -17,6 +17,12 @@ export function isLeagueFinished(status: LeagueStatus): boolean {
 /** League statuses in which a team's roster members are locked. */
 export const ROSTER_LOCKING_LEAGUE_STATUSES = ["ACTIVE", "FINISHED"] as const;
 
+/** League statuses in which a team cannot be deleted (policy owned by leagues). */
+export const LEAGUE_STATUSES_BLOCKING_TEAM_DELETE = [
+  "REGISTRATION",
+  "ACTIVE",
+] as const;
+
 export function isRosterWindowOpen(
   rosterDeadline: Date | null,
   now: Date = new Date(),

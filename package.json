@@ -7,8 +7,7 @@
     "start": "tsx src/server.ts",
     "dev": "tsx watch src/server.ts",
     "test": "tsx --test \"src/**/*.test.ts\"",
-    "seed": "prisma db seed",
-    "lint:encoding": "node scripts/check-encoding.cjs"
+    "seed": "prisma db seed"
   },
   "keywords": [],
   "author": "",

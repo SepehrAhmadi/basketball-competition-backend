@@ -1,7 +1,7 @@
 import prisma from "../../../config/db.config.ts";
 import AppError from "../../../utils/appError.ts";
 import { messages } from "../../../language/message.ts";
-import { TEAM_DELETE_BLOCKING_LEAGUE_STATUSES } from "./team.rules.ts";
+import { LEAGUE_STATUSES_BLOCKING_TEAM_DELETE } from "../../leagues/editions/lib/league-edition.rules.ts";
 
 export async function loadOpenLeagueTeamIds(
   teamIds: number[],
@@ -11,7 +11,9 @@ export async function loadOpenLeagueTeamIds(
     where: {
       teamId: { in: teamIds },
       status: "ACTIVE",
-      leagueEdition: { status: { in: [...TEAM_DELETE_BLOCKING_LEAGUE_STATUSES] } },
+      leagueEdition: {
+        status: { in: [...LEAGUE_STATUSES_BLOCKING_TEAM_DELETE] },
+      },
     },
     select: { teamId: true },
   });
