@@ -8,7 +8,12 @@ async function getMe(req: Request, res: Response, next: NextFunction) {
   try {
     const coach = await coachesService.getOwnProfile(req.userId as number);
     if (!coach)
-      return apiResponse.sendResponse(res, 404, messages.error.coach.notFound);
+      return apiResponse.sendResponse(
+        res,
+        200,
+        messages.success.coach.profileEmpty,
+        null,
+      );
     return apiResponse.sendResponse(
       res,
       200,

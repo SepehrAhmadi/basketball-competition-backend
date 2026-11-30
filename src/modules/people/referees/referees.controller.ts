@@ -10,8 +10,9 @@ async function getMe(req: Request, res: Response, next: NextFunction) {
     if (!referee)
       return apiResponse.sendResponse(
         res,
-        404,
-        messages.error.referee.notFound,
+        200,
+        messages.success.referee.profileEmpty,
+        null,
       );
     return apiResponse.sendResponse(
       res,
