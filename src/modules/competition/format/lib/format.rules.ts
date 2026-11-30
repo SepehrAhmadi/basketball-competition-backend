@@ -16,7 +16,7 @@ export type LeagueFormatValue = LeagueFormat;
 export const GROUP_ROUND_TYPE_VALUES = Object.values(GroupRoundType) as [
   GroupRoundType,
   ...GroupRoundType[],
-];
+]; 
 
 export type GroupRoundTypeValue = GroupRoundType;
 
