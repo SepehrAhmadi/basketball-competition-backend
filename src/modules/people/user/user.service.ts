@@ -281,7 +281,7 @@ async function deleteOwnAccount(userId: number): Promise<void> {
 interface SearchUsersQuery {
   page: number;
   pageSize: number;
-  role?: string;
+  role?: Role;
   query?: string;
 }
 
@@ -289,7 +289,7 @@ async function searchUsers(searchQuery: SearchUsersQuery) {
   const where: Prisma.UserWhereInput = { status: "ACTIVE" };
 
   if (searchQuery.role) {
-    where.roles = { some: { role: searchQuery.role as any } };
+    where.roles = { some: { role: searchQuery.role } };
   }
 
   if (searchQuery.query) {

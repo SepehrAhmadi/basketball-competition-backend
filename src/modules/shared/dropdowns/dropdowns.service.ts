@@ -240,17 +240,17 @@ async function getLeagueEditionsDropdown(query: AdminLeagueEditionDropdownQuery)
   ]);
 
   return {
-    items: items.map((edition) => ({
-      value: edition.id,
+    items: items.map((leagueEdition) => ({
+      value: leagueEdition.id,
       label: buildLeagueEditionLabel({
-        seriesName: edition.series.name,
-        seasonName: edition.ageCategoryCutoff.season.name,
-        ageCategoryName: edition.ageCategoryCutoff.ageCategory.name,
+        seriesName: leagueEdition.series.name,
+        seasonName: leagueEdition.ageCategoryCutoff.season.name,
+        ageCategoryName: leagueEdition.ageCategoryCutoff.ageCategory.name,
       }),
-      status: edition.status,
-      seasonId: edition.ageCategoryCutoff.seasonId,
-      ageCategoryId: edition.ageCategoryCutoff.ageCategoryId,
-      seriesId: edition.seriesId,
+      status: leagueEdition.status,
+      seasonId: leagueEdition.ageCategoryCutoff.seasonId,
+      ageCategoryId: leagueEdition.ageCategoryCutoff.ageCategoryId,
+      seriesId: leagueEdition.seriesId,
     })),
     total,
     page: query.page,
@@ -310,11 +310,11 @@ interface AdminLeagueGroupsDropdownQuery {
 }
 
 async function getLeagueGroupsDropdown(query: AdminLeagueGroupsDropdownQuery) {
-  const edition = await prisma.leagueEdition.findUnique({
+  const leagueEdition = await prisma.leagueEdition.findUnique({
     where: { id: query.leagueEditionId },
     select: { status: true },
   });
-  if (!edition) throw new AppError(404, messages.error.leagueEdition.notFound);
+  if (!leagueEdition) throw new AppError(404, messages.error.leagueEdition.notFound);
   const where: Prisma.GroupWhereInput = {
     leagueEditionId: query.leagueEditionId,
     ...(query.search ? { name: { contains: query.search } } : {}),
@@ -342,13 +342,13 @@ interface AdminLeagueTeamsDropdownQuery extends AdminLeagueGroupsDropdownQuery {
 }
 
 async function getLeagueTeamsDropdown(query: AdminLeagueTeamsDropdownQuery) {
-  const edition = await prisma.leagueEdition.findUnique({
+  const leagueEdition = await prisma.leagueEdition.findUnique({
     where: { id: query.leagueEditionId },
     select: { status: true },
   });
-  if (!edition) throw new AppError(404, messages.error.leagueEdition.notFound);
+  if (!leagueEdition) throw new AppError(404, messages.error.leagueEdition.notFound);
   const where: Prisma.LeagueTeamWhereInput = {
-    ...visibleLeagueTeamWhere(query.leagueEditionId, edition.status, query.search),
+    ...visibleLeagueTeamWhere(query.leagueEditionId, leagueEdition.status, query.search),
     ...(query.groupId ? { groupTeam: { groupId: query.groupId } } : {}),
   };
   const [items, total] = await prisma.$transaction([

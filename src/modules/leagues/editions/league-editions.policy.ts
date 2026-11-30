@@ -34,7 +34,8 @@ export type Denial =
   | "NOT_AUTHORIZED"
   | "STATUS_CLOSED"
   | "WINDOW_CLOSED"
-  | "UNREGISTER_IN_ACTIVE";
+  | "UNREGISTER_IN_ACTIVE"
+  | "HAS_GAMES";
 
 export type Evaluation =
   | { allowed: true }
@@ -51,6 +52,8 @@ export function throwDenial(reason: Denial): never {
       throw new AppError(409, messages.error.leagueEdition.rosterClosed);
     case "UNREGISTER_IN_ACTIVE":
       throw new AppError(409, messages.error.leagueEdition.cannotUnregisterInActive);
+    case "HAS_GAMES":
+      throw new AppError(409, messages.error.leagueEdition.teamHasGames);
   }
 }
 
@@ -60,15 +63,15 @@ export function throwDenial(reason: Denial): never {
  */
 export function evaluateRegister(
   actor: Actor,
-  edition: LeagueEditionState,
+  leagueEdition: LeagueEditionState,
   organizationId: number,
   now?: Date,
 ): Evaluation {
   if (!actor.isAdmin && !actor.managedOrgIds.has(organizationId))
     return { allowed: false, reason: "NOT_AUTHORIZED" };
-  if (!canEditByStatus(edition.status, actor.isAdmin))
+  if (!canEditByStatus(leagueEdition.status, actor.isAdmin))
     return { allowed: false, reason: "STATUS_CLOSED" };
-  if (!actor.isAdmin && !isRosterWindowOpen(edition.rosterDeadline, now))
+  if (!actor.isAdmin && !isRosterWindowOpen(leagueEdition.rosterDeadline, now))
     return { allowed: false, reason: "WINDOW_CLOSED" };
   return { allowed: true };
 }
@@ -80,15 +83,17 @@ export function evaluateRegister(
  */
 export function evaluateUnregister(
   actor: Actor,
-  edition: LeagueEditionState,
+  leagueEdition: LeagueEditionState,
   organizationId: number,
+  input: { hasGames: boolean },
   now?: Date,
 ): Evaluation {
   if (!actor.isAdmin && !actor.managedOrgIds.has(organizationId))
     return { allowed: false, reason: "NOT_AUTHORIZED" };
-  if (edition.status === "ACTIVE")
+  if (leagueEdition.status === "ACTIVE")
     return { allowed: false, reason: "UNREGISTER_IN_ACTIVE" };
-  return evaluateRegister(actor, edition, organizationId, now);
+  if (input.hasGames) return { allowed: false, reason: "HAS_GAMES" };
+  return evaluateRegister(actor, leagueEdition, organizationId, now);
 }
 
 /**
@@ -97,49 +102,49 @@ export function evaluateUnregister(
  */
 export function evaluateRosterEdit(
   access: LeagueTeamAccess,
-  edition: LeagueEditionState,
+  leagueEdition: LeagueEditionState,
   now?: Date,
 ): Evaluation {
   if (access.rosterRole === null || access.rosterRole === "MEMBER")
     return { allowed: false, reason: "NOT_AUTHORIZED" };
   const isAdmin = access.rosterRole === "ADMIN";
-  if (!canEditByStatus(edition.status, isAdmin))
+  if (!canEditByStatus(leagueEdition.status, isAdmin))
     return { allowed: false, reason: "STATUS_CLOSED" };
-  if (!isAdmin && !isRosterWindowOpen(edition.rosterDeadline, now))
+  if (!isAdmin && !isRosterWindowOpen(leagueEdition.rosterDeadline, now))
     return { allowed: false, reason: "WINDOW_CLOSED" };
   return { allowed: true };
 }
 
 export function leagueEditionPolicy(
   actor: Actor,
-  edition: LeagueEditionState,
+  leagueEdition: LeagueEditionState,
   now?: Date,
 ): LeagueEditionCan {
-  const view = edition.status !== "INACTIVE" || actor.isAdmin;
+  const view = leagueEdition.status !== "INACTIVE" || actor.isAdmin;
   // Generic list flag (no org context): any managed org gives the same
   // status/window answer, so evaluating with the first one is equivalent.
   let registerTeam = false;
   if (actor.isAdmin) {
-    registerTeam = evaluateRegister(actor, edition, 0, now).allowed;
+    registerTeam = evaluateRegister(actor, leagueEdition, 0, now).allowed;
   } else if (actor.userId !== null && actor.managedOrgIds.size > 0) {
     const [firstOrg] = actor.managedOrgIds;
-    registerTeam = evaluateRegister(actor, edition, firstOrg, now).allowed;
+    registerTeam = evaluateRegister(actor, leagueEdition, firstOrg, now).allowed;
   }
   return { view, registerTeam };
 }
 
 export function leagueTeamPolicy(
-  edition: LeagueEditionState,
+  leagueEdition: LeagueEditionState,
   access: LeagueTeamAccess,
   now?: Date,
 ): LeagueTeamCan {
-  const allowed = evaluateRosterEdit(access, edition, now).allowed;
+  const allowed = evaluateRosterEdit(access, leagueEdition, now).allowed;
   switch (access.rosterRole) {
     case "ADMIN":
       return {
         manageRoster: allowed,
         // Mirrors evaluateUnregister: admins may unregister unless ACTIVE.
-        unregister: allowed && edition.status !== "ACTIVE",
+        unregister: allowed && leagueEdition.status !== "ACTIVE",
       };
     case "MANAGER":
       return { manageRoster: allowed, unregister: allowed };
@@ -155,11 +160,11 @@ export function leagueTeamPolicy(
 
 export function rosterRowPolicy(
   access: LeagueTeamAccess,
-  edition: LeagueEditionState,
+  leagueEdition: LeagueEditionState,
   target: { teamSeasonMemberId: number; isHeadCoach: boolean },
   now?: Date,
 ): RosterRowDecision {
-  if (!leagueTeamPolicy(edition, access, now).manageRoster)
+  if (!leagueTeamPolicy(leagueEdition, access, now).manageRoster)
     return { canToggle: false, lockReason: null };
 
   if (access.rosterRole === "HEAD_COACH") {

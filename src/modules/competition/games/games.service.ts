@@ -17,12 +17,12 @@ async function listPublicGames(
   query: GamesListQuery,
   actor: Actor,
 ) {
-  const league = await loadCompetitionEdition(leagueEditionId, {
+  const leagueEdition = await loadCompetitionEdition(leagueEditionId, {
     hideInactiveFrom: actor,
   });
-  if (!isGroupedFormat(league.format)) {
+  if (!isGroupedFormat(leagueEdition.format)) {
     return {
-      format: league.format,
+      format: leagueEdition.format,
       items: [],
       total: 0,
       page: query.page,
@@ -40,9 +40,9 @@ async function listPublicGames(
     }),
     prisma.game.count({ where }),
   ]);
-  const includeTeamStatus = league.status === "FINISHED";
+  const includeTeamStatus = leagueEdition.status === "FINISHED";
   return {
-    format: league.format,
+    format: leagueEdition.format,
     items: rows.map((row) => toPublicGameItem(row, { includeTeamStatus })),
     total,
     page: query.page,
@@ -51,7 +51,7 @@ async function listPublicGames(
 }
 
 async function getPublicGame(leagueEditionId: number, gameId: number, actor: Actor) {
-  const league = await loadCompetitionEdition(leagueEditionId, {
+  const leagueEdition = await loadCompetitionEdition(leagueEditionId, {
     hideInactiveFrom: actor,
   });
   const game = await prisma.game.findFirst({
@@ -60,7 +60,7 @@ async function getPublicGame(leagueEditionId: number, gameId: number, actor: Act
   });
   if (!game) throw new AppError(404, messages.error.game.notFound);
   return toPublicGameItem(game, {
-    includeTeamStatus: league.status === "FINISHED",
+    includeTeamStatus: leagueEdition.status === "FINISHED",
   });
 }
 

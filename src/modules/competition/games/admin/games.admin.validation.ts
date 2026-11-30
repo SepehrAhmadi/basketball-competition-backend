@@ -3,11 +3,11 @@ import { z } from "zod";
 import { messages } from "../../../../language/message.ts";
 import {
   gameIdParamSchema,
-  idField,
   jalaliDateSchema,
   editionIdParamSchema,
   gamesListQuerySchema,
 } from "../games.validation.ts";
+import { idField } from "../../../../shared/schemas.validation.ts";
 
 export { editionIdParamSchema, gameIdParamSchema, gamesListQuerySchema };
 

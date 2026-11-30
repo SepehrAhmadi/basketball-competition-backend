@@ -56,16 +56,16 @@ export function toPublicSeriesItem(
 }
 
 export function mapLatestEdition(
-  edition: {
+  leagueEdition: {
     id: number;
     status: LeagueStatus;
     ageCategoryCutoff: { season: { id: number; name: string } };
   } | null,
 ) {
-  if (!edition) return null;
+  if (!leagueEdition) return null;
   return {
-    id: edition.id,
-    status: edition.status,
-    season: edition.ageCategoryCutoff.season,
+    id: leagueEdition.id,
+    status: leagueEdition.status,
+    season: leagueEdition.ageCategoryCutoff.season,
   };
 }

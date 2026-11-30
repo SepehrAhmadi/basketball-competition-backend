@@ -16,11 +16,11 @@ async function getPublicSeries(
   seriesId: number,
   actor: Actor,
 ) {
-  const series = await prisma.leagueSeries.findUnique({
+  const leagueSeries = await prisma.leagueSeries.findUnique({
     where: { id: seriesId },
     include: { ageCategory: { select: { id: true, name: true } } },
   });
-  if (!series) throw new AppError(404, messages.error.leagueSeries.notFound);
+  if (!leagueSeries) throw new AppError(404, messages.error.leagueSeries.notFound);
 
   const visibleWhere = actor.isAdmin
     ? { seriesId }
@@ -44,7 +44,7 @@ async function getPublicSeries(
     }),
   ]);
 
-  return toPublicSeriesItem(series, {
+  return toPublicSeriesItem(leagueSeries, {
     editionsCount,
     latestEdition: mapLatestEdition(latest),
   });

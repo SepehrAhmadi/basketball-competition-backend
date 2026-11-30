@@ -21,7 +21,7 @@ export async function loadAddableRows(
   teamId: number,
   seasonId: number,
   access: LeagueTeamAccess,
-  edition: LeagueEditionContext,
+  leagueEdition: LeagueEditionContext,
 ): Promise<AddableRow[]> {
   const rows = await prisma.teamSeasonMember.findMany({
     where: {
@@ -43,7 +43,7 @@ export async function loadAddableRows(
   }
 
   for (const row of rows) {
-    const decision = rosterRowPolicy(access, edition, {
+    const decision = rosterRowPolicy(access, leagueEdition, {
       teamSeasonMemberId: row.id,
       isHeadCoach: row.isHeadCoach,
     });

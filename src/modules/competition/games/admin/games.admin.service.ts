@@ -62,29 +62,29 @@ const RESULT_DENIAL_MESSAGES: Record<ResultDenial, string> = {
 };
 
 async function notSwappedFor(
-  league: CompetitionEdition,
+  leagueEdition: CompetitionEdition,
   rows: GameRow[],
 ): Promise<Set<number>> {
-  if (league.groupRoundType !== "DOUBLE_ROUND") return new Set();
-  const pairGames = await loadPairGames(league.id, rows);
-  return notSwappedGameIds(pairGames, league.groupRoundType);
+  if (leagueEdition.groupRoundType !== "DOUBLE_ROUND") return new Set();
+  const pairGames = await loadPairGames(leagueEdition.id, rows);
+  return notSwappedGameIds(pairGames, leagueEdition.groupRoundType);
 }
 
 function toItem(
-  league: CompetitionEdition,
+  leagueEdition: CompetitionEdition,
   row: GameRow,
   notSwappedIds: ReadonlySet<number>,
 ) {
   return toAdminGameItem(row, {
-    leagueStatus: league.status,
-    leagueStartDate: league.startDate,
-    leagueEndDate: league.endDate,
+    leagueStatus: leagueEdition.status,
+    leagueStartDate: leagueEdition.startDate,
+    leagueEndDate: leagueEdition.endDate,
     notSwappedIds,
   });
 }
 
-async function toItemWithPairs(league: CompetitionEdition, row: GameRow) {
-  return toItem(league, row, await notSwappedFor(league, [row]));
+async function toItemWithPairs(leagueEdition: CompetitionEdition, row: GameRow) {
+  return toItem(leagueEdition, row, await notSwappedFor(leagueEdition, [row]));
 }
 
 
@@ -98,12 +98,12 @@ function emptySummary() {
 }
 
 async function listGames(leagueEditionId: number, query: GamesListQuery) {
-  const league = await loadCompetitionEdition(leagueEditionId);
+  const leagueEdition = await loadCompetitionEdition(leagueEditionId);
   const lock = buildGamesLock(
-    getGamesLockReason({ status: league.status, format: league.format }),
+    getGamesLockReason({ status: leagueEdition.status, format: leagueEdition.format }),
   );
-  const header = { edition: { id: league.id, format: league.format }, lock };
-  if (!isGroupedFormat(league.format)) {
+  const header = { edition: { id: leagueEdition.id, format: leagueEdition.format }, lock };
+  if (!isGroupedFormat(leagueEdition.format)) {
     return {
       ...header,
       items: [],
@@ -126,7 +126,7 @@ async function listGames(leagueEditionId: number, query: GamesListQuery) {
     countGamesByStatus(leagueEditionId),
     countResultPending(leagueEditionId),
   ]);
-  const notSwappedIds = await notSwappedFor(league, rows);
+  const notSwappedIds = await notSwappedFor(leagueEdition, rows);
   const byStatus: Record<GameStatus, number> = {
     SCHEDULED: 0,
     LIVE: 0,
@@ -139,7 +139,7 @@ async function listGames(leagueEditionId: number, query: GamesListQuery) {
   const unfinished = byStatus.SCHEDULED + byStatus.LIVE;
   return {
     ...header,
-    items: rows.map((row) => toItem(league, row, notSwappedIds)),
+    items: rows.map((row) => toItem(leagueEdition, row, notSwappedIds)),
     total,
     page: query.page,
     pageSize: query.pageSize,
@@ -153,17 +153,17 @@ async function listGames(leagueEditionId: number, query: GamesListQuery) {
 }
 
 async function getGame(leagueEditionId: number, gameId: number) {
-  const [league, game] = await Promise.allSettled([
+  const [leagueEdition, game] = await Promise.allSettled([
     loadCompetitionEdition(leagueEditionId),
     loadGame(leagueEditionId, gameId),
   ]);
-  const loadedLeague = unwrap(league);
-  return toItemWithPairs(loadedLeague, unwrap(game));
+  const loadedEdition = unwrap(leagueEdition);
+  return toItemWithPairs(loadedEdition, unwrap(game));
 }
 
 async function createGame(leagueEditionId: number, input: CreateGameInput) {
-  const league = await loadCompetitionEdition(leagueEditionId);
-  assertGamesCreatable(league);
+  const leagueEdition = await loadCompetitionEdition(leagueEditionId);
+  assertGamesCreatable(leagueEdition);
 
   const [home, away] = await Promise.allSettled([
     loadActiveLeagueTeam(leagueEditionId, input.homeLeagueTeamId),
@@ -222,7 +222,7 @@ async function createGame(leagueEditionId: number, input: CreateGameInput) {
       );
       const quota = evaluatePairQuota(
         existingPair.length,
-        (league.groupRoundType ?? "ONE_ROUND") as GroupRoundType,
+        (leagueEdition.groupRoundType ?? "ONE_ROUND") as GroupRoundType,
       );
       if (!quota.allowed)
         throw new AppError(409, messages.error.game.pairLimitReached);
@@ -259,9 +259,9 @@ async function createGame(leagueEditionId: number, input: CreateGameInput) {
   }
   const notSwappedIds = notSwappedGameIds(
     [...result.existingPair, result.created],
-    league.groupRoundType,
+    leagueEdition.groupRoundType,
   );
-  return toItem(league, result.created, notSwappedIds);
+  return toItem(leagueEdition, result.created, notSwappedIds);
 }
 
 async function updateSchedule(
@@ -269,10 +269,10 @@ async function updateSchedule(
   gameId: number,
   input: { scheduledDate?: string | null; scheduledTime?: string | null },
 ) {
-  const { league, game } = await loadGameWriteContext(leagueEditionId, gameId);
+  const { leagueEdition, game } = await loadGameWriteContext(leagueEditionId, gameId);
   const actions = evaluateGameActions({
     status: game.status,
-    leagueStatus: league.status,
+    leagueStatus: leagueEdition.status,
     hasReplacement: game.rescheduledTo !== null,
   });
   throwGameDenial("schedule", actions.schedule);
@@ -287,7 +287,7 @@ async function updateSchedule(
     data,
     include: gameInclude,
   });
-  return toItemWithPairs(league, updated);
+  return toItemWithPairs(leagueEdition, updated);
 }
 
 async function updateStatus(
@@ -295,10 +295,10 @@ async function updateStatus(
   gameId: number,
   input: { status: "LIVE" | "CANCELED"; cancelReason?: string | null },
 ) {
-  const { league, game } = await loadGameWriteContext(leagueEditionId, gameId);
+  const { leagueEdition, game } = await loadGameWriteContext(leagueEditionId, gameId);
   const actions = evaluateGameActions({
     status: game.status,
-    leagueStatus: league.status,
+    leagueStatus: leagueEdition.status,
     hasReplacement: game.rescheduledTo !== null,
   });
   if (input.status === "LIVE") throwGameDenial("start", actions.start);
@@ -313,7 +313,7 @@ async function updateStatus(
     },
     include: gameInclude,
   });
-  return toItemWithPairs(league, updated);
+  return toItemWithPairs(leagueEdition, updated);
 }
 
 async function enterResult(
@@ -321,10 +321,10 @@ async function enterResult(
   gameId: number,
   input: ResultInput,
 ) {
-  const { league, game } = await loadGameWriteContext(leagueEditionId, gameId);
+  const { leagueEdition, game } = await loadGameWriteContext(leagueEditionId, gameId);
   const actions = evaluateGameActions({
     status: game.status,
-    leagueStatus: league.status,
+    leagueStatus: leagueEdition.status,
     hasReplacement: game.rescheduledTo !== null,
   });
   throwGameDenial("result", actions.result);
@@ -344,14 +344,14 @@ async function enterResult(
     },
     include: gameInclude,
   });
-  return toItemWithPairs(league, updated);
+  return toItemWithPairs(leagueEdition, updated);
 }
 
 async function clearResult(leagueEditionId: number, gameId: number) {
-  const { league, game } = await loadGameWriteContext(leagueEditionId, gameId);
+  const { leagueEdition, game } = await loadGameWriteContext(leagueEditionId, gameId);
   const actions = evaluateGameActions({
     status: game.status,
-    leagueStatus: league.status,
+    leagueStatus: leagueEdition.status,
     hasReplacement: game.rescheduledTo !== null,
   });
   throwGameDenial("result", actions.result);
@@ -369,14 +369,14 @@ async function clearResult(leagueEditionId: number, gameId: number) {
     },
     include: gameInclude,
   });
-  return toItemWithPairs(league, updated);
+  return toItemWithPairs(leagueEdition, updated);
 }
 
 async function deleteGame(leagueEditionId: number, gameId: number) {
-  const { league, game } = await loadGameWriteContext(leagueEditionId, gameId);
+  const { leagueEdition, game } = await loadGameWriteContext(leagueEditionId, gameId);
   const actions = evaluateGameActions({
     status: game.status,
-    leagueStatus: league.status,
+    leagueStatus: leagueEdition.status,
     hasReplacement: game.rescheduledTo !== null,
   });
   throwGameDenial("delete", actions.delete);

@@ -250,10 +250,13 @@ registry.registerPath({
       content: { "application/json": { schema: notFoundError() } },
     },
     "409": {
-      description: "Team is registered in an open league (REGISTRATION or ACTIVE)",
+      description: "Team is registered in an open edition or has games in any edition",
       content: {
         "application/json": {
-          schema: errorResponseSchema(409, messages.error.team.inOpenLeague),
+          schema: z.union([
+            errorResponseSchema(409, messages.error.team.hasGames),
+            errorResponseSchema(409, messages.error.team.inOpenLeague),
+          ]),
         },
       },
     },

@@ -234,7 +234,8 @@ registry.registerPath({
       content: { "application/json": { schema: leagueTeamNotFound } },
     },
     "409": {
-      description: "Unregister from ACTIVE league forbidden",
+      description:
+        "Unregister from ACTIVE edition forbidden or team has games in this edition",
       content: { "application/json": { schema: conflictError } },
     },
   },

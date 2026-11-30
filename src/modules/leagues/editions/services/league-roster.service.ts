@@ -42,8 +42,8 @@ import {
 } from "../league-editions.policy.ts";
 
 /** Identity → status → window, using the role-specific rule. */
-function assertRosterEditable(access: LeagueTeamAccess, edition: LeagueEditionContext) {
-  const result = evaluateRosterEdit(access, edition);
+function assertRosterEditable(access: LeagueTeamAccess, leagueEdition: LeagueEditionContext) {
+  const result = evaluateRosterEdit(access, leagueEdition);
   if (!result.allowed) throwDenial(result.reason);
 }
 
@@ -60,8 +60,8 @@ async function listMembers(
   actor: Actor,
   options: { admin: boolean },
 ) {
-  const edition = await loadLeagueEditionContext(leagueEditionId, actor);
-  const leagueTeam = await loadLeagueTeam(edition, leagueTeamId);
+  const leagueEdition = await loadLeagueEditionContext(leagueEditionId, actor);
+  const leagueTeam = await loadLeagueTeam(leagueEdition, leagueTeamId);
   const where: Prisma.LeagueTeamMemberWhereInput = {
     leagueTeamId,
     status: "ACTIVE",
@@ -84,8 +84,8 @@ async function listMembers(
       ? toAdminMemberItem(toLeagueTeamMemberRow(row))
       : toPublicMemberItem(toLeagueTeamMemberRow(row)),
   );
-  const access = await resolveLeagueTeamAccess(actor, leagueTeam, edition);
-  const can = leagueTeamPolicy(edition, access);
+  const access = await resolveLeagueTeamAccess(actor, leagueTeam, leagueEdition);
+  const can = leagueTeamPolicy(leagueEdition, access);
   return { items: rows, total, page: query.page, pageSize: query.pageSize, can };
 }
 
@@ -96,15 +96,15 @@ async function listCandidates(
   actor: Actor,
   options: { admin: boolean },
 ) {
-  const edition = await loadLeagueEditionContext(leagueEditionId, actor);
-  const leagueTeam = await loadLeagueTeam(edition, leagueTeamId);
-  const access = await resolveLeagueTeamAccess(actor, leagueTeam, edition);
+  const leagueEdition = await loadLeagueEditionContext(leagueEditionId, actor);
+  const leagueTeam = await loadLeagueTeam(leagueEdition, leagueTeamId);
+  const access = await resolveLeagueTeamAccess(actor, leagueTeam, leagueEdition);
   if (access.rosterRole === null)
     throw new AppError(403, messages.error.leagueEdition.notAuthorized);
 
   const { where, selectedFilter, unselectedFilter } = buildCandidateFilters(
     leagueTeam.team.id,
-    edition.seasonId,
+    leagueEdition.seasonId,
     leagueTeamId,
     query,
   );
@@ -166,7 +166,7 @@ async function listCandidates(
   );
 
   const items = members.map((m) =>
-    mapCandidate(m, edition, access, otherUserIds, options),
+    mapCandidate(m, leagueEdition, access, otherUserIds, options),
   );
 
   return { items, total, page: query.page, pageSize: query.pageSize };
@@ -179,20 +179,20 @@ async function addMembers(
   actor: Actor,
   options: { admin: boolean } = { admin: false },
 ) {
-  const edition = await loadLeagueEditionContext(leagueEditionId, actor);
-  const leagueTeam = await loadLeagueTeam(edition, leagueTeamId);
-  const access = await resolveLeagueTeamAccess(actor, leagueTeam, edition);
-  assertRosterEditable(access, edition);
+  const leagueEdition = await loadLeagueEditionContext(leagueEditionId, actor);
+  const leagueTeam = await loadLeagueTeam(leagueEdition, leagueTeamId);
+  const access = await resolveLeagueTeamAccess(actor, leagueTeam, leagueEdition);
+  assertRosterEditable(access, leagueEdition);
 
   const ids = [...new Set(teamSeasonMemberIds)];
   const rows = await loadAddableRows(
     ids,
     leagueTeam.team.id,
-    edition.seasonId,
+    leagueEdition.seasonId,
     access,
-    edition,
+    leagueEdition,
   );
-  await assertPlayersEligible(rows, leagueEditionId, leagueTeamId, edition.minBirthDate);
+  await assertPlayersEligible(rows, leagueEditionId, leagueTeamId, leagueEdition.minBirthDate);
 
   try {
     const created = await persistRosterRows(leagueTeamId, ids);
@@ -215,10 +215,10 @@ async function removeMember(
   memberId: number,
   actor: Actor,
 ) {
-  const edition = await loadLeagueEditionContext(leagueEditionId, actor);
-  const leagueTeam = await loadLeagueTeam(edition, leagueTeamId);
-  const access = await resolveLeagueTeamAccess(actor, leagueTeam, edition);
-  assertRosterEditable(access, edition);
+  const leagueEdition = await loadLeagueEditionContext(leagueEditionId, actor);
+  const leagueTeam = await loadLeagueTeam(leagueEdition, leagueTeamId);
+  const access = await resolveLeagueTeamAccess(actor, leagueTeam, leagueEdition);
+  assertRosterEditable(access, leagueEdition);
 
   const row = await prisma.leagueTeamMember.findFirst({
     where: { id: memberId, leagueTeamId, status: "ACTIVE" },
@@ -228,14 +228,14 @@ async function removeMember(
   });
   if (!row) throw new AppError(404, messages.error.leagueRoster.notFound);
 
-  const decision = rosterRowPolicy(access, edition, {
+  const decision = rosterRowPolicy(access, leagueEdition, {
     teamSeasonMemberId: row.teamSeasonMember.id,
     isHeadCoach: row.teamSeasonMember.isHeadCoach,
   });
   if (!decision.canToggle)
     throw new AppError(403, lockReasonMessage(decision.lockReason));
 
-  if (edition.status === "ACTIVE" && row.teamSeasonMember.role === "PLAYER") {
+  if (leagueEdition.status === "ACTIVE" && row.teamSeasonMember.role === "PLAYER") {
     const remainingPlayers = await prisma.leagueTeamMember.count({
       where: {
         leagueTeamId,

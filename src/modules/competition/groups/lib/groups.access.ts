@@ -21,8 +21,8 @@ export function loadGroupsEdition(
   return loadCompetitionEdition(leagueEditionId, options);
 }
 
-export function assertGroupsEditable(league: GroupsEdition): void {
-  if (getGroupsLockReason(league.status) !== null)
+export function assertGroupsEditable(leagueEdition: GroupsEdition): void {
+  if (getGroupsLockReason(leagueEdition.status) !== null)
     throw new AppError(409, messages.error.leagueEdition.finishedLocked);
 }
 
@@ -35,32 +35,32 @@ export async function loadGroup(leagueEditionId: number, groupId: number) {
 }
 
 // The loaders run together, but errors surface in the documented order:
-// league 404 → FINISHED 409 → group 404 → league team 404.
+// edition 404 → FINISHED 409 → group 404 → league team 404.
 export async function loadAssignmentContext(
   leagueEditionId: number,
   groupId: number,
   leagueTeamId: number,
 ) {
-  const [league, group, leagueTeam] = await Promise.allSettled([
+  const [leagueEdition, group, leagueTeam] = await Promise.allSettled([
     loadGroupsEdition(leagueEditionId),
     loadGroup(leagueEditionId, groupId),
     loadActiveLeagueTeam(leagueEditionId, leagueTeamId),
   ]);
-  const loadedLeague = unwrap(league);
-  assertGroupsEditable(loadedLeague);
+  const loadedLeagueEdition = unwrap(leagueEdition);
+  assertGroupsEditable(loadedLeagueEdition);
   return {
-    league: loadedLeague,
+    leagueEdition: loadedLeagueEdition,
     group: unwrap(group),
     leagueTeam: unwrap(leagueTeam),
   };
 }
 
 export async function loadRemovalContext(leagueEditionId: number, groupId: number) {
-  const [league, group] = await Promise.allSettled([
+  const [leagueEdition, group] = await Promise.allSettled([
     loadGroupsEdition(leagueEditionId),
     loadGroup(leagueEditionId, groupId),
   ]);
-  const loadedLeague = unwrap(league);
-  assertGroupsEditable(loadedLeague);
-  return { league: loadedLeague, group: unwrap(group) };
+  const loadedLeagueEdition = unwrap(leagueEdition);
+  assertGroupsEditable(loadedLeagueEdition);
+  return { leagueEdition: loadedLeagueEdition, group: unwrap(group) };
 }

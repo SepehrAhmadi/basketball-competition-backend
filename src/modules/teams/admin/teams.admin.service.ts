@@ -3,10 +3,10 @@ import AppError from "../../../utils/appError.ts";
 import { messages } from "../../../language/message.ts";
 import {
   assertTeamDeletable,
-  loadOpenLeagueTeamIds,
+  loadTeamDeleteDenial,
+  loadTeamDeleteDenials,
 } from "../lib/team.locks.ts";
 import { buildTeamLock } from "../lib/team.advisories.ts";
-import { getTeamLockReason } from "../lib/team.rules.ts";
 import { toPublicTeam } from "../lib/team.mapper.ts";
 import getPublicFileUrl from "../../../utils/getFileUrl.ts";
 import { jalaliPatchValue } from "../../../utils/date.util.ts";
@@ -82,11 +82,11 @@ async function adminListTeams(query: AdminListTeamsQuery) {
     prisma.team.count({ where }),
   ]);
 
-  const lockedIds = await loadOpenLeagueTeamIds(items.map((i) => i.id));
+  const denials = await loadTeamDeleteDenials(items.map((i) => i.id));
   return {
     items: items.map((item) => ({
       ...toPublicTeam(item),
-      lock: buildTeamLock(getTeamLockReason(lockedIds.has(item.id))),
+      lock: buildTeamLock(denials.get(item.id) ?? null),
     })),
     total,
     page: query.page,
@@ -100,8 +100,8 @@ async function adminGetTeamById(teamId: number) {
     include: { organization: { select: { id: true, name: true } } },
   });
   if (!team) throw new AppError(404, messages.error.team.notFound);
-  const locked = (await loadOpenLeagueTeamIds([teamId])).has(teamId);
-  return { ...toPublicTeam(team), lock: buildTeamLock(getTeamLockReason(locked)) };
+  const denial = await loadTeamDeleteDenial(teamId);
+  return { ...toPublicTeam(team), lock: buildTeamLock(denial) };
 }
 
 async function adminCreateTeam(data: AdminCreateTeamInput) {

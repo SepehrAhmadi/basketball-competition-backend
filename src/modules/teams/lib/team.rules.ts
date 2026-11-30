@@ -1,5 +1,10 @@
-export type TeamDeleteDenial = "IN_OPEN_LEAGUE";
+export type TeamDeleteDenial = "IN_OPEN_LEAGUE" | "HAS_GAMES";
 
-export function getTeamLockReason(locked: boolean): TeamDeleteDenial | null {
-  return locked ? "IN_OPEN_LEAGUE" : null;
+export function getTeamDeleteDenial(input: {
+  inOpenLeague: boolean;
+  hasGames: boolean;
+}): TeamDeleteDenial | null {
+  if (input.hasGames) return "HAS_GAMES";
+  if (input.inOpenLeague) return "IN_OPEN_LEAGUE";
+  return null;
 }

@@ -1,6 +1,7 @@
 import type { Request, Response, NextFunction } from "express";
 import userService from "./user.service.ts";
 import { messages } from "../../../language/message.ts";
+import type { Role } from "../../../prisma/generated/prisma/enums.ts";
 import apiResponse from "../../../utils/apiResponse.ts";
 import AppError from "../../../utils/appError.ts";
 import type {
@@ -95,7 +96,7 @@ async function searchUsers(req: Request, res: Response, next: NextFunction) {
     const query = (req.validatedQuery ?? req.query) as {
       page: number;
       pageSize: number;
-      role?: string;
+      role?: Role;
       query?: string;
     };
 

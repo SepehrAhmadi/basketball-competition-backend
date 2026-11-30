@@ -17,7 +17,7 @@ export async function loadLeagueEditionContext(
   editionId: number,
   actor: Actor,
 ): Promise<LeagueEditionContext> {
-  const edition = await prisma.leagueEdition.findUnique({
+  const leagueEdition = await prisma.leagueEdition.findUnique({
     where: { id: editionId },
     include: {
       series: { select: { id: true, name: true } },
@@ -30,18 +30,18 @@ export async function loadLeagueEditionContext(
       },
     },
   });
-  if (!edition) throw new AppError(404, messages.error.leagueEdition.notFound);
+  if (!leagueEdition) throw new AppError(404, messages.error.leagueEdition.notFound);
   // Reads use the stored status; promotion is owned by the background job.
-  if (edition.status === "INACTIVE" && !actor.isAdmin)
+  if (leagueEdition.status === "INACTIVE" && !actor.isAdmin)
     throw new AppError(404, messages.error.leagueEdition.notFound);
   return {
-    id: edition.id,
-    series: edition.series,
-    status: edition.status,
-    rosterDeadline: edition.rosterDeadline,
-    seasonId: edition.ageCategoryCutoff.seasonId,
-    seasonName: edition.ageCategoryCutoff.season.name,
-    minBirthDate: edition.ageCategoryCutoff.minBirthDate,
+    id: leagueEdition.id,
+    series: leagueEdition.series,
+    status: leagueEdition.status,
+    rosterDeadline: leagueEdition.rosterDeadline,
+    seasonId: leagueEdition.ageCategoryCutoff.seasonId,
+    seasonName: leagueEdition.ageCategoryCutoff.season.name,
+    minBirthDate: leagueEdition.ageCategoryCutoff.minBirthDate,
   };
 }
 
@@ -146,7 +146,7 @@ export function sortRoles(roles: Iterable<LeagueRole>): LeagueRole[] {
 export async function resolveLeagueTeamAccess(
   actor: Actor,
   leagueTeam: { id: number; team: { organizationId: number } },
-  edition: { seasonId: number },
+  leagueEdition: { seasonId: number },
 ): Promise<LeagueTeamAccess> {
   if (actor.isAdmin)
     return { rosterRole: "ADMIN", ownTeamSeasonMemberId: null };
@@ -161,14 +161,14 @@ export async function resolveLeagueTeamAccess(
     actor,
     leagueTeam.team.organizationId,
     rows,
-    edition.seasonId,
+    leagueEdition.seasonId,
   );
 }
 
 /** Batch variant for lists: one query regardless of the number of teams. */
 export async function resolveAccessMap(
   actor: Actor,
-  edition: { seasonId: number },
+  leagueEdition: { seasonId: number },
   leagueTeams: { id: number; organizationId: number }[],
 ): Promise<Map<number, LeagueTeamAccess>> {
   const rows =
@@ -182,7 +182,7 @@ export async function resolveAccessMap(
   for (const lt of leagueTeams) {
     out.set(
       lt.id,
-      buildAccess(actor, lt.organizationId, byTeam.get(lt.id) ?? [], edition.seasonId),
+      buildAccess(actor, lt.organizationId, byTeam.get(lt.id) ?? [], leagueEdition.seasonId),
     );
   }
   return out;
@@ -200,11 +200,11 @@ export function groupRowsByTeam(rows: MyRosterRow[]): Map<number, MyRosterRow[]>
 
 /** Loads one ACTIVE league team of the given edition (or 404). */
 export async function loadLeagueTeam(
-  edition: LeagueEditionContext,
+  leagueEdition: LeagueEditionContext,
   leagueTeamId: number,
 ) {
   const leagueTeam = await prisma.leagueTeam.findFirst({
-    where: { id: leagueTeamId, leagueEditionId: edition.id, status: "ACTIVE" },
+    where: { id: leagueTeamId, leagueEditionId: leagueEdition.id, status: "ACTIVE" },
     include: { team: { select: { id: true, organizationId: true } } },
   });
   if (!leagueTeam)

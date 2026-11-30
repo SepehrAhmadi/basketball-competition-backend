@@ -147,20 +147,20 @@ export async function advanceLeagueEditionIfExpired(
   leagueEditionId: number,
   now = new Date(),
 ): Promise<void> {
-  const edition = await prisma.leagueEdition.findUnique({
+  const leagueEdition = await prisma.leagueEdition.findUnique({
     where: { id: leagueEditionId },
     select: { id: true, status: true, rosterDeadline: true },
   });
   if (
-    !edition ||
-    edition.status !== "REGISTRATION" ||
-    !edition.rosterDeadline ||
-    isRosterWindowOpen(edition.rosterDeadline, now)
+    !leagueEdition ||
+    leagueEdition.status !== "REGISTRATION" ||
+    !leagueEdition.rosterDeadline ||
+    isRosterWindowOpen(leagueEdition.rosterDeadline, now)
   )
     return;
-  if (!(await checkActiveRequirements(edition.id)).ok) return;
+  if (!(await checkActiveRequirements(leagueEdition.id)).ok) return;
   await prisma.leagueEdition.updateMany({
-    where: { id: edition.id, status: "REGISTRATION" },
+    where: { id: leagueEdition.id, status: "REGISTRATION" },
     data: { status: "ACTIVE" },
   });
   // Hook: invalidate league caches here once caching is introduced.

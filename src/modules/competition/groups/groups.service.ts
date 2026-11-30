@@ -9,11 +9,11 @@ import { toGroupTeamItem } from "./lib/groups.mapper.ts";
 import { buildGroupsStandings } from "../standings/lib/standings.build.ts";
 
 async function listPublicGroups(leagueEditionId: number, actor: Actor) {
-  const league = await loadGroupsEdition(leagueEditionId, { hideInactiveFrom: actor });
-  if (!isGroupedFormat(league.format)) {
-    return { format: league.format, groups: [] };
+  const leagueEdition = await loadGroupsEdition(leagueEditionId, { hideInactiveFrom: actor });
+  if (!isGroupedFormat(leagueEdition.format)) {
+    return { format: leagueEdition.format, groups: [] };
   }
-  const includeDeleted = isLeagueFinished(league.status);
+  const includeDeleted = isLeagueFinished(leagueEdition.status);
   const groups = await prisma.group.findMany({
     where: { leagueEditionId },
     orderBy: { id: "asc" },
@@ -24,7 +24,7 @@ async function listPublicGroups(leagueEditionId: number, actor: Actor) {
     name: g.name,
     qualifiers: effectiveQualifiers(
       g.qualifiersOverride,
-      league.defaultQualifiersPerGroup,
+      leagueEdition.defaultQualifiersPerGroup,
     ),
     teams: g.teams
       .map((t) => t.leagueTeam)
@@ -33,15 +33,15 @@ async function listPublicGroups(leagueEditionId: number, actor: Actor) {
   }));
   const standingsByGroup = await buildGroupsStandings({
     edition: {
-      id: league.id,
-      winPoints: league.winPoints,
-      lossPoints: league.lossPoints,
-      groupRoundType: league.groupRoundType,
+      id: leagueEdition.id,
+      winPoints: leagueEdition.winPoints,
+      lossPoints: leagueEdition.lossPoints,
+      groupRoundType: leagueEdition.groupRoundType,
     },
     groups: prepared,
   });
   return {
-    format: league.format,
+    format: leagueEdition.format,
     groups: prepared.map((g) => ({
       ...g,
       standings: standingsByGroup.get(g.id)?.standings ?? [],

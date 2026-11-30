@@ -25,7 +25,7 @@ export async function loadCompetitionEdition(
   leagueEditionId: number,
   options?: { hideInactiveFrom?: Actor },
 ): Promise<CompetitionEdition> {
-  const league = await prisma.leagueEdition.findUnique({
+  const leagueEdition = await prisma.leagueEdition.findUnique({
     where: { id: leagueEditionId },
     select: {
       id: true,
@@ -39,14 +39,14 @@ export async function loadCompetitionEdition(
       endDate: true,
     },
   });
-  if (!league) throw new AppError(404, messages.error.leagueEdition.notFound);
+  if (!leagueEdition) throw new AppError(404, messages.error.leagueEdition.notFound);
   if (
     options?.hideInactiveFrom &&
-    league.status === "INACTIVE" &&
+    leagueEdition.status === "INACTIVE" &&
     !options.hideInactiveFrom.isAdmin
   )
     throw new AppError(404, messages.error.leagueEdition.notFound);
-  return league;
+  return leagueEdition;
 }
 
 export async function loadActiveLeagueTeam(

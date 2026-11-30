@@ -77,21 +77,21 @@ async function listPublicLeagueEditions(
 }
 
 async function getPublicLeagueEdition(editionId: number, actor: Actor) {
-  const edition = await prisma.leagueEdition.findUnique({
+  const leagueEdition = await prisma.leagueEdition.findUnique({
     where: { id: editionId },
     include: leagueEditionInclude,
   });
-  if (!edition) throw new AppError(404, messages.error.leagueEdition.notFound);
+  if (!leagueEdition) throw new AppError(404, messages.error.leagueEdition.notFound);
   // Matches loadLeagueEditionContext + leagueEditionPolicy.view: INACTIVE is
   // hidden from everyone except admins (admins normally use /admin, this is
   // just consistency).
-  if (edition.status === "INACTIVE" && !actor.isAdmin)
+  if (leagueEdition.status === "INACTIVE" && !actor.isAdmin)
     throw new AppError(404, messages.error.leagueEdition.notFound);
   return {
-    ...toLeagueEditionResponse(edition),
+    ...toLeagueEditionResponse(leagueEdition),
     can: leagueEditionPolicy(actor, {
-      status: edition.status,
-      rosterDeadline: edition.rosterDeadline,
+      status: leagueEdition.status,
+      rosterDeadline: leagueEdition.rosterDeadline,
     }),
   };
 }
@@ -197,10 +197,10 @@ async function listMyLeagueEditions(
   }
 
   return {
-    items: editions.map((edition) => {
-      const entry = aggregates.get(edition.id);
+    items: editions.map((leagueEdition) => {
+      const entry = aggregates.get(leagueEdition.id);
       return {
-        edition: toLeagueEditionResponse(edition),
+        edition: toLeagueEditionResponse(leagueEdition),
         myRoles: entry ? sortRoles(entry.roles) : [],
         myTeamsCount: entry ? entry.teamIds.size : 0,
       };
@@ -212,7 +212,7 @@ async function listMyLeagueEditions(
 }
 
 async function listMyTeams(editionId: number, actor: Actor) {
-  const edition = await loadLeagueEditionContext(editionId, actor);
+  const leagueEdition = await loadLeagueEditionContext(editionId, actor);
   const userId = actor.userId!;
 
   const leagueTeams = await prisma.leagueTeam.findMany({
@@ -239,7 +239,7 @@ async function listMyTeams(editionId: number, actor: Actor) {
   const items = leagueTeams.map((lt) => {
     const rowsForTeam = byTeam.get(lt.id) ?? [];
     const orgId = lt.team.organization.id;
-    const access = buildAccess(actor, orgId, rowsForTeam, edition.seasonId);
+    const access = buildAccess(actor, orgId, rowsForTeam, leagueEdition.seasonId);
     return {
       leagueTeamId: lt.id,
       team: {
@@ -250,17 +250,17 @@ async function listMyTeams(editionId: number, actor: Actor) {
       organization: lt.team.organization,
       myRoles: rolesForTeam(actor, orgId, rowsForTeam),
       membersCount: lt._count.members,
-      can: leagueTeamPolicy(edition, access),
+      can: leagueTeamPolicy(leagueEdition, access),
     };
   });
 
   return {
     edition: {
-      id: edition.id,
-      series: edition.series,
-      season: { id: edition.seasonId, name: edition.seasonName },
-      status: edition.status,
-      rosterDeadline: gregorianToJalali(edition.rosterDeadline),
+      id: leagueEdition.id,
+      series: leagueEdition.series,
+      season: { id: leagueEdition.seasonId, name: leagueEdition.seasonName },
+      status: leagueEdition.status,
+      rosterDeadline: gregorianToJalali(leagueEdition.rosterDeadline),
     },
     items,
     total: items.length,
@@ -272,8 +272,8 @@ async function getLeagueTeamDetail(
   leagueTeamId: number,
   actor: Actor,
 ) {
-  const edition = await loadLeagueEditionContext(editionId, actor);
-  const includeDeleted = edition.status === "FINISHED";
+  const leagueEdition = await loadLeagueEditionContext(editionId, actor);
+  const includeDeleted = leagueEdition.status === "FINISHED";
   const leagueTeam = await prisma.leagueTeam.findFirst({
     where: {
       id: leagueTeamId,
@@ -317,16 +317,16 @@ async function getLeagueTeamDetail(
   ]);
 
   const orgId = leagueTeam.team.organization.id;
-  const access = buildAccess(actor, orgId, rows, edition.seasonId);
+  const access = buildAccess(actor, orgId, rows, leagueEdition.seasonId);
 
   return {
     id: leagueTeam.id,
     edition: {
-      id: edition.id,
-      series: edition.series,
-      season: { id: edition.seasonId, name: edition.seasonName },
-      status: edition.status,
-      rosterDeadline: gregorianToJalali(edition.rosterDeadline),
+      id: leagueEdition.id,
+      series: leagueEdition.series,
+      season: { id: leagueEdition.seasonId, name: leagueEdition.seasonName },
+      status: leagueEdition.status,
+      rosterDeadline: gregorianToJalali(leagueEdition.rosterDeadline),
     },
     team: {
       id: leagueTeam.team.id,
@@ -338,7 +338,7 @@ async function getLeagueTeamDetail(
     group: leagueTeam.groupTeam?.group ?? null,
     counts: { coaches, players },
     myRoles: rolesForTeam(actor, orgId, rows),
-    can: leagueTeamPolicy(edition, access),
+    can: leagueTeamPolicy(leagueEdition, access),
   };
 }
 

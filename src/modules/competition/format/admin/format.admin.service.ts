@@ -49,13 +49,13 @@ function toFormatResponse(row: FormatRow, hasGames: boolean) {
 }
 
 async function getFormat(leagueEditionId: number) {
-  const league = await prisma.leagueEdition.findUnique({
+  const leagueEdition = await prisma.leagueEdition.findUnique({
     where: { id: leagueEditionId },
     select: formatSelect,
   });
-  if (!league) throw new AppError(404, messages.error.leagueEdition.notFound);
+  if (!leagueEdition) throw new AppError(404, messages.error.leagueEdition.notFound);
   const gameCount = await prisma.game.count({ where: { leagueEditionId } });
-  return toFormatResponse(league, gameCount > 0);
+  return toFormatResponse(leagueEdition, gameCount > 0);
 }
 
 async function updateFormat(leagueEditionId: number, input: FormatInput) {

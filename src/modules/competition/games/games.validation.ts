@@ -10,8 +10,6 @@ import { editionIdParamSchema } from "../../leagues/editions/league-editions.val
 import { GAME_STATUS_VALUES } from "./lib/games.rules.ts";
 
 export { editionIdParamSchema };
-export { idField };
-
 
 export const jalaliDateSchema = z
   .string()

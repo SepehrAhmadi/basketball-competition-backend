@@ -29,7 +29,7 @@ async function listPublic(req: Request, res: Response, next: NextFunction) {
 
 async function getPublic(req: Request, res: Response, next: NextFunction) {
   try {
-    const league = await leagueEditionsService.getPublicLeagueEdition(
+    const leagueEdition = await leagueEditionsService.getPublicLeagueEdition(
       Number(req.params.editionId),
       req.actor!,
     );
@@ -37,7 +37,7 @@ async function getPublic(req: Request, res: Response, next: NextFunction) {
       res,
       200,
       messages.success.leagueEdition.found,
-      league,
+      leagueEdition,
     );
   } catch (error) {
     next(error);

@@ -25,14 +25,14 @@ async function list(req: Request, res: Response, next: NextFunction) {
 
 async function getById(req: Request, res: Response, next: NextFunction) {
   try {
-    const series = await leagueSeriesAdminService.getSeriesById(
+    const leagueSeries = await leagueSeriesAdminService.getSeriesById(
       Number(req.params.seriesId),
     );
     return apiResponse.sendResponse(
       res,
       200,
       messages.success.leagueSeries.found,
-      series,
+      leagueSeries,
     );
   } catch (error) {
     next(error);
@@ -45,12 +45,12 @@ async function create(req: Request, res: Response, next: NextFunction) {
       name: string;
       ageCategoryId: number;
     };
-    const series = await leagueSeriesAdminService.createSeries(input);
+    const leagueSeries = await leagueSeriesAdminService.createSeries(input);
     return apiResponse.sendResponse(
       res,
       201,
       messages.success.leagueSeries.created,
-      series,
+      leagueSeries,
     );
   } catch (error) {
     next(error);
@@ -60,7 +60,7 @@ async function create(req: Request, res: Response, next: NextFunction) {
 async function update(req: Request, res: Response, next: NextFunction) {
   try {
     const input = (req.validatedBody ?? req.body) as { name: string };
-    const series = await leagueSeriesAdminService.updateSeries(
+    const leagueSeries = await leagueSeriesAdminService.updateSeries(
       Number(req.params.seriesId),
       input,
     );
@@ -68,7 +68,7 @@ async function update(req: Request, res: Response, next: NextFunction) {
       res,
       200,
       messages.success.leagueSeries.updated,
-      series,
+      leagueSeries,
     );
   } catch (error) {
     next(error);

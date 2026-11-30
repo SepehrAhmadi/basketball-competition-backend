@@ -93,7 +93,7 @@ is always checked before the policy denial (403).
 4. In the service: 404 first, compute `can = policy(actor, scope)`, enforce with `assertAllowed`, return `can` in the response.
 5. Register the `...Can` schema in `<domain>.docs.ts` and note authenticated semantics.
 
-> Note — league rosters: `leagueTeamPolicy(edition, access)`, `rosterRowPolicy(access, edition, target)`, and `evaluateUnregister(actor, edition, orgId)` (identity 403 → ACTIVE 409 → status/window 409) are pure; the service loads `LeagueTeamAccess` from the DB (league roster row in the edition's season), not from `loadActor` (active season only). Paths live under `src/modules/leagues/editions/` (`league-editions.policy.ts`, `services/`, `lib/`).
+> Note — league rosters: `leagueTeamPolicy(edition, access)`, `rosterRowPolicy(access, edition, target)`, and `evaluateUnregister(actor, edition, orgId, { hasGames })` (identity 403 → ACTIVE 409 → game-history 409 → status/window 409) are pure; the service loads `LeagueTeamAccess` from the DB (league roster row in the edition's season), not from `loadActor` (active season only). Paths live under `src/modules/leagues/editions/` (`league-editions.policy.ts`, `services/`, `lib/`).
 
 ## Conventions and pitfalls
 

@@ -99,7 +99,7 @@ export type CandidateRow = {
 /** Maps one candidate row with eligibility and toggle permissions. */
 export function mapCandidate(
   m: CandidateRow,
-  edition: LeagueEditionContext,
+  leagueEdition: LeagueEditionContext,
   access: LeagueTeamAccess,
   otherUserIds: Set<number>,
   options: { admin: boolean },
@@ -107,7 +107,7 @@ export function mapCandidate(
   let eligible = true;
   let ineligibilityReason: IneligibilityReason | null = null;
   if (m.role === "PLAYER") {
-    const age = isPlayerAgeEligible(m.user.birthDate, edition.minBirthDate);
+    const age = isPlayerAgeEligible(m.user.birthDate, leagueEdition.minBirthDate);
     if (!age.ok) {
       eligible = false;
       ineligibilityReason = age.reason;
@@ -117,7 +117,7 @@ export function mapCandidate(
     }
   }
   const selected = m.leagueMemberships.length > 0;
-  const decision = rosterRowPolicy(access, edition, {
+  const decision = rosterRowPolicy(access, leagueEdition, {
     teamSeasonMemberId: m.id,
     isHeadCoach: m.isHeadCoach,
   });

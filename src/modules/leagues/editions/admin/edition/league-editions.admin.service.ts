@@ -86,12 +86,12 @@ async function listLeagueEditions(query: AdminLeagueEditionListQuery) {
 }
 
 async function getLeagueEditionById(editionId: number) {
-  const edition = await prisma.leagueEdition.findUnique({
+  const leagueEdition = await prisma.leagueEdition.findUnique({
     where: { id: editionId },
     include: leagueEditionInclude,
   });
-  if (!edition) throw new AppError(404, messages.error.leagueEdition.notFound);
-  return toLeagueEditionResponse(edition);
+  if (!leagueEdition) throw new AppError(404, messages.error.leagueEdition.notFound);
+  return toLeagueEditionResponse(leagueEdition);
 }
 
 /** Resolves the cutoff for the series' age category in the requested season. */
@@ -106,11 +106,11 @@ async function resolveCutoffForSeriesSeason(
 }
 
 async function createLeagueEdition(input: CreateLeagueEditionInput) {
-  const series = await prisma.leagueSeries.findUnique({
+  const leagueSeries = await prisma.leagueSeries.findUnique({
     where: { id: input.seriesId },
     select: { id: true, ageCategoryId: true },
   });
-  if (!series) throw new AppError(404, messages.error.leagueSeries.notFound);
+  if (!leagueSeries) throw new AppError(404, messages.error.leagueSeries.notFound);
 
   const season = await prisma.season.findUnique({
     where: { id: input.seasonId },
@@ -119,7 +119,7 @@ async function createLeagueEdition(input: CreateLeagueEditionInput) {
   if (!season) throw new AppError(404, messages.error.season.notFound);
 
   const cutoff = await resolveCutoffForSeriesSeason(
-    series.ageCategoryId,
+    leagueSeries.ageCategoryId,
     input.seasonId,
   );
   if (!cutoff)

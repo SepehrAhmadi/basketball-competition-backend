@@ -29,10 +29,10 @@ import {
 /** Registration (and unregistration) is for admins and organization managers only. */
 function assertCanRegister(
   actor: Actor,
-  edition: LeagueEditionContext,
+  leagueEdition: LeagueEditionContext,
   organizationId: number,
 ) {
-  const result = evaluateRegister(actor, edition, organizationId);
+  const result = evaluateRegister(actor, leagueEdition, organizationId);
   if (!result.allowed) throwDenial(result.reason);
 }
 
@@ -48,8 +48,8 @@ async function listLeagueTeams(
   query: LeagueTeamsQuery,
   actor: Actor,
 ) {
-  const edition = await loadLeagueEditionContext(leagueEditionId, actor);
-  const where = visibleLeagueTeamWhere(leagueEditionId, edition.status, query.search?.trim() || undefined);
+  const leagueEdition = await loadLeagueEditionContext(leagueEditionId, actor);
+  const where = visibleLeagueTeamWhere(leagueEditionId, leagueEdition.status, query.search?.trim() || undefined);
 
   const [items, total] = await prisma.$transaction([
     prisma.leagueTeam.findMany({
@@ -64,7 +64,7 @@ async function listLeagueTeams(
 
   const accessMap = await resolveAccessMap(
     actor,
-    edition,
+    leagueEdition,
     items.map((i) => ({ id: i.id, organizationId: i.team.organization.id })),
   );
 
@@ -72,9 +72,9 @@ async function listLeagueTeams(
     items: items.map((row) => ({
       ...toLeagueTeamListItem(
         row,
-        leagueTeamPolicy(edition, accessMap.get(row.id)!),
+        leagueTeamPolicy(leagueEdition, accessMap.get(row.id)!),
       ),
-      ...(edition.status === "FINISHED"
+      ...(leagueEdition.status === "FINISHED"
         ? { teamStatus: row.team.status }
         : {}),
     })),
@@ -93,14 +93,14 @@ async function listEligibleTeams(
   query: EligibleTeamsQuery,
   actor: Actor,
 ) {
-  const edition = await loadLeagueEditionContext(leagueEditionId, actor);
+  const leagueEdition = await loadLeagueEditionContext(leagueEditionId, actor);
   const search = query.search?.trim();
   const where: Prisma.TeamWhereInput = {
     status: "ACTIVE",
     organization: { status: "ACTIVE" },
     members: {
       some: {
-        seasonId: edition.seasonId,
+        seasonId: leagueEdition.seasonId,
         status: "ACTIVE",
         user: { status: "ACTIVE" },
       },
@@ -127,7 +127,7 @@ async function listEligibleTeams(
           select: {
             members: {
               where: {
-                seasonId: edition.seasonId,
+                seasonId: leagueEdition.seasonId,
                 status: "ACTIVE",
                 user: { status: "ACTIVE" },
               },
@@ -162,7 +162,7 @@ async function listEligibleTeams(
 }
 
 async function registerTeam(leagueEditionId: number, teamId: number, actor: Actor) {
-  const edition = await loadLeagueEditionContext(leagueEditionId, actor);
+  const leagueEdition = await loadLeagueEditionContext(leagueEditionId, actor);
 
   const team = await prisma.team.findUnique({
     where: { id: teamId },
@@ -171,7 +171,7 @@ async function registerTeam(leagueEditionId: number, teamId: number, actor: Acto
   if (!team || team.status === "DELETED")
     throw new AppError(404, messages.error.team.notFound);
 
-  assertCanRegister(actor, edition, team.organizationId);
+  assertCanRegister(actor, leagueEdition, team.organizationId);
 
   if (team.status !== "ACTIVE" || team.organization.status !== "ACTIVE")
     throw new AppError(400, messages.error.leagueTeam.teamNotActive);
@@ -179,7 +179,7 @@ async function registerTeam(leagueEditionId: number, teamId: number, actor: Acto
   const seasonRoster = await prisma.teamSeasonMember.count({
     where: {
       teamId,
-      seasonId: edition.seasonId,
+      seasonId: leagueEdition.seasonId,
       status: "ACTIVE",
       user: { status: "ACTIVE" },
     },
@@ -210,7 +210,7 @@ async function registerTeam(leagueEditionId: number, teamId: number, actor: Acto
       await addHeadCoachToLeagueRoster(tx, {
         leagueTeamId,
         teamId,
-        seasonId: edition.seasonId,
+        seasonId: leagueEdition.seasonId,
       });
       return tx.leagueTeam.findUniqueOrThrow({
         where: { id: leagueTeamId },
@@ -222,7 +222,7 @@ async function registerTeam(leagueEditionId: number, teamId: number, actor: Acto
       rosterRole: actor.isAdmin ? "ADMIN" : "MANAGER",
       ownTeamSeasonMemberId: null,
     };
-    return toLeagueTeamListItem(row, leagueTeamPolicy(edition, access));
+    return toLeagueTeamListItem(row, leagueTeamPolicy(leagueEdition, access));
   } catch (err: any) {
     if (err instanceof AppError) throw err;
     if (err?.code === "P2002")
@@ -236,13 +236,22 @@ async function unregisterTeam(
   leagueTeamId: number,
   actor: Actor,
 ) {
-  const edition = await loadLeagueEditionContext(leagueEditionId, actor);
-  const leagueTeam = await loadLeagueTeam(edition, leagueTeamId);
+  const leagueEdition = await loadLeagueEditionContext(leagueEditionId, actor);
+  const leagueTeam = await loadLeagueTeam(leagueEdition, leagueTeamId);
+  const gameCount = await prisma.game.count({
+    where: {
+      OR: [
+        { homeLeagueTeamId: leagueTeamId },
+        { awayLeagueTeamId: leagueTeamId },
+      ],
+    },
+  });
 
   const result = evaluateUnregister(
     actor,
-    edition,
+    leagueEdition,
     leagueTeam.team.organizationId,
+    { hasGames: gameCount > 0 },
   );
   if (!result.allowed) throwDenial(result.reason);
 

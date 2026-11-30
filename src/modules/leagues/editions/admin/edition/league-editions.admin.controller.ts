@@ -28,14 +28,14 @@ async function list(req: Request, res: Response, next: NextFunction) {
 
 async function getById(req: Request, res: Response, next: NextFunction) {
   try {
-    const edition = await leagueEditionsAdminService.getLeagueEditionById(
+    const leagueEdition = await leagueEditionsAdminService.getLeagueEditionById(
       Number(req.params.editionId),
     );
     return apiResponse.sendResponse(
       res,
       200,
       messages.success.leagueEdition.found,
-      edition,
+      leagueEdition,
     );
   } catch (error) {
     next(error);
@@ -52,12 +52,12 @@ async function create(req: Request, res: Response, next: NextFunction) {
       rosterDeadline?: string | null;
       description?: string | null;
     };
-    const edition = await leagueEditionsAdminService.createLeagueEdition(input);
+    const leagueEdition = await leagueEditionsAdminService.createLeagueEdition(input);
     return apiResponse.sendResponse(
       res,
       201,
       messages.success.leagueEdition.created,
-      edition,
+      leagueEdition,
     );
   } catch (error) {
     next(error);
@@ -72,7 +72,7 @@ async function update(req: Request, res: Response, next: NextFunction) {
       rosterDeadline?: string | null;
       description?: string | null;
     };
-    const edition = await leagueEditionsAdminService.updateLeagueEdition(
+    const leagueEdition = await leagueEditionsAdminService.updateLeagueEdition(
       Number(req.params.editionId),
       input,
     );
@@ -80,7 +80,7 @@ async function update(req: Request, res: Response, next: NextFunction) {
       res,
       200,
       messages.success.leagueEdition.updated,
-      edition,
+      leagueEdition,
     );
   } catch (error) {
     next(error);
@@ -92,7 +92,7 @@ async function updateStatus(req: Request, res: Response, next: NextFunction) {
     const input = (req.validatedBody ?? req.body) as {
       status: "INACTIVE" | "REGISTRATION" | "ACTIVE" | "FINISHED";
     };
-    const edition = await leagueEditionsAdminService.updateLeagueEditionStatus(
+    const leagueEdition = await leagueEditionsAdminService.updateLeagueEditionStatus(
       Number(req.params.editionId),
       input.status,
       req.adminLevel === "SUPER_ADMIN",
@@ -101,7 +101,7 @@ async function updateStatus(req: Request, res: Response, next: NextFunction) {
       res,
       200,
       messages.success.leagueEdition.statusUpdated,
-      edition,
+      leagueEdition,
     );
   } catch (error) {
     next(error);

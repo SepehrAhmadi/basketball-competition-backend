@@ -629,7 +629,8 @@ registry.registerPath({
       },
     },
     "409": {
-      description: "Already registered, registration closed, or unregister from ACTIVE league forbidden",
+      description:
+        "Already registered, registration closed, unregister from ACTIVE edition forbidden, or team has games in this edition",
       content: { "application/json": { schema: conflictError } },
     },
   },

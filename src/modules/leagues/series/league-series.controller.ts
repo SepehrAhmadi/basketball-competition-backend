@@ -5,7 +5,7 @@ import leagueSeriesService from "./league-series.service.ts";
 
 async function getPublic(req: Request, res: Response, next: NextFunction) {
   try {
-    const series = await leagueSeriesService.getPublicSeries(
+    const leagueSeries = await leagueSeriesService.getPublicSeries(
       Number(req.params.seriesId),
       req.actor!,
     );
@@ -13,7 +13,7 @@ async function getPublic(req: Request, res: Response, next: NextFunction) {
       res,
       200,
       messages.success.leagueSeries.found,
-      series,
+      leagueSeries,
     );
   } catch (error) {
     next(error);

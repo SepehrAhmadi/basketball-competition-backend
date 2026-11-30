@@ -50,12 +50,12 @@ async function listSeries(query: AdminLeagueSeriesListQuery) {
 }
 
 async function getSeriesById(seriesId: number) {
-  const series = await prisma.leagueSeries.findUnique({
+  const leagueSeries = await prisma.leagueSeries.findUnique({
     where: { id: seriesId },
     include: seriesAdminInclude,
   });
-  if (!series) throw new AppError(404, messages.error.leagueSeries.notFound);
-  return mapSeries(series);
+  if (!leagueSeries) throw new AppError(404, messages.error.leagueSeries.notFound);
+  return mapSeries(leagueSeries);
 }
 
 async function createSeries(input: { name: string; ageCategoryId: number }) {

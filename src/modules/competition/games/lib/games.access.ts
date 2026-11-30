@@ -16,10 +16,10 @@ import {
 } from "./games.rules.ts";
 
 
-export function assertGamesCreatable(league: CompetitionEdition): void {
+export function assertGamesCreatable(leagueEdition: CompetitionEdition): void {
   const reason = getGamesLockReason({
-    status: league.status,
-    format: league.format,
+    status: leagueEdition.status,
+    format: leagueEdition.format,
   });
   switch (reason) {
     case null:
@@ -99,12 +99,12 @@ export async function loadRescheduleSource(
 }
 
 export async function loadGameWriteContext(leagueEditionId: number, gameId: number) {
-  const [league, game] = await Promise.allSettled([
+  const [leagueEdition, game] = await Promise.allSettled([
     loadCompetitionEdition(leagueEditionId),
     loadGame(leagueEditionId, gameId),
   ]);
-  const loadedLeague = unwrap(league);
-  if (isLeagueFinished(loadedLeague.status))
+  const loadedLeagueEdition = unwrap(leagueEdition);
+  if (isLeagueFinished(loadedLeagueEdition.status))
     throw new AppError(409, messages.error.leagueEdition.finishedLocked);
-  return { league: loadedLeague, game: unwrap(game) };
+  return { leagueEdition: loadedLeagueEdition, game: unwrap(game) };
 }
