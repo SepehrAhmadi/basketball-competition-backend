@@ -1,8 +1,6 @@
 import "../../../../swagger/zod-extend.ts";
 import { z } from "zod";
-import { paginationQuerySchema,
-  idField,
-} from "../../../../shared/schemas.validation.ts";
+import { paginationQuerySchema } from "../../../../shared/schemas.validation.ts";
 import { jalaliToGregorian } from "../../../../utils/date.util.ts";
 
 const jalaliDateSchema = z
@@ -22,20 +20,37 @@ const jalaliDateSchema = z
 
 
 export const cutoffIdParamSchema = z.object({
-  cutoffId: idField(1),
+  cutoffId: z.coerce
+    .number({ invalid_type_error: "The value must be a number" })
+    .int()
+    .positive()
+    .openapi({ example: 1 }),
 });
 
 export const createCutoffSchema = z
   .object({
-    ageCategoryId: idField(1),
-    seasonId: idField(1),
+    ageCategoryId: z.coerce
+      .number({ invalid_type_error: "The value must be a number" })
+      .int()
+      .positive()
+      .openapi({ example: 1 }),
+    seasonId: z.coerce
+      .number({ invalid_type_error: "The value must be a number" })
+      .int()
+      .positive()
+      .openapi({ example: 1 }),
     minBirthDate: jalaliDateSchema,
   })
   .strict();
 
 export const updateCutoffSchema = z
   .object({
-    seasonId: idField(1).optional(),
+    seasonId: z.coerce
+      .number({ invalid_type_error: "The value must be a number" })
+      .int()
+      .positive()
+      .openapi({ example: 1 })
+      .optional(),
     minBirthDate: jalaliDateSchema.optional(),
   })
   .strict()

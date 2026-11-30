@@ -3,34 +3,67 @@ import { z } from "zod";
 import {
   optionalSearchSchema,
   paginationQuerySchema,
-  idField,
 } from "../../../shared/schemas.validation.ts";
 
 
 export const editionIdParamSchema = z.object({
-  editionId: idField(1),
+  editionId: z.coerce
+    .number({ invalid_type_error: "The value must be a number" })
+    .int()
+    .positive()
+    .openapi({ example: 1 }),
 });
 
 export const leagueTeamParamSchema = z.object({
-  editionId: idField(1),
-  leagueTeamId: idField(1),
+  editionId: z.coerce
+    .number({ invalid_type_error: "The value must be a number" })
+    .int()
+    .positive()
+    .openapi({ example: 1 }),
+  leagueTeamId: z.coerce
+    .number({ invalid_type_error: "The value must be a number" })
+    .int()
+    .positive()
+    .openapi({ example: 1 }),
 });
 
 export const leagueMemberParamSchema = z.object({
-  editionId: idField(1),
-  leagueTeamId: idField(1),
-  memberId: idField(1),
+  editionId: z.coerce
+    .number({ invalid_type_error: "The value must be a number" })
+    .int()
+    .positive()
+    .openapi({ example: 1 }),
+  leagueTeamId: z.coerce
+    .number({ invalid_type_error: "The value must be a number" })
+    .int()
+    .positive()
+    .openapi({ example: 1 }),
+  memberId: z.coerce
+    .number({ invalid_type_error: "The value must be a number" })
+    .int()
+    .positive()
+    .openapi({ example: 1 }),
 });
 
 export const registerTeamSchema = z
   .object({
-    teamId: idField(1),
+    teamId: z.coerce
+      .number({ invalid_type_error: "The value must be a number" })
+      .int()
+      .positive()
+      .openapi({ example: 1 }),
   })
   .strict();
 
 export const addMembersSchema = z
   .object({
-    teamSeasonMemberIds: z.array(idField(1)).min(1).max(50),
+    teamSeasonMemberIds: z.array(
+      z.coerce
+        .number({ invalid_type_error: "The value must be a number" })
+        .int()
+        .positive()
+        .openapi({ example: 1 }),
+    ).min(1).max(50),
   })
   .strict();
 

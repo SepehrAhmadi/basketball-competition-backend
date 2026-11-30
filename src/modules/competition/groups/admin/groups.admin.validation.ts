@@ -1,9 +1,7 @@
 import "../../../../swagger/zod-extend.ts";
 import { z } from "zod";
 import { messages } from "../../../../language/message.ts";
-import { paginationQuerySchema,
-  idField,
-} from "../../../../shared/schemas.validation.ts";
+import { paginationQuerySchema } from "../../../../shared/schemas.validation.ts";
 import { normalizePersianText } from "../../../../utils/persian.util.ts";
 import { editionIdParamSchema } from "../../../leagues/editions/league-editions.validation.ts";
 
@@ -31,14 +29,34 @@ const qualifiersField = z
   .openapi({ example: 2 });
 
 export const groupParamSchema = z.object({
-  editionId: idField(1),
-  groupId: idField(1),
+  editionId: z.coerce
+    .number({ invalid_type_error: "The value must be a number" })
+    .int()
+    .positive()
+    .openapi({ example: 1 }),
+  groupId: z.coerce
+    .number({ invalid_type_error: "The value must be a number" })
+    .int()
+    .positive()
+    .openapi({ example: 1 }),
 });
 
 export const groupTeamParamSchema = z.object({
-  editionId: idField(1),
-  groupId: idField(1),
-  leagueTeamId: idField(1),
+  editionId: z.coerce
+    .number({ invalid_type_error: "The value must be a number" })
+    .int()
+    .positive()
+    .openapi({ example: 1 }),
+  groupId: z.coerce
+    .number({ invalid_type_error: "The value must be a number" })
+    .int()
+    .positive()
+    .openapi({ example: 1 }),
+  leagueTeamId: z.coerce
+    .number({ invalid_type_error: "The value must be a number" })
+    .int()
+    .positive()
+    .openapi({ example: 1 }),
 });
 
 export const createGroupSchema = z

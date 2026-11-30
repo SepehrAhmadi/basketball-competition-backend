@@ -3,7 +3,6 @@ import { z } from "zod";
 import {
   optionalSearchSchema,
   paginationQuerySchema,
-  idField,
 } from "../../../../shared/schemas.validation.ts";
 import { messages } from "../../../../language/message.ts";
 import { normalizePersianText } from "../../../../utils/persian.util.ts";
@@ -40,7 +39,11 @@ export const adminLeagueSeriesListQuerySchema = paginationQuerySchema.extend({
 export const createLeagueSeriesSchema = z
   .object({
     name: seriesNameField,
-    ageCategoryId: idField(1),
+    ageCategoryId: z.coerce
+      .number({ invalid_type_error: "The value must be a number" })
+      .int()
+      .positive()
+      .openapi({ example: 1 }),
   })
   .strict();
 

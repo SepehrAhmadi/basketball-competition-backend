@@ -3,7 +3,6 @@ import { z } from "zod";
 import {
   optionalSearchSchema,
   paginationQuerySchema,
-  idField,
 } from "../../../../../shared/schemas.validation.ts";
 import { jalaliToGregorian } from "../../../../../utils/date.util.ts";
 import { LEAGUE_STATUS_VALUES } from "../../lib/league-edition.rules.ts";
@@ -58,8 +57,16 @@ export const adminLeagueEditionListQuerySchema = paginationQuerySchema.extend({
 
 export const createLeagueEditionSchema = z
   .object({
-    seriesId: idField(1),
-    seasonId: idField(1),
+    seriesId: z.coerce
+      .number({ invalid_type_error: "The value must be a number" })
+      .int()
+      .positive()
+      .openapi({ example: 1 }),
+    seasonId: z.coerce
+      .number({ invalid_type_error: "The value must be a number" })
+      .int()
+      .positive()
+      .openapi({ example: 1 }),
     startDate: nullableJalaliDate,
     endDate: nullableJalaliDate,
     rosterDeadline: nullableJalaliDate,

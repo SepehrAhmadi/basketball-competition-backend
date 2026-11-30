@@ -3,7 +3,6 @@ import { z } from "zod";
 import {
   optionalSearchSchema,
   paginationQuerySchema,
-  idField,
 } from "../../../shared/schemas.validation.ts";
 import { jalaliToGregorian } from "../../../utils/date.util.ts";
 import { editionIdParamSchema } from "../../leagues/editions/league-editions.validation.ts";
@@ -30,8 +29,16 @@ export const jalaliDateSchema = z
   });
 
 export const gameIdParamSchema = z.object({
-  editionId: idField(1),
-  gameId: idField(1),
+  editionId: z.coerce
+    .number({ invalid_type_error: "The value must be a number" })
+    .int()
+    .positive()
+    .openapi({ example: 1 }),
+  gameId: z.coerce
+    .number({ invalid_type_error: "The value must be a number" })
+    .int()
+    .positive()
+    .openapi({ example: 1 }),
 });
 
 export const gamesListQuerySchema = paginationQuerySchema.extend({
