@@ -20,8 +20,10 @@ Owns identity, authentication, and role profiles for all human actors.
 ## Responsibilities
 
 - Self-registration accepts `PLAYER`, `COACH`, `REFEREE`, or no role, with phone/email uniqueness and Jalali birth-date handling.
+- Self-registration does not accept `avatarUrl`; avatars are set only through the authenticated upload endpoint.
 - Credential verification, access/refresh token issuance, refresh-token persistence, admin-login gating on `adminLevel`.
 - Own-profile read/update, avatar upload/remove (file helpers from `utils/files.ts`), password change, soft self-delete (`status = DELETED`).
+- Player, coach and referee profile upserts take `userId` only from the verified token; request bodies cannot set `userId`. Their `GET /me` endpoints return `200` with `data: null` when no profile exists.
 - Admin user listing (non-`SUPER_ADMIN` hides admin accounts), admin create/update/delete, password reset, permission catalog listing (each catalog item carries `requires`: direct prerequisites from `getDirectRequirements`) and replacement (stores the dependency-expanded set via `expandPermissions` and returns codes).
 
 ## Relationships with other modules

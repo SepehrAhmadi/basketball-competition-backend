@@ -8,7 +8,7 @@
 - `AdminPermission` — fine-grained permission strings per `UserAdmin`, unique `[userAdminId, permission]`.
 - `Player` — 1-1 player profile extension of `User`.
 - `Coach` — 1-1 coach profile with `CoachDegree`.
-- `Referee` — 1-1 referee profile with `RefreeLevel`.
+- `Referee` — 1-1 referee profile with `RefereeLevel`.
 
 ## Leagues Structure
 

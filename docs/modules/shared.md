@@ -6,7 +6,7 @@ Serves static enum lookups for dropdowns and validation.
 
 ## Entities
 
-- None via Prisma client; imports `Role`, `CoachDegree`, `RefreeLevel`, `LeagueStatus`, `LeagueFormat`, `GroupRoundType` from generated Prisma enums.
+- None via Prisma client; imports `Role`, `CoachDegree`, `RefereeLevel`, `LeagueStatus`, `LeagueFormat`, `GroupRoundType` from generated Prisma enums.
 
 ## Sub-modules
 
@@ -14,7 +14,7 @@ Serves static enum lookups for dropdowns and validation.
 - `dropdowns/admin` — admin-only (`verifyAdminLevel(ADMIN, SUPER_ADMIN)`, no permission gate) `GET /dropdowns/admin/league-editions` edition selector (returns every status including `INACTIVE`, label `"<series> — <season> — <age category>"`, filterable by `seriesId`/`seasonId`/`ageCategoryId`/`status`), `GET /dropdowns/admin/league-series` series selector (`{ value, label: "<name> — <age category>", ageCategoryId }`, name order), `GET /dropdowns/admin/league-groups?leagueEditionId=` (`{ value: groupId, label }`, optional `search`, group-id order) and `GET /dropdowns/admin/league-teams?leagueEditionId=` (`{ value: leagueTeamId, label, organizationName, groupId }`, optional `groupId` + `search`). Unknown `leagueEditionId` returns 404 `leagueEdition.notFound` on both; the teams dropdown reuses `visibleLeagueTeamWhere` (non-`FINISHED` editions hide soft-deleted teams, `FINISHED` editions keep them).
 - `dropdowns/static/roles` — public `GET /dropdown/roles` listing `Role` values with labels.
 - `dropdowns/static/coach-degrees` — public `GET /dropdown/coach-degrees` listing `CoachDegree` values with labels.
-- `dropdowns/static/referee-levels` — public `GET /dropdown/referee-levels` listing `RefreeLevel` values with labels.
+- `dropdowns/static/referee-levels` — public `GET /dropdown/referee-levels` listing `RefereeLevel` values with labels.
 - `dropdowns/static/league-statuses` — public `GET /dropdown/league-statuses` listing `LeagueStatus` values with Persian labels.
 - `dropdowns/static/league-formats` — public `GET /dropdown/league-formats` listing `LeagueFormat` values with Persian labels.
 - `dropdowns/static/group-round-types` — public `GET /dropdown/group-round-types` listing `GroupRoundType` values with Persian labels.
