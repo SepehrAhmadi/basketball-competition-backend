@@ -14,4 +14,6 @@ export const upsertRefereeSchema = z.object({
   licenseLevel: refereeLevelEnum.openapi({ example: "LEVEL_1" }),
 });
 
+export type UpsertRefereeInput = z.infer<typeof upsertRefereeSchema>;
+
 export default { upsertRefereeSchema };

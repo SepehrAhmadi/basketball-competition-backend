@@ -1,5 +1,6 @@
 import type { Request, Response, NextFunction } from "express";
 import coachesService from "./coaches.service.ts";
+import type { UpsertCoachInput } from "./coaches.validation.ts";
 import { messages } from "../../../language/message.ts";
 import apiResponse from "../../../utils/apiResponse.ts";
 
@@ -21,9 +22,10 @@ async function getMe(req: Request, res: Response, next: NextFunction) {
 
 async function updateMe(req: Request, res: Response, next: NextFunction) {
   try {
+    const input = (req.validatedBody ?? req.body) as UpsertCoachInput;
     const coach = await coachesService.upsertOwnProfile(
       req.userId as number,
-      req.body,
+      input,
     );
     return apiResponse.sendResponse(
       res,
