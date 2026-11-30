@@ -1,6 +1,6 @@
-import { RefreeLevel } from "../../../../../prisma/generated/prisma/enums.ts";
+import { RefereeLevel } from "../../../../../prisma/generated/prisma/enums.ts";
 
-const LEVEL_LABELS_FA: Record<RefreeLevel, string> = {
+const LEVEL_LABELS_FA: Record<RefereeLevel, string> = {
   LEVEL_1: "درجه ۱",
   LEVEL_2: "درجه ۲",
   LEVEL_3: "درجه ۳",
@@ -8,7 +8,7 @@ const LEVEL_LABELS_FA: Record<RefreeLevel, string> = {
 };
 
 function getAllLevels() {
-  return (Object.values(RefreeLevel) as RefreeLevel[]).map((level) => ({
+  return (Object.values(RefereeLevel) as RefereeLevel[]).map((level) => ({
     value: level,
     label: LEVEL_LABELS_FA[level],
   }));
