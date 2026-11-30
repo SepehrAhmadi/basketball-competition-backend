@@ -8,7 +8,8 @@ import {
   unwrap,
   type CompetitionEdition,
 } from "../../lib/competition.access.ts";
-import { lockGroups } from "../../lib/competition.locks.ts";
+import { competitionTransaction } from "../../lib/competition.tx.ts";
+import { lockGroups, lockLeagueTeams } from "../../lib/competition.locks.ts";
 import {
   buildResultData,
   evaluateGameActions,
@@ -177,7 +178,18 @@ async function createGame(leagueEditionId: number, input: CreateGameInput) {
 
   let result: { created: GameRow; existingPair: PairGame[] };
   try {
-    result = await prisma.$transaction(async (tx) => {
+    result = await competitionTransaction(async (tx) => {
+      await lockLeagueTeams(tx, [input.homeLeagueTeamId, input.awayLeagueTeamId]);
+      const activeTeamCount = await tx.leagueTeam.count({
+        where: {
+          id: { in: [input.homeLeagueTeamId, input.awayLeagueTeamId] },
+          leagueEditionId,
+          status: "ACTIVE",
+        },
+      });
+      if (activeTeamCount !== 2)
+        throw new AppError(404, messages.error.leagueTeam.notFound);
+
       const loadMemberships = () =>
         tx.groupTeam.findMany({
           where: {

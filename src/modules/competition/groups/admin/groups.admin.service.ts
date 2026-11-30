@@ -20,8 +20,9 @@ import {
   loadGroupsEdition,
   loadRemovalContext,
 } from "../lib/groups.access.ts";
+import { competitionTransaction } from "../../lib/competition.tx.ts";
 import type { CompetitionTransactionClient } from "../../lib/competition.tx.ts";
-import { lockGroups } from "../../lib/competition.locks.ts";
+import { lockGroups, lockLeagueTeams } from "../../lib/competition.locks.ts";
 import { toGroupItem, toGroupTeamItem } from "../lib/groups.mapper.ts";
 import { buildGroupsStandings } from "../../standings/lib/standings.build.ts";
 import {
@@ -293,7 +294,14 @@ async function assignTeam(
   const { leagueEdition } = await loadAssignmentContext(leagueEditionId, groupId, leagueTeamId);
   let assignment: { changed: boolean; previousGroupId: number | null };
   try {
-    assignment = await prisma.$transaction(async (tx) => {
+    assignment = await competitionTransaction(async (tx) => {
+      await lockLeagueTeams(tx, [leagueTeamId]);
+      const activeCount = await tx.leagueTeam.count({
+        where: { id: leagueTeamId, leagueEditionId, status: "ACTIVE" },
+      });
+      if (activeCount === 0)
+        throw new AppError(404, messages.error.leagueTeam.notFound);
+
       // 1. Unlocked read: find the group the team is in right now.
       const before = await tx.groupTeam.findUnique({
         where: { leagueTeamId },
@@ -359,12 +367,16 @@ async function removeTeam(
   leagueTeamId: number,
 ) {
   const { leagueEdition } = await loadRemovalContext(leagueEditionId, groupId);
-  await assertGroupHasNoGames(groupId);
-  const row = await prisma.groupTeam.findFirst({
-    where: { leagueTeamId, groupId },
+  await competitionTransaction(async (tx) => {
+    await lockLeagueTeams(tx, [leagueTeamId]);
+    await lockGroups(tx, [groupId]);
+    await assertGroupHasNoGames(groupId, tx);
+    const row = await tx.groupTeam.findFirst({
+      where: { leagueTeamId, groupId },
+    });
+    if (!row) throw new AppError(404, messages.error.group.teamNotInGroup);
+    await tx.groupTeam.delete({ where: { id: row.id } });
   });
-  if (!row) throw new AppError(404, messages.error.group.teamNotInGroup);
-  await prisma.groupTeam.delete({ where: { id: row.id } });
   return buildPlacementResult(
     leagueEditionId,
     [groupId],

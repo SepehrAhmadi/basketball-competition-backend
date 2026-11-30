@@ -26,6 +26,8 @@ import {
   throwDenial,
 } from "../league-editions.policy.ts";
 import { buildDenialLock } from "../lib/league-edition.advisories.ts";
+import { competitionTransaction } from "../../../competition/lib/competition.tx.ts";
+import { lockLeagueTeams } from "../../../competition/lib/competition.locks.ts";
 
 /** Registration (and unregistration) is for admins and organization managers only. */
 function assertCanRegister(
@@ -295,36 +297,50 @@ async function unregisterTeam(
 ) {
   const leagueEdition = await loadLeagueEditionContext(leagueEditionId, actor);
   const leagueTeam = await loadLeagueTeam(leagueEdition, leagueTeamId);
-  const gameCount = await prisma.game.count({
-    where: {
-      OR: [
-        { homeLeagueTeamId: leagueTeamId },
-        { awayLeagueTeamId: leagueTeamId },
-      ],
-    },
-  });
+  await competitionTransaction(async (tx) => {
+    await lockLeagueTeams(tx, [leagueTeamId]);
 
-  const result = evaluateUnregister(
-    actor,
-    leagueEdition,
-    leagueTeam.team.organizationId,
-    { hasGames: gameCount > 0 },
-  );
-  if (!result.allowed) throwDenial(result.reason);
+    const freshEdition = await tx.leagueEdition.findUnique({
+      where: { id: leagueEditionId },
+      select: { id: true, status: true, rosterDeadline: true },
+    });
+    if (!freshEdition)
+      throw new AppError(404, messages.error.leagueEdition.notFound);
 
-  await prisma.$transaction([
-    prisma.leagueTeam.update({
+    const freshLeagueTeam = await tx.leagueTeam.findFirst({
+      where: { id: leagueTeamId, leagueEditionId, status: "ACTIVE" },
+      include: { team: { select: { organizationId: true } } },
+    });
+    if (!freshLeagueTeam)
+      throw new AppError(404, messages.error.leagueTeam.notFound);
+
+    const gameCount = await tx.game.count({
+      where: {
+        OR: [
+          { homeLeagueTeamId: leagueTeamId },
+          { awayLeagueTeamId: leagueTeamId },
+        ],
+      },
+    });
+
+    const result = evaluateUnregister(
+      actor,
+      freshEdition,
+      freshLeagueTeam.team.organizationId,
+      { hasGames: gameCount > 0 },
+    );
+    if (!result.allowed) throwDenial(result.reason);
+
+    await tx.leagueTeam.update({
       where: { id: leagueTeamId },
       data: { status: "DELETED" },
-    }),
-    prisma.leagueTeamMember.updateMany({
+    });
+    await tx.leagueTeamMember.updateMany({
       where: { leagueTeamId, status: "ACTIVE" },
       data: { status: "DELETED" },
-    }),
-    prisma.groupTeam.deleteMany({
-      where: { leagueTeamId },
-    }),
-  ]);
+    });
+    await tx.groupTeam.deleteMany({ where: { leagueTeamId } });
+  });
 }
 
 export default {
