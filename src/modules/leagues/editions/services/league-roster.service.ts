@@ -40,6 +40,7 @@ import {
   rosterRowPolicy,
   throwDenial,
 } from "../league-editions.policy.ts";
+import { buildDenialLock } from "../lib/league-edition.advisories.ts";
 
 /** Identity → status → window, using the role-specific rule. */
 function assertRosterEditable(access: LeagueTeamAccess, leagueEdition: LeagueEditionContext) {
@@ -85,6 +86,16 @@ async function listMembers(
       : toPublicMemberItem(toLeagueTeamMemberRow(row)),
   );
   const access = await resolveLeagueTeamAccess(actor, leagueTeam, leagueEdition);
+  if (options.admin) {
+    const decision = evaluateRosterEdit(access, leagueEdition);
+    return {
+      items: rows,
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+      rosterLock: buildDenialLock(decision.allowed ? null : decision.reason),
+    };
+  }
   const can = leagueTeamPolicy(leagueEdition, access);
   return { items: rows, total, page: query.page, pageSize: query.pageSize, can };
 }
@@ -169,6 +180,16 @@ async function listCandidates(
     mapCandidate(m, leagueEdition, access, otherUserIds, options),
   );
 
+  if (options.admin) {
+    const decision = evaluateRosterEdit(access, leagueEdition);
+    return {
+      items,
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+      rosterLock: buildDenialLock(decision.allowed ? null : decision.reason),
+    };
+  }
   return { items, total, page: query.page, pageSize: query.pageSize };
 }
 

@@ -354,6 +354,13 @@ export const messages = {
   // text of thrown 403/409 responses.
   advisory: {
     leagueFinished: "دوره‌ی لیگ تمام‌شده قابل ویرایش نیست",
+    leagueDenial: {
+      NOT_AUTHORIZED: "دسترسی به این عملیات ندارید",
+      STATUS_CLOSED: "وضعیت فعلی لیگ اجازه‌ی این عملیات را نمی‌دهد",
+      WINDOW_CLOSED: "مهلت ثبت‌نام یا ویرایش راستر به پایان رسیده است",
+      UNREGISTER_IN_ACTIVE: "حذف تیم از لیگ فعال ممکن نیست",
+      HAS_GAMES: "این تیم در این دوره بازی دارد",
+    },
     format: {
       hasGames: "پس از شروع اولین بازی، ساختار دوره‌ی لیگ قابل تغییر نیست",
     },

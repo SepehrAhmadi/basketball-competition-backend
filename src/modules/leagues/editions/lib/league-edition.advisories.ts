@@ -1,9 +1,14 @@
 import { makeAdvisory, type Advisory } from "../../../../shared/advisory.ts";
 import { messages } from "../../../../language/message.ts";
-import type { LockReason } from "../league-editions.policy.ts";
+import type { Denial, LockReason } from "../league-editions.policy.ts";
 import type { IneligibilityReason } from "./league-edition.rules.ts";
 
 export type ToggleLockCode = Exclude<LockReason, null>;
+
+export function buildDenialLock(reason: Denial | null): Advisory<Denial> | null {
+  if (reason === null) return null;
+  return makeAdvisory(reason, "BLOCKER", messages.advisory.leagueDenial[reason]);
+}
 
 /**
  * Why a roster row cannot be toggled by this actor. `null` means "no reason"

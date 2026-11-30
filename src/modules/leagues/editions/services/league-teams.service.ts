@@ -25,6 +25,7 @@ import {
   leagueTeamPolicy,
   throwDenial,
 } from "../league-editions.policy.ts";
+import { buildDenialLock } from "../lib/league-edition.advisories.ts";
 
 /** Registration (and unregistration) is for admins and organization managers only. */
 function assertCanRegister(
@@ -47,6 +48,7 @@ async function listLeagueTeams(
   leagueEditionId: number,
   query: LeagueTeamsQuery,
   actor: Actor,
+  options: { admin: boolean } = { admin: false },
 ) {
   const leagueEdition = await loadLeagueEditionContext(leagueEditionId, actor);
   const where = visibleLeagueTeamWhere(leagueEditionId, leagueEdition.status, query.search?.trim() || undefined);
@@ -61,6 +63,35 @@ async function listLeagueTeams(
     }),
     prisma.leagueTeam.count({ where }),
   ]);
+
+  if (options.admin) {
+    const idsWithGames = await loadLeagueTeamIdsWithGames(items.map((i) => i.id));
+    const registerDecision = evaluateRegister(actor, leagueEdition, 0);
+    const registerLock = buildDenialLock(
+      registerDecision.allowed ? null : registerDecision.reason,
+    );
+    return {
+      items: items.map((row) => {
+        const decision = evaluateUnregister(
+          actor,
+          leagueEdition,
+          row.team.organization.id,
+          { hasGames: idsWithGames.has(row.id) },
+        );
+        return {
+          ...toLeagueTeamListItem(row),
+          ...(leagueEdition.status === "FINISHED"
+            ? { teamStatus: row.team.status }
+            : {}),
+          unregisterLock: buildDenialLock(decision.allowed ? null : decision.reason),
+        };
+      }),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+      registerLock,
+    };
+  }
 
   const accessMap = await resolveAccessMap(
     actor,
@@ -82,6 +113,18 @@ async function listLeagueTeams(
     page: query.page,
     pageSize: query.pageSize,
   };
+}
+
+async function loadLeagueTeamIdsWithGames(ids: number[]): Promise<Set<number>> {
+  if (ids.length === 0) return new Set();
+  const rows = await prisma.leagueTeam.findMany({
+    where: {
+      id: { in: ids },
+      OR: [{ homeGames: { some: {} } }, { awayGames: { some: {} } }],
+    },
+    select: { id: true },
+  });
+  return new Set(rows.map((row) => row.id));
 }
 
 interface EligibleTeamsQuery extends LeagueTeamsQuery {
@@ -161,7 +204,12 @@ async function listEligibleTeams(
   };
 }
 
-async function registerTeam(leagueEditionId: number, teamId: number, actor: Actor) {
+async function registerTeam(
+  leagueEditionId: number,
+  teamId: number,
+  actor: Actor,
+  options: { admin: boolean } = { admin: false },
+) {
   const leagueEdition = await loadLeagueEditionContext(leagueEditionId, actor);
 
   const team = await prisma.team.findUnique({
@@ -222,6 +270,15 @@ async function registerTeam(leagueEditionId: number, teamId: number, actor: Acto
       rosterRole: actor.isAdmin ? "ADMIN" : "MANAGER",
       ownTeamSeasonMemberId: null,
     };
+    if (options.admin) {
+      const decision = evaluateUnregister(actor, leagueEdition, team.organizationId, {
+        hasGames: false,
+      });
+      return {
+        ...toLeagueTeamListItem(row),
+        unregisterLock: buildDenialLock(decision.allowed ? null : decision.reason),
+      };
+    }
     return toLeagueTeamListItem(row, leagueTeamPolicy(leagueEdition, access));
   } catch (err: any) {
     if (err instanceof AppError) throw err;

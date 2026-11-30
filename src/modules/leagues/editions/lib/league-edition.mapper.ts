@@ -328,13 +328,15 @@ export function toCandidateItem(
     canToggle: extras.canToggle,
     toggleLock: extras.toggleLock,
   };
-  return options.admin
-    ? {
-        ...base,
-        phone: row.user.phone,
-        birthDate: gregorianToJalali(row.user.birthDate),
-      }
-    : base;
+  if (options.admin) {
+    const { canToggle: _canToggle, toggleLock: _toggleLock, ...adminBase } = base;
+    return {
+      ...adminBase,
+      phone: row.user.phone,
+      birthDate: gregorianToJalali(row.user.birthDate),
+    };
+  }
+  return base;
 }
 
 

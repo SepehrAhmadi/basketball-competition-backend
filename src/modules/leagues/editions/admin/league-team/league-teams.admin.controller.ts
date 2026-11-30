@@ -20,6 +20,7 @@ async function list(req: Request, res: Response, next: NextFunction) {
       Number(req.params.editionId),
       query,
       asAdmin(req),
+      { admin: true },
     );
     return apiResponse.sendResponse(
       res,
@@ -63,6 +64,7 @@ async function register(req: Request, res: Response, next: NextFunction) {
       Number(req.params.editionId),
       input.teamId,
       asAdmin(req),
+      { admin: true },
     );
     return apiResponse.sendResponse(
       res,

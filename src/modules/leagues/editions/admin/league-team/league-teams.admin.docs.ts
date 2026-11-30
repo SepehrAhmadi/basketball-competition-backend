@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { messages } from "../../../../../language/message.ts";
 import { registry } from "../../../../../swagger/registry.ts";
+import { advisorySchema } from "../../../../../swagger/advisory.docs.ts";
 import {
   errorResponseSchema,
   successResponseSchema,
@@ -25,6 +26,7 @@ import {
 
 const leagueTeamSchema = leagueTeamItemSchema
   .omit({ can: true })
+  .extend({ unregisterLock: z.union([advisorySchema, z.null()]) })
   .openapi("AdminLeagueEditionTeam");
 
 const leagueTeamListDataSchema = z.object({
@@ -32,6 +34,7 @@ const leagueTeamListDataSchema = z.object({
   total: z.number(),
   page: z.number(),
   pageSize: z.number(),
+  registerLock: z.union([advisorySchema, z.null()]),
 });
 
 const eligibleTeamSchema = baseEligibleTeamSchema
@@ -57,9 +60,11 @@ const memberListDataSchema = z.object({
   total: z.number(),
   page: z.number(),
   pageSize: z.number(),
+  rosterLock: z.union([advisorySchema, z.null()]),
 });
 
 const candidateSchema = baseLeagueCandidateSchema
+  .omit({ canToggle: true, toggleLock: true })
   .extend({
     phone: z.string().openapi({ example: "09123456789" }),
     birthDate: z.string().nullable().openapi({ example: "1390/05/12" }),
@@ -71,6 +76,7 @@ const candidateListDataSchema = z.object({
   total: z.number(),
   page: z.number(),
   pageSize: z.number(),
+  rosterLock: z.union([advisorySchema, z.null()]),
 });
 
 const unauthorizedError = errorResponseSchema(401, "Unauthorized");
@@ -126,7 +132,7 @@ registry.registerPath({
   request: { params: editionIdParamSchema, query: leagueTeamsQuerySchema },
   responses: {
     "200": {
-      description: "League teams fetched",
+      description: "League teams fetched. Admin responses carry lock advisories instead of `can` flags.",
       content: {
         "application/json": {
           schema: successResponseSchema(leagueTeamListDataSchema, {
@@ -281,7 +287,7 @@ registry.registerPath({
   request: { params: leagueTeamParamSchema, query: candidatesQuerySchema },
   responses: {
     "200": {
-      description: "Candidates fetched",
+      description: "Candidates fetched. Admin responses carry lock advisories instead of `can` flags.",
       content: {
         "application/json": {
           schema: successResponseSchema(candidateListDataSchema, {
