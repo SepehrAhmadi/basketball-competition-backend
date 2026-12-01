@@ -7,11 +7,12 @@ import { loadGroupsEdition } from "./lib/groups.access.ts";
 import { groupWithTeamsInclude } from "./lib/groups.queries.ts";
 import { toGroupTeamItem } from "./lib/groups.mapper.ts";
 import { buildGroupsStandings } from "../standings/lib/standings.build.ts";
+import { toEditionSummary } from "../../leagues/editions/lib/league-edition.mapper.ts";
 
 async function listPublicGroups(leagueEditionId: number, actor: Actor) {
   const leagueEdition = await loadGroupsEdition(leagueEditionId, { hideInactiveFrom: actor });
   if (!isGroupedFormat(leagueEdition.format)) {
-    return { format: leagueEdition.format, groups: [] };
+    return { edition: toEditionSummary(leagueEdition), groups: [] };
   }
   const includeDeleted = isLeagueFinished(leagueEdition.status);
   const groups = await prisma.group.findMany({
@@ -41,7 +42,7 @@ async function listPublicGroups(leagueEditionId: number, actor: Actor) {
     groups: prepared,
   });
   return {
-    format: leagueEdition.format,
+    edition: toEditionSummary(leagueEdition),
     groups: prepared.map((g) => ({
       ...g,
       standings: standingsByGroup.get(g.id)?.standings ?? [],

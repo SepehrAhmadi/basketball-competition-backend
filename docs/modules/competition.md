@@ -81,6 +81,8 @@ player stats under the same parent folder.
 
 ## Responsibilities
 
+- Format responses return `{ edition, lock }`. Group and game list responses (admin and public) return `edition` as `EditionSummary`, not `format` or `league`.
+
 - `PUT` replaces the whole format object. `groupRoundType` and
   `defaultQualifiersPerGroup` are required for group formats and ignored
   (stored as `null`) for `KNOCKOUT_ONLY`. `winPoints` and `lossPoints` are
@@ -149,7 +151,7 @@ player stats under the same parent folder.
   `SCHEDULED`/`LIVE` games dated before today in Tehran, via
   `resultPendingWhere`, shared with the summary count).
 - A league with games can only move between `ACTIVE` and `FINISHED` (409
-  `league.hasGames` otherwise) and cannot be deleted.
+  `leagueEdition.hasGames` otherwise) and cannot be deleted.
 
 ## Relationships with other modules
 

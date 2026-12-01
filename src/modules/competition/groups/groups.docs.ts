@@ -7,6 +7,7 @@ import {
 } from "../../../swagger/helpers.ts";
 import { editionIdParamSchema } from "./admin/groups.admin.validation.ts";
 import { standingRowSchema } from "../standings/standings.docs.ts";
+import { editionSummarySchema } from "../../leagues/editions/edition-summary.docs.ts";
 
 const publicGroupTeamSchema = z
   .object({
@@ -52,7 +53,7 @@ const publicGroupSchema = z
 
 const publicGroupsSchema = z
   .object({
-    format: z.string().nullable().openapi({ example: "GROUPS_KNOCKOUT" }),
+    edition: editionSummarySchema,
     groups: z.array(publicGroupSchema),
   })
   .openapi("PublicGroupsList");

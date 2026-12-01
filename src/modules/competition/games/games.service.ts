@@ -11,6 +11,7 @@ import {
   type GamesListQuery,
 } from "./lib/games.queries.ts";
 import { toPublicGameItem } from "./lib/games.mapper.ts";
+import { toEditionSummary } from "../../leagues/editions/lib/league-edition.mapper.ts";
 
 async function listPublicGames(
   leagueEditionId: number,
@@ -22,7 +23,7 @@ async function listPublicGames(
   });
   if (!isGroupedFormat(leagueEdition.format)) {
     return {
-      format: leagueEdition.format,
+      edition: toEditionSummary(leagueEdition),
       items: [],
       total: 0,
       page: query.page,
@@ -42,7 +43,7 @@ async function listPublicGames(
   ]);
   const includeTeamStatus = leagueEdition.status === "FINISHED";
   return {
-    format: leagueEdition.format,
+    edition: toEditionSummary(leagueEdition),
     items: rows.map((row) => toPublicGameItem(row, { includeTeamStatus })),
     total,
     page: query.page,

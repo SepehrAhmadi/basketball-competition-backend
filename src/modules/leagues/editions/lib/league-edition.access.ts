@@ -2,6 +2,10 @@ import prisma from "../../../../config/db.config.ts";
 import AppError from "../../../../utils/appError.ts";
 import { messages } from "../../../../language/message.ts";
 import type { Actor } from "../../../../authz/actor.ts";
+import {
+  editionSummarySelect,
+  toEditionSummary,
+} from "./league-edition.mapper.ts";
 import type {
   LeagueEditionContext,
   LeagueRole,
@@ -17,31 +21,32 @@ export async function loadLeagueEditionContext(
   editionId: number,
   actor: Actor,
 ): Promise<LeagueEditionContext> {
-  const leagueEdition = await prisma.leagueEdition.findUnique({
+  const row = await prisma.leagueEdition.findUnique({
     where: { id: editionId },
-    include: {
-      series: { select: { id: true, name: true } },
+    select: {
+      ...editionSummarySelect,
       ageCategoryCutoff: {
         select: {
+          ...editionSummarySelect.ageCategoryCutoff.select,
           seasonId: true,
           minBirthDate: true,
-          season: { select: { name: true } },
         },
       },
     },
   });
-  if (!leagueEdition) throw new AppError(404, messages.error.leagueEdition.notFound);
+  if (!row) throw new AppError(404, messages.error.leagueEdition.notFound);
   // Reads use the stored status; promotion is owned by the background job.
-  if (leagueEdition.status === "INACTIVE" && !actor.isAdmin)
+  if (row.status === "INACTIVE" && !actor.isAdmin)
     throw new AppError(404, messages.error.leagueEdition.notFound);
   return {
-    id: leagueEdition.id,
-    series: leagueEdition.series,
-    status: leagueEdition.status,
-    rosterDeadline: leagueEdition.rosterDeadline,
-    seasonId: leagueEdition.ageCategoryCutoff.seasonId,
-    seasonName: leagueEdition.ageCategoryCutoff.season.name,
-    minBirthDate: leagueEdition.ageCategoryCutoff.minBirthDate,
+    id: row.id,
+    series: row.series,
+    status: row.status,
+    rosterDeadline: row.rosterDeadline,
+    seasonId: row.ageCategoryCutoff.seasonId,
+    seasonName: row.ageCategoryCutoff.season.name,
+    minBirthDate: row.ageCategoryCutoff.minBirthDate,
+    summary: toEditionSummary(row),
   };
 }
 

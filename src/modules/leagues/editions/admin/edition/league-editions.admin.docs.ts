@@ -13,9 +13,38 @@ import {
   updateLeagueEditionStatusSchema,
 } from "./league-editions.admin.validation.ts";
 import { leagueEditionSchema as baseLeagueSchema } from "../../league-editions.docs.ts";
+import { advisorySchema } from "../../../../../swagger/advisory.docs.ts";
 
+const editionLockSchema = z.union([advisorySchema, z.null()]);
 const leagueEditionSchema = baseLeagueSchema
   .omit({ can: true })
+  .extend({
+    deleteLock: editionLockSchema.openapi({
+      example: null,
+      description:
+        "Null when the edition can be deleted. Codes: STATUS_NOT_DELETABLE, HAS_TEAMS, HAS_GAMES.",
+    }),
+    editLock: editionLockSchema.openapi({
+      example: null,
+      description: "Null when the edition can be edited. Code: FINISHED_LOCKED.",
+    }),
+    statusLock: editionLockSchema.openapi({
+      example: null,
+      description:
+        "General status-change gate. Code: FINISHED_LOCKED for a plain admin on a FINISHED edition.",
+    }),
+    statusOptions: z
+      .array(
+        z.object({
+          status: z.enum(["INACTIVE", "REGISTRATION", "ACTIVE", "FINISHED"]),
+          lock: editionLockSchema,
+        }),
+      )
+      .openapi({
+        description:
+          "One entry per status; the current status always has a null lock. Codes: FINISHED_LOCKED, HAS_GAMES, DEADLINE_REQUIRED, MIN_TEAMS, TEAM_WITHOUT_PLAYERS.",
+      }),
+  })
   .openapi("AdminLeagueEdition");
 
 const leagueListDataSchema = z.object({
@@ -260,9 +289,9 @@ registry.registerPath({
     },
     "409": {
       description:
-        "Minimum teams or players requirement not met, or the league has " +
+        "Minimum teams or players requirement not met, or the edition has " +
         "games and the target status is INACTIVE or REGISTRATION " +
-        "(`league.hasGames`; a league with games only moves between " +
+        "(`leagueEdition.hasGames`; an edition with games only moves between " +
         "ACTIVE and FINISHED)",
       content: { "application/json": { schema: conflictError } },
     },
@@ -304,7 +333,7 @@ registry.registerPath({
     },
     "409": {
       description:
-        "League has teams, games (`league.hasGames`) or other dependents",
+        "Edition has teams, games (`leagueEdition.hasGames`) or other dependents",
       content: { "application/json": { schema: conflictError } },
     },
   },

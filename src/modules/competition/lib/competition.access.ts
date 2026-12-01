@@ -2,24 +2,21 @@ import prisma from "../../../config/db.config.ts";
 import AppError from "../../../utils/appError.ts";
 import { messages } from "../../../language/message.ts";
 import type { Actor } from "../../../authz/actor.ts";
-import type {
-  GroupRoundType,
-  LeagueFormat,
-  LeagueStatus,
-} from "../../../prisma/generated/prisma/enums.ts";
-import { activeLeagueTeamWhere } from "../../leagues/editions/lib/league-edition.mapper.ts";
+import type { Prisma } from "../../../prisma/generated/prisma/client.ts";
+import {
+  activeLeagueTeamWhere,
+  editionSummarySelect,
+} from "../../leagues/editions/lib/league-edition.mapper.ts";
 
-export interface CompetitionEdition {
-  id: number;
-  status: LeagueStatus;
-  format: LeagueFormat | null;
-  groupRoundType: GroupRoundType | null;
-  defaultQualifiersPerGroup: number | null;
-  winPoints: number;
-  lossPoints: number;
-  startDate: Date | null;
-  endDate: Date | null;
-}
+export const competitionEditionSelect = {
+  ...editionSummarySelect,
+  startDate: true,
+  endDate: true,
+} satisfies Prisma.LeagueEditionSelect;
+
+export type CompetitionEdition = Prisma.LeagueEditionGetPayload<{
+  select: typeof competitionEditionSelect;
+}>;
 
 export async function loadCompetitionEdition(
   leagueEditionId: number,
@@ -27,17 +24,7 @@ export async function loadCompetitionEdition(
 ): Promise<CompetitionEdition> {
   const leagueEdition = await prisma.leagueEdition.findUnique({
     where: { id: leagueEditionId },
-    select: {
-      id: true,
-      status: true,
-      format: true,
-      groupRoundType: true,
-      defaultQualifiersPerGroup: true,
-      winPoints: true,
-      lossPoints: true,
-      startDate: true,
-      endDate: true,
-    },
+    select: competitionEditionSelect,
   });
   if (!leagueEdition) throw new AppError(404, messages.error.leagueEdition.notFound);
   if (

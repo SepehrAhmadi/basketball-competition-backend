@@ -3,6 +3,8 @@ import { messages } from "../../../../../language/message.ts";
 import apiResponse from "../../../../../utils/apiResponse.ts";
 import leagueEditionsAdminService from "./league-editions.admin.service.ts";
 
+const isSuperAdmin = (req: Request) => req.adminLevel === "SUPER_ADMIN";
+
 async function list(req: Request, res: Response, next: NextFunction) {
   try {
     const query = (req.validatedQuery ?? req.query) as {
@@ -14,7 +16,10 @@ async function list(req: Request, res: Response, next: NextFunction) {
       ageCategoryId?: number;
       search?: string;
     };
-    const result = await leagueEditionsAdminService.listLeagueEditions(query);
+    const result = await leagueEditionsAdminService.listLeagueEditions(
+      query,
+      isSuperAdmin(req),
+    );
     return apiResponse.sendResponse(
       res,
       200,
@@ -30,6 +35,7 @@ async function getById(req: Request, res: Response, next: NextFunction) {
   try {
     const leagueEdition = await leagueEditionsAdminService.getLeagueEditionById(
       Number(req.params.editionId),
+      isSuperAdmin(req),
     );
     return apiResponse.sendResponse(
       res,
@@ -52,7 +58,10 @@ async function create(req: Request, res: Response, next: NextFunction) {
       rosterDeadline?: string | null;
       description?: string | null;
     };
-    const leagueEdition = await leagueEditionsAdminService.createLeagueEdition(input);
+    const leagueEdition = await leagueEditionsAdminService.createLeagueEdition(
+      input,
+      isSuperAdmin(req),
+    );
     return apiResponse.sendResponse(
       res,
       201,
@@ -75,6 +84,7 @@ async function update(req: Request, res: Response, next: NextFunction) {
     const leagueEdition = await leagueEditionsAdminService.updateLeagueEdition(
       Number(req.params.editionId),
       input,
+      isSuperAdmin(req),
     );
     return apiResponse.sendResponse(
       res,

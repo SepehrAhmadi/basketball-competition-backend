@@ -143,6 +143,46 @@ export function toLeagueEditionResponse(row: LeagueEditionRow) {
   };
 }
 
+export const editionSummarySelect = {
+  id: true,
+  status: true,
+  format: true,
+  winPoints: true,
+  lossPoints: true,
+  groupRoundType: true,
+  defaultQualifiersPerGroup: true,
+  rosterDeadline: true,
+  series: { select: { id: true, name: true } },
+  ageCategoryCutoff: {
+    select: {
+      season: { select: { id: true, name: true } },
+      ageCategory: { select: { id: true, name: true } },
+    },
+  },
+} satisfies Prisma.LeagueEditionSelect;
+
+export type EditionSummaryRow = Prisma.LeagueEditionGetPayload<{
+  select: typeof editionSummarySelect;
+}>;
+
+export function toEditionSummary(row: EditionSummaryRow) {
+  return {
+    id: row.id,
+    status: row.status,
+    format: row.format,
+    winPoints: row.winPoints,
+    lossPoints: row.lossPoints,
+    groupRoundType: row.groupRoundType,
+    defaultQualifiersPerGroup: row.defaultQualifiersPerGroup,
+    rosterDeadline: gregorianToJalali(row.rosterDeadline),
+    series: row.series,
+    season: row.ageCategoryCutoff.season,
+    ageCategory: row.ageCategoryCutoff.ageCategory,
+  };
+}
+
+export type EditionSummary = ReturnType<typeof toEditionSummary>;
+
 type LeagueTeamRow = {
   id: number;
   status: string;

@@ -7,6 +7,7 @@ import {
 } from "../../../../swagger/helpers.ts";
 import { advisorySchema } from "../../../../swagger/advisory.docs.ts";
 import { standingRowSchema } from "../../standings/standings.docs.ts";
+import { editionSummarySchema } from "../../../leagues/editions/edition-summary.docs.ts";
 import {
   createGroupSchema,
   groupParamSchema,
@@ -89,14 +90,7 @@ const groupSummarySchema = z
 
 const groupsListSchema = z
   .object({
-    edition: z.object({
-      id: z.number().openapi({ example: 1 }),
-      format: z.string().nullable().openapi({ example: "GROUPS_KNOCKOUT" }),
-      defaultQualifiersPerGroup: z
-        .number()
-        .nullable()
-        .openapi({ example: 2 }),
-    }),
+    edition: editionSummarySchema,
     lock: z.union([advisorySchema, z.null()]).openapi({
       example: null,
       description:

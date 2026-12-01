@@ -7,6 +7,7 @@ import {
 } from "../../../../swagger/helpers.ts";
 import { advisorySchema } from "../../../../swagger/advisory.docs.ts";
 import { publicGameSchema } from "../games.docs.ts";
+import { editionSummarySchema } from "../../../leagues/editions/edition-summary.docs.ts";
 import {
   adminGamesListQuerySchema,
   createGameSchema,
@@ -56,10 +57,7 @@ const adminGameSchema = publicGameSchema
 
 const adminGamesListSchema = z
   .object({
-    edition: z.object({
-      id: z.number().openapi({ example: 1 }),
-      format: z.string().nullable().openapi({ example: "GROUPS_KNOCKOUT" }),
-    }),
+    edition: editionSummarySchema,
     lock: z.union([advisorySchema, z.null()]).openapi({
       example: null,
       description:

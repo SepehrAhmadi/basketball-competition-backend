@@ -24,6 +24,7 @@ import { competitionTransaction } from "../../lib/competition.tx.ts";
 import type { CompetitionTransactionClient } from "../../lib/competition.tx.ts";
 import { lockGroups, lockLeagueTeams } from "../../lib/competition.locks.ts";
 import { toGroupItem, toGroupTeamItem } from "../lib/groups.mapper.ts";
+import { toEditionSummary } from "../../../leagues/editions/lib/league-edition.mapper.ts";
 import { buildGroupsStandings } from "../../standings/lib/standings.build.ts";
 import {
   countUnassigned,
@@ -40,11 +41,7 @@ async function listGroups(leagueEditionId: number) {
 
   if (!isGroupedFormat(leagueEdition.format)) {
     return {
-      edition: {
-        id: leagueEdition.id,
-        format: leagueEdition.format,
-        defaultQualifiersPerGroup: leagueEdition.defaultQualifiersPerGroup,
-      },
+      edition: toEditionSummary(leagueEdition),
       lock,
       groups: [],
       unassignedCount: 0,
@@ -100,11 +97,7 @@ async function listGroups(leagueEditionId: number) {
   });
 
   return {
-    edition: {
-      id: leagueEdition.id,
-      format: leagueEdition.format,
-      defaultQualifiersPerGroup: leagueEdition.defaultQualifiersPerGroup,
-    },
+    edition: toEditionSummary(leagueEdition),
     lock,
     groups: items,
     unassignedCount,

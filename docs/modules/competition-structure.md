@@ -5,6 +5,8 @@ This is the persistent decision record for the competition module. It mirrors
 
 ## Scope
 
+Format endpoint responses are `{ edition, lock }` (not the flat `leagueEditionId` object).
+
 Stage 1 covers the competition format settings only: enums, `League` columns,
 admin `GET`/`PUT` endpoints, pure rules, validation, Swagger and reference-data
 endpoints. Groups (Stage 2), games (Stage 3), standings (Stage 4), brackets

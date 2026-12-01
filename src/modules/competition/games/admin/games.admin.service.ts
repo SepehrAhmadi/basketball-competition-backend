@@ -40,6 +40,7 @@ import type {
   GroupRoundType,
 } from "../../../../prisma/generated/prisma/enums.ts";
 import { jalaliToGregorianOrNull } from "../../../../utils/date.util.ts";
+import { toEditionSummary } from "../../../leagues/editions/lib/league-edition.mapper.ts";
 import {
   assertGamesCreatable,
   loadGame,
@@ -103,7 +104,7 @@ async function listGames(leagueEditionId: number, query: GamesListQuery) {
   const lock = buildGamesLock(
     getGamesLockReason({ status: leagueEdition.status, format: leagueEdition.format }),
   );
-  const header = { edition: { id: leagueEdition.id, format: leagueEdition.format }, lock };
+  const header = { edition: toEditionSummary(leagueEdition), lock };
   if (!isGroupedFormat(leagueEdition.format)) {
     return {
       ...header,

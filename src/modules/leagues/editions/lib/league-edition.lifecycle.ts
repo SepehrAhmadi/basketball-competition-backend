@@ -2,13 +2,19 @@ import prisma from "../../../../config/db.config.ts";
 import AppError from "../../../../utils/appError.ts";
 import { messages } from "../../../../language/message.ts";
 import { tehranDayStart } from "../../../../utils/date.util.ts";
-import { isRosterWindowOpen } from "./league-edition.rules.ts";
+import {
+  evaluateActiveRequirements,
+  isRosterWindowOpen,
+  type ActiveRequirementReason,
+} from "./league-edition.rules.ts";
+
+export { evaluateActiveRequirements };
+export type { ActiveRequirementReason };
 
 /**
  * Lifecycle rule (single description for the whole module):
- * - REGISTRATION always has a today-or-future deadline (enforced by
- *   assertRegistrationAllowed; clearing the deadline moves REGISTRATION
- *   back to INACTIVE via updateLeague).
+ * - REGISTRATION always has a today-or-future deadline; clearing the deadline
+ *   moves REGISTRATION back to INACTIVE via updateLeague.
  * - Deadline today/future  → REGISTRATION (window open).
  * - Deadline past          → ACTIVE (window closed), if ACTIVE requirements
  *   hold (≥2 teams, each with ≥1 player). Otherwise stays REGISTRATION.
@@ -16,18 +22,6 @@ import { isRosterWindowOpen } from "./league-edition.rules.ts";
  * reads never write. Manual status changes by an admin always remain
  * possible (override), except FINISHED which only SUPER_ADMIN may reopen.
  */
-export type ActiveRequirementReason = "MIN_TEAMS" | "TEAM_WITHOUT_PLAYERS";
-
-/** Pure: evaluates the ACTIVE requirements from grouped player counts. */
-export function evaluateActiveRequirements(
-  playerCounts: number[],
-): { ok: true } | { ok: false; reason: ActiveRequirementReason } {
-  if (playerCounts.length < 2) return { ok: false, reason: "MIN_TEAMS" };
-  if (playerCounts.some((count) => count === 0))
-    return { ok: false, reason: "TEAM_WITHOUT_PLAYERS" };
-  return { ok: true };
-}
-
 /** Single source for "can this edition become ACTIVE?". */
 export async function checkActiveRequirements(
   leagueEditionId: number,

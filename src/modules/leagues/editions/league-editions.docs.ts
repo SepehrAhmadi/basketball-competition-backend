@@ -6,6 +6,7 @@ import {
   successResponseSchema,
 } from "../../../swagger/helpers.ts";
 import { advisorySchema } from "../../../swagger/advisory.docs.ts";
+import { editionSummarySchema } from "./edition-summary.docs.ts";
 import {
   editionIdParamSchema,
   leagueTeamParamSchema,
@@ -210,27 +211,13 @@ const leagueRoleEnumSchema = z
 
 const myLeagueEditionSchema = z
   .object({
-    edition: leagueEditionSchema,
+    edition: editionSummarySchema,
     myRoles: z
       .array(leagueRoleEnumSchema)
       .openapi({ example: ["MANAGER", "HEAD_COACH"] }),
     myTeamsCount: z.number().openapi({ example: 2 }),
   })
   .openapi("MyLeagueEdition");
-
-const editionSummarySchema = z.object({
-  id: z.number().openapi({ example: 1 }),
-  series: z.object({
-    id: z.number().openapi({ example: 1 }),
-    name: z.string().openapi({ example: "لیگ برتر نوجوانان" }),
-  }),
-  season: z.object({
-    id: z.number().openapi({ example: 1 }),
-    name: z.string().openapi({ example: "فصل ۱۴۰۴" }),
-  }),
-  status: z.string().openapi({ example: "REGISTRATION" }),
-  rosterDeadline: z.string().nullable().openapi({ example: "1404/05/20" }),
-});
 
 const teamRefSchema = z.object({
   id: z.number().openapi({ example: 12 }),

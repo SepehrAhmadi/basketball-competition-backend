@@ -10,6 +10,7 @@ import {
   editionIdParamSchema,
   gamesListQuerySchema,
 } from "./games.validation.ts";
+import { editionSummarySchema } from "../../leagues/editions/edition-summary.docs.ts";
 
 const publicNote =
   "Public endpoint. A Bearer token is optional. Ordered by `scheduledDate`, " +
@@ -76,7 +77,7 @@ export const publicGameSchema = z
 
 const publicGamesListSchema = z
   .object({
-    format: z.string().nullable().openapi({ example: "GROUPS_KNOCKOUT" }),
+    edition: editionSummarySchema,
     items: z.array(publicGameSchema),
     total: z.number().openapi({ example: 12 }),
     page: z.number().openapi({ example: 1 }),

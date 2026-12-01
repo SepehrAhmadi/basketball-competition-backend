@@ -12,10 +12,22 @@ import {
 } from "../../lib/league-edition.mapper.ts";
 import {
   advanceLeagueEditionIfExpired,
-  assertRegistrationAllowed,
-  checkActiveRequirements,
   initialStatusForDeadline,
 } from "../../lib/league-edition.lifecycle.ts";
+import {
+  evaluateActiveRequirements,
+  evaluateEditionDelete,
+  evaluateEditionEdit,
+  evaluateEditionStatusChange,
+  type EditionDeleteDenial,
+  type EditionStatusDenial,
+  type LeagueStatusValue,
+} from "../../lib/league-edition.rules.ts";
+import { buildEditionLocks } from "../../lib/league-edition.lock-builder.ts";
+import {
+  loadEditionLockFact,
+  loadEditionLockFacts,
+} from "../../lib/league-edition.locks.ts";
 
 interface AdminLeagueEditionListQuery {
   page: number;
@@ -43,13 +55,57 @@ interface UpdateLeagueEditionInput {
   description?: string | null;
 }
 
+type AdminEditionRow = Prisma.LeagueEditionGetPayload<{
+  include: typeof leagueEditionInclude;
+}>;
+
+const DELETE_DENIAL_MESSAGES: Record<EditionDeleteDenial, string> = {
+  STATUS_NOT_DELETABLE: messages.error.leagueEdition.deleteNotAllowed,
+  HAS_TEAMS: messages.error.leagueEdition.hasTeams,
+  HAS_GAMES: messages.error.leagueEdition.hasGames,
+};
+
+function throwStatusDenial(reason: EditionStatusDenial): never {
+  switch (reason) {
+    case "FINISHED_LOCKED":
+      throw new AppError(403, messages.error.leagueEdition.statusChangeForbidden);
+    case "HAS_GAMES":
+      throw new AppError(409, messages.error.leagueEdition.hasGames);
+    case "DEADLINE_REQUIRED":
+      throw new AppError(
+        409,
+        messages.error.leagueEdition.registrationRequiresValidDeadline,
+      );
+    case "MIN_TEAMS":
+      throw new AppError(409, messages.error.leagueEdition.minTeamsRequired);
+    case "TEAM_WITHOUT_PLAYERS":
+      throw new AppError(409, messages.error.leagueEdition.teamWithoutPlayers);
+  }
+}
+
+async function toAdminResponses(rows: AdminEditionRow[], isSuperAdmin: boolean) {
+  const facts = await loadEditionLockFacts(rows.map((row) => row.id));
+  return rows.map((row) => ({
+    ...toLeagueEditionResponse(row),
+    ...buildEditionLocks({
+      status: row.status,
+      rosterDeadline: row.rosterDeadline,
+      isSuperAdmin,
+      facts: facts.get(row.id)!,
+    }),
+  }));
+}
+
 function assertDateOrder(startDate: Date | null, endDate: Date | null) {
   if (startDate && endDate && endDate.getTime() < startDate.getTime()) {
     throw new AppError(400, messages.error.leagueEdition.endDateBeforeStartDate);
   }
 }
 
-async function listLeagueEditions(query: AdminLeagueEditionListQuery) {
+async function listLeagueEditions(
+  query: AdminLeagueEditionListQuery,
+  isSuperAdmin: boolean,
+) {
   // Reads use the stored status; promotion is owned by the background job.
   const where: Prisma.LeagueEditionWhereInput = {};
   if (query.status) where.status = query.status;
@@ -78,20 +134,20 @@ async function listLeagueEditions(query: AdminLeagueEditionListQuery) {
   ]);
 
   return {
-    items: items.map(toLeagueEditionResponse),
+    items: await toAdminResponses(items, isSuperAdmin),
     total,
     page: query.page,
     pageSize: query.pageSize,
   };
 }
 
-async function getLeagueEditionById(editionId: number) {
+async function getLeagueEditionById(editionId: number, isSuperAdmin: boolean) {
   const leagueEdition = await prisma.leagueEdition.findUnique({
     where: { id: editionId },
     include: leagueEditionInclude,
   });
   if (!leagueEdition) throw new AppError(404, messages.error.leagueEdition.notFound);
-  return toLeagueEditionResponse(leagueEdition);
+  return (await toAdminResponses([leagueEdition], isSuperAdmin))[0];
 }
 
 /** Resolves the cutoff for the series' age category in the requested season. */
@@ -105,7 +161,7 @@ async function resolveCutoffForSeriesSeason(
   });
 }
 
-async function createLeagueEdition(input: CreateLeagueEditionInput) {
+async function createLeagueEdition(input: CreateLeagueEditionInput, isSuperAdmin: boolean) {
   const leagueSeries = await prisma.leagueSeries.findUnique({
     where: { id: input.seriesId },
     select: { id: true, ageCategoryId: true },
@@ -157,7 +213,7 @@ async function createLeagueEdition(input: CreateLeagueEditionInput) {
       },
       include: leagueEditionInclude,
     });
-    return toLeagueEditionResponse(created);
+    return (await toAdminResponses([created], isSuperAdmin))[0];
   } catch (err: any) {
     if (err?.code === "P2002")
       throw new AppError(409, messages.error.leagueEdition.alreadyExists);
@@ -183,13 +239,14 @@ function resolveNextStatusOnDeadlineChange(
 async function updateLeagueEdition(
   editionId: number,
   input: UpdateLeagueEditionInput,
+  isSuperAdmin: boolean,
 ) {
   const existing = await prisma.leagueEdition.findUnique({
     where: { id: editionId },
     include: leagueEditionInclude,
   });
   if (!existing) throw new AppError(404, messages.error.leagueEdition.notFound);
-  if (existing.status === "FINISHED")
+  if (!evaluateEditionEdit({ status: existing.status }).allowed)
     throw new AppError(409, messages.error.leagueEdition.finishedLocked);
 
   const newStart =
@@ -215,7 +272,7 @@ async function updateLeagueEdition(
   const descChanged = newDescription !== existing.description;
 
   if (!startChanged && !endChanged && !deadlineChanged && !descChanged)
-    return toLeagueEditionResponse(existing);
+    return (await toAdminResponses([existing], isSuperAdmin))[0];
 
   try {
     // Keep the stored status consistent with the deadline rule.
@@ -241,7 +298,7 @@ async function updateLeagueEdition(
       where: { id: editionId },
       include: leagueEditionInclude,
     });
-    return toLeagueEditionResponse(fresh ?? updated);
+    return (await toAdminResponses([fresh ?? updated], isSuperAdmin))[0];
   } catch (err: any) {
     if (err?.code === "P2025")
       throw new AppError(404, messages.error.leagueEdition.notFound);
@@ -252,21 +309,17 @@ async function updateLeagueEdition(
 async function deleteLeagueEdition(editionId: number) {
   const existing = await prisma.leagueEdition.findUnique({
     where: { id: editionId },
+    select: { id: true, status: true },
   });
   if (!existing) throw new AppError(404, messages.error.leagueEdition.notFound);
-  if (existing.status !== "INACTIVE" && existing.status !== "REGISTRATION")
-    throw new AppError(409, messages.error.leagueEdition.deleteNotAllowed);
-
-  const activeTeams = await prisma.leagueTeam.count({
-    where: { leagueEditionId: editionId, status: "ACTIVE" },
+  const facts = await loadEditionLockFact(editionId);
+  const decision = evaluateEditionDelete({
+    status: existing.status,
+    activeTeams: facts.activeTeams,
+    gameCount: facts.gameCount,
   });
-  if (activeTeams > 0)
-    throw new AppError(409, messages.error.leagueEdition.hasTeams);
-  const gameCount = await prisma.game.count({
-    where: { leagueEditionId: editionId },
-  });
-  if (gameCount > 0)
-    throw new AppError(409, messages.error.leagueEdition.hasGames);
+  if (!decision.allowed)
+    throw new AppError(409, DELETE_DENIAL_MESSAGES[decision.reason]);
 
   try {
     await prisma.$transaction([
@@ -291,52 +344,34 @@ async function deleteLeagueEdition(editionId: number) {
 
 async function updateLeagueEditionStatus(
   editionId: number,
-  status: "INACTIVE" | "REGISTRATION" | "ACTIVE" | "FINISHED",
-  canReopenFinished: boolean,
+  status: LeagueStatusValue,
+  isSuperAdmin: boolean,
 ) {
   const existing = await prisma.leagueEdition.findUnique({
     where: { id: editionId },
     include: leagueEditionInclude,
   });
   if (!existing) throw new AppError(404, messages.error.leagueEdition.notFound);
-  if (existing.status === status) return toLeagueEditionResponse(existing);
+  if (existing.status === status)
+    return (await toAdminResponses([existing], isSuperAdmin))[0];
 
-  if (existing.status === "FINISHED" && !canReopenFinished)
-    throw new AppError(403, messages.error.leagueEdition.statusChangeForbidden);
-
-  // An edition with games can only move between ACTIVE and FINISHED.
-  if (status === "REGISTRATION" || status === "INACTIVE") {
-    const gameCount = await prisma.game.count({
-      where: { leagueEditionId: editionId },
-    });
-    if (gameCount > 0)
-      throw new AppError(409, messages.error.leagueEdition.hasGames);
-  }
-
-  // REGISTRATION requires a today-or-future deadline.
-  if (status === "REGISTRATION") {
-    assertRegistrationAllowed(existing.rosterDeadline);
-  }
-
-  if (status === "ACTIVE") {
-    const check = await checkActiveRequirements(editionId);
-    if (!check.ok) {
-      throw new AppError(
-        409,
-        check.reason === "MIN_TEAMS"
-          ? messages.error.leagueEdition.minTeamsRequired
-          : messages.error.leagueEdition.teamWithoutPlayers,
-      );
-    }
-  }
-
+  const facts = await loadEditionLockFact(editionId);
+  const decision = evaluateEditionStatusChange({
+    from: existing.status,
+    to: status,
+    isSuperAdmin,
+    gameCount: facts.gameCount,
+    rosterDeadline: existing.rosterDeadline,
+    activeRequirement: evaluateActiveRequirements(facts.playerCountsPerTeam),
+  });
+  if (!decision.allowed) throwStatusDenial(decision.reason);
   try {
     const updated = await prisma.leagueEdition.update({
       where: { id: editionId },
       data: { status },
       include: leagueEditionInclude,
     });
-    return toLeagueEditionResponse(updated);
+    return (await toAdminResponses([updated], isSuperAdmin))[0];
   } catch (err: any) {
     if (err?.code === "P2025")
       throw new AppError(404, messages.error.leagueEdition.notFound);

@@ -1,4 +1,5 @@
 import type { LeagueStatus } from "../../../../prisma/generated/prisma/enums.ts";
+import type { EditionSummary } from "./league-edition.mapper.ts";
 
 export type RosterRole = "ADMIN" | "MANAGER" | "HEAD_COACH" | "MEMBER" | null;
 
@@ -25,6 +26,7 @@ export interface LeagueEditionContext {
   seasonId: number;
   seasonName: string;
   minBirthDate: Date;
+  summary: EditionSummary;
 }
 
 export interface MyRosterRow {

@@ -58,3 +58,12 @@ Severity describes the effect on the action of the current endpoint: group issue
 - Uploaded file URLs generated server-side (`/uploads/<dest>/...`), never trusted from client; deletes guarded by `basename` + prefix check; orphan uploads removed when the DB write fails.
 - Competition write transactions use `competitionTransaction` (`READ COMMITTED`) and lock rows in the global order `league_teams` → `league_groups`; lock helpers live in `competition/lib/competition.locks.ts` and use `SELECT ... FOR UPDATE`. Re-read and check after acquiring locks. Do not use `Serializable` isolation (the database rejects it).
 - Jalali dates accepted as `YYYY/MM/DD`, stored as UTC-noon Gregorian `Date`.
+
+## Edition reference and edition locks
+
+- Admin resource endpoints (`/admin/league-editions`, `/admin/league-editions/:id`) return the flat resource with lock fields.
+- Any nested reference to an edition uses the key `edition`, built by `toEditionSummary()` in `league-edition.mapper.ts`: `{ id, status, format, winPoints, lossPoints, groupRoundType, defaultQualifiersPerGroup, rosterDeadline, series{id,name}, season{id,name}, ageCategory{id,name} }`.
+- Never use `leagueId`, `leagueEditionId`, or `league` as a response key for an edition.
+- Format endpoints return `{ edition, lock }`.
+- Admin edition responses carry no `can`. They carry `deleteLock`, `editLock`, `statusLock`, and `statusOptions[{status, lock}]`.
+- Locks are built by pure functions in `league-edition.lock-builder.ts` from the rules in `league-edition.rules.ts`. Services throw by calling the same rule functions.

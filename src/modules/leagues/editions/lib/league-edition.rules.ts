@@ -55,4 +55,97 @@ export function isPlayerAgeEligible(
   return { ok: true };
 }
 
+export type ActiveRequirementReason = "MIN_TEAMS" | "TEAM_WITHOUT_PLAYERS";
+
+export type ActiveRequirementResult =
+  | { ok: true }
+  | { ok: false; reason: ActiveRequirementReason };
+
+export function evaluateActiveRequirements(
+  playerCountsPerTeam: number[],
+): ActiveRequirementResult {
+  if (playerCountsPerTeam.length < 2) return { ok: false, reason: "MIN_TEAMS" };
+  if (playerCountsPerTeam.some((count) => count === 0))
+    return { ok: false, reason: "TEAM_WITHOUT_PLAYERS" };
+  return { ok: true };
+}
+
+export type EditionDecision<R extends string> =
+  | { allowed: true }
+  | { allowed: false; reason: R };
+
+export type EditionDeleteDenial =
+  | "STATUS_NOT_DELETABLE"
+  | "HAS_TEAMS"
+  | "HAS_GAMES";
+
+export type EditionEditDenial = "FINISHED_LOCKED";
+
+export type EditionStatusDenial =
+  | "FINISHED_LOCKED"
+  | "HAS_GAMES"
+  | "DEADLINE_REQUIRED"
+  | ActiveRequirementReason;
+
+export function evaluateEditionDelete(input: {
+  status: LeagueStatusValue;
+  activeTeams: number;
+  gameCount: number;
+}): EditionDecision<EditionDeleteDenial> {
+  if (input.status !== "INACTIVE" && input.status !== "REGISTRATION")
+    return { allowed: false, reason: "STATUS_NOT_DELETABLE" };
+  if (input.activeTeams > 0) return { allowed: false, reason: "HAS_TEAMS" };
+  if (input.gameCount > 0) return { allowed: false, reason: "HAS_GAMES" };
+  return { allowed: true };
+}
+
+export function evaluateEditionEdit(input: {
+  status: LeagueStatusValue;
+}): EditionDecision<EditionEditDenial> {
+  if (input.status === "FINISHED")
+    return { allowed: false, reason: "FINISHED_LOCKED" };
+  return { allowed: true };
+}
+
+export function evaluateEditionStatusGate(input: {
+  from: LeagueStatusValue;
+  isSuperAdmin: boolean;
+}): EditionDecision<"FINISHED_LOCKED"> {
+  if (input.from === "FINISHED" && !input.isSuperAdmin)
+    return { allowed: false, reason: "FINISHED_LOCKED" };
+  return { allowed: true };
+}
+
+export function evaluateEditionStatusChange(input: {
+  from: LeagueStatusValue;
+  to: LeagueStatusValue;
+  isSuperAdmin: boolean;
+  gameCount: number;
+  rosterDeadline: Date | null;
+  activeRequirement: ActiveRequirementResult;
+  now?: Date;
+}): EditionDecision<EditionStatusDenial> {
+  if (input.from === input.to) return { allowed: true };
+
+  const gate = evaluateEditionStatusGate(input);
+  if (!gate.allowed) return gate;
+
+  if (
+    (input.to === "INACTIVE" || input.to === "REGISTRATION") &&
+    input.gameCount > 0
+  )
+    return { allowed: false, reason: "HAS_GAMES" };
+
+  if (
+    input.to === "REGISTRATION" &&
+    !(input.rosterDeadline !== null && isRosterWindowOpen(input.rosterDeadline, input.now))
+  )
+    return { allowed: false, reason: "DEADLINE_REQUIRED" };
+
+  if (input.to === "ACTIVE" && !input.activeRequirement.ok)
+    return { allowed: false, reason: input.activeRequirement.reason };
+
+  return { allowed: true };
+}
+
 

@@ -4,9 +4,10 @@ import { messages } from "../../../../language/message.ts";
 import type { Actor } from "../../../../authz/actor.ts";
 import type { Prisma } from "../../../../prisma/generated/prisma/client.ts";
 import getPublicFileUrl from "../../../../utils/getFileUrl.ts";
-import { gregorianToJalali } from "../../../../utils/date.util.ts";
 import {
+  editionSummarySelect,
   leagueEditionInclude,
+  toEditionSummary,
   toLeagueEditionResponse,
 } from "../lib/league-edition.mapper.ts";
 import {
@@ -145,7 +146,7 @@ async function listMyLeagueEditions(
       ],
       skip: (query.page - 1) * query.pageSize,
       take: query.pageSize,
-      include: leagueEditionInclude,
+      select: editionSummarySelect,
     }),
     prisma.leagueEdition.count({ where }),
   ]);
@@ -200,7 +201,7 @@ async function listMyLeagueEditions(
     items: editions.map((leagueEdition) => {
       const entry = aggregates.get(leagueEdition.id);
       return {
-        edition: toLeagueEditionResponse(leagueEdition),
+        edition: toEditionSummary(leagueEdition),
         myRoles: entry ? sortRoles(entry.roles) : [],
         myTeamsCount: entry ? entry.teamIds.size : 0,
       };
@@ -255,13 +256,7 @@ async function listMyTeams(editionId: number, actor: Actor) {
   });
 
   return {
-    edition: {
-      id: leagueEdition.id,
-      series: leagueEdition.series,
-      season: { id: leagueEdition.seasonId, name: leagueEdition.seasonName },
-      status: leagueEdition.status,
-      rosterDeadline: gregorianToJalali(leagueEdition.rosterDeadline),
-    },
+    edition: leagueEdition.summary,
     items,
     total: items.length,
   };
@@ -321,13 +316,7 @@ async function getLeagueTeamDetail(
 
   return {
     id: leagueTeam.id,
-    edition: {
-      id: leagueEdition.id,
-      series: leagueEdition.series,
-      season: { id: leagueEdition.seasonId, name: leagueEdition.seasonName },
-      status: leagueEdition.status,
-      rosterDeadline: gregorianToJalali(leagueEdition.rosterDeadline),
-    },
+    edition: leagueEdition.summary,
     team: {
       id: leagueTeam.team.id,
       name: leagueTeam.team.name,

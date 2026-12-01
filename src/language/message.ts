@@ -357,6 +357,18 @@ export const messages = {
   // text of thrown 403/409 responses.
   advisory: {
     leagueFinished: "دوره‌ی لیگ تمام‌شده قابل ویرایش نیست",
+    leagueEdition: {
+      deleteStatus: "فقط دوره‌ی غیرفعال یا در حال ثبت‌نام قابل حذف است",
+      hasTeams: "این دوره دارای تیم ثبت‌نام‌شده است",
+      hasGames: "این دوره دارای بازی است",
+      statusFinishedSuperAdminOnly:
+        "تغییر وضعیت دوره‌ی تمام‌شده فقط توسط سوپر ادمین مجاز است",
+      deadlineRequired:
+        "برای وضعیت ثبت‌نام، مهلت ثبت‌نام باید امروز یا آینده باشد",
+      minTeams: "برای فعال‌سازی حداقل دو تیم لازم است",
+      teamWithoutPlayers:
+        "هر تیم برای فعال‌سازی باید حداقل یک بازیکن داشته باشد",
+    },
     leagueDenial: {
       NOT_AUTHORIZED: "دسترسی به این عملیات ندارید",
       STATUS_CLOSED: "وضعیت فعلی لیگ اجازه‌ی این عملیات را نمی‌دهد",

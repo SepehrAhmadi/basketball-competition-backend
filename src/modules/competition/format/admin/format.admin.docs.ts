@@ -6,38 +6,15 @@ import {
   successResponseSchema,
 } from "../../../../swagger/helpers.ts";
 import {
-  GROUP_ROUND_TYPE_VALUES,
-  LEAGUE_FORMAT_VALUES,
-} from "../lib/format.rules.ts";
-import {
   editionIdParamSchema,
   updateFormatSchema,
 } from "./format.admin.validation.ts";
 import { advisorySchema } from "../../../../swagger/advisory.docs.ts";
-
-const leagueFormatValueSchema = z
-  .enum(LEAGUE_FORMAT_VALUES)
-  .openapi("LeagueFormatValue");
-
-const groupRoundTypeValueSchema = z
-  .enum(GROUP_ROUND_TYPE_VALUES)
-  .openapi("GroupRoundTypeValue");
+import { editionSummarySchema } from "../../../leagues/editions/edition-summary.docs.ts";
 
 const leagueFormatSchema = z
   .object({
-    leagueEditionId: z.number().openapi({ example: 1 }),
-    format: leagueFormatValueSchema
-      .nullable()
-      .openapi({ example: "GROUPS_KNOCKOUT" }),
-    winPoints: z.number().openapi({ example: 2 }),
-    lossPoints: z.number().openapi({ example: 1 }),
-    groupRoundType: groupRoundTypeValueSchema
-      .nullable()
-      .openapi({ example: "ONE_ROUND" }),
-    defaultQualifiersPerGroup: z
-      .number()
-      .nullable()
-      .openapi({ example: 2 }),
+    edition: editionSummarySchema,
     lock: z
       .union([advisorySchema, z.null()])
       .openapi({
@@ -60,10 +37,11 @@ registry.registerPath({
   tags: ["Admin - League Format"],
   summary: "Get the competition format of a league (admin)",
   description:
-    "`format: null` means the structure has not been configured yet. In that " +
-    "case `groupRoundType` and `defaultQualifiersPerGroup` are also null and " +
-    "points are the defaults (2/1). `lock` is non-null when the format cannot " +
-    "be edited; render `lock.message` and use `lock.code` for icon/color.",
+    "Returns `{ edition, lock }`. `edition.format: null` means the structure " +
+    "has not been configured yet. In that case `groupRoundType` and " +
+    "`defaultQualifiersPerGroup` are also null and points are the defaults " +
+    "(2/1). `lock` is non-null when the format cannot be edited; render " +
+    "`lock.message` and use `lock.code` for icon/color.",
   request: { params: editionIdParamSchema },
   responses: {
     "200": {
@@ -101,7 +79,7 @@ registry.registerPath({
   tags: ["Admin - League Format"],
   summary: "Replace the competition format of a league (admin)",
   description:
-    "Replaces the whole format object. `groupRoundType` and " +
+    "Returns `{ edition, lock }`. Replaces the whole format object. `groupRoundType` and " +
     "`defaultQualifiersPerGroup` are required for group formats and ignored " +
     "(stored as null) for `KNOCKOUT_ONLY`. `winPoints` and `lossPoints` are " +
     "required. `winPoints` must be greater than `lossPoints`. Locked when the " +
