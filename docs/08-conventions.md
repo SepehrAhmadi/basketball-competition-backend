@@ -65,5 +65,5 @@ Severity describes the effect on the action of the current endpoint: group issue
 - Any nested reference to an edition uses the key `edition`, built by `toEditionSummary()` in `league-edition.mapper.ts`: `{ id, status, format, winPoints, lossPoints, groupRoundType, defaultQualifiersPerGroup, rosterDeadline, series{id,name}, season{id,name}, ageCategory{id,name} }`.
 - Never use `leagueId`, `leagueEditionId`, or `league` as a response key for an edition.
 - Format endpoints return `{ edition, lock }`.
-- Admin edition responses carry no `can`. They carry `deleteLock`, `editLock`, `statusLock`, and `statusOptions[{status, lock}]`.
-- Locks are built by pure functions in `league-edition.lock-builder.ts` from the rules in `league-edition.rules.ts`. Services throw by calling the same rule functions.
+- Admin edition responses carry no `can`. They carry `deleteLock` and `statusOptions[{status, lock}]`.
+- Locks are built by pure functions in `league-edition.advisories.ts` from the rules in `league-edition.rules.ts`. Services throw by calling the same rule functions.

@@ -24,15 +24,6 @@ const leagueEditionSchema = baseLeagueSchema
       description:
         "Null when the edition can be deleted. Codes: STATUS_NOT_DELETABLE, HAS_TEAMS, HAS_GAMES.",
     }),
-    editLock: editionLockSchema.openapi({
-      example: null,
-      description: "Null when the edition can be edited. Code: FINISHED_LOCKED.",
-    }),
-    statusLock: editionLockSchema.openapi({
-      example: null,
-      description:
-        "General status-change gate. Code: FINISHED_LOCKED for a plain admin on a FINISHED edition.",
-    }),
     statusOptions: z
       .array(
         z.object({
@@ -42,7 +33,7 @@ const leagueEditionSchema = baseLeagueSchema
       )
       .openapi({
         description:
-          "One entry per status; the current status always has a null lock. Codes: FINISHED_LOCKED, HAS_GAMES, DEADLINE_REQUIRED, MIN_TEAMS, TEAM_WITHOUT_PLAYERS.",
+          "One entry per status; the current status always has a null lock. Codes: HAS_GAMES, DEADLINE_REQUIRED, MIN_TEAMS, TEAM_WITHOUT_PLAYERS.",
       }),
   })
   .openapi("AdminLeagueEdition");
@@ -236,7 +227,7 @@ registry.registerPath({
       },
     },
     "409": {
-      description: "Edition is FINISHED or date-related conflict",
+      description: "Date-related conflict",
       content: {
         "application/json": {
           schema: errorResponseSchema(
@@ -276,7 +267,7 @@ registry.registerPath({
       content: { "application/json": { schema: unauthorizedError } },
     },
     "403": {
-      description: "Missing permission or FINISHED change by non SUPER_ADMIN",
+      description: "Missing permission: leagues.update",
       content: { "application/json": { schema: forbiddenError } },
     },
     "404": {

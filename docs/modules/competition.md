@@ -91,8 +91,7 @@ player stats under the same parent folder.
 - `format = null` means "not configured yet"; a league is created without a
   format because its team count is unknown at creation time.
 - Format editing is allowed in `INACTIVE`, `REGISTRATION` and `ACTIVE` while no
-  game exists. `FINISHED` is always locked (reopening stays a `SUPER_ADMIN`
-  status action).
+  game exists. `FINISHED` is always locked for format changes.
 - Admin responses expose `lock` (an `Advisory` with `code`, `severity`,
   `message`, `params`; `null` when editable) so the UI can show why editing is
   blocked; the admin format response has no `can` flag. Codes: `FINISHED`

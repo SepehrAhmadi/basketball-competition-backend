@@ -79,10 +79,7 @@ export type EditionDeleteDenial =
   | "HAS_TEAMS"
   | "HAS_GAMES";
 
-export type EditionEditDenial = "FINISHED_LOCKED";
-
 export type EditionStatusDenial =
-  | "FINISHED_LOCKED"
   | "HAS_GAMES"
   | "DEADLINE_REQUIRED"
   | ActiveRequirementReason;
@@ -99,27 +96,9 @@ export function evaluateEditionDelete(input: {
   return { allowed: true };
 }
 
-export function evaluateEditionEdit(input: {
-  status: LeagueStatusValue;
-}): EditionDecision<EditionEditDenial> {
-  if (input.status === "FINISHED")
-    return { allowed: false, reason: "FINISHED_LOCKED" };
-  return { allowed: true };
-}
-
-export function evaluateEditionStatusGate(input: {
-  from: LeagueStatusValue;
-  isSuperAdmin: boolean;
-}): EditionDecision<"FINISHED_LOCKED"> {
-  if (input.from === "FINISHED" && !input.isSuperAdmin)
-    return { allowed: false, reason: "FINISHED_LOCKED" };
-  return { allowed: true };
-}
-
 export function evaluateEditionStatusChange(input: {
   from: LeagueStatusValue;
   to: LeagueStatusValue;
-  isSuperAdmin: boolean;
   gameCount: number;
   rosterDeadline: Date | null;
   activeRequirement: ActiveRequirementResult;
@@ -127,15 +106,13 @@ export function evaluateEditionStatusChange(input: {
 }): EditionDecision<EditionStatusDenial> {
   if (input.from === input.to) return { allowed: true };
 
-  const gate = evaluateEditionStatusGate(input);
-  if (!gate.allowed) return gate;
-
   if (
     (input.to === "INACTIVE" || input.to === "REGISTRATION") &&
     input.gameCount > 0
   )
     return { allowed: false, reason: "HAS_GAMES" };
 
+  // Note: isRosterWindowOpen(null) returns true, so the null check is required.
   if (
     input.to === "REGISTRATION" &&
     !(input.rosterDeadline !== null && isRosterWindowOpen(input.rosterDeadline, input.now))

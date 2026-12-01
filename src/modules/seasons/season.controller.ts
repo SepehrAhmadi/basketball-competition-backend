@@ -42,8 +42,8 @@ async function createSeason(req: Request, res: Response, next: NextFunction) {
   try {
     const input = (req.validatedBody ?? req.body) as {
       name: string;
-      startDate?: string | null;
-      endDate?: string | null;
+      startDate: string;
+      endDate: string;
       isActive: boolean;
     };
     const season = await seasonsService.createSeason(input);
@@ -62,8 +62,8 @@ async function updateSeason(req: Request, res: Response, next: NextFunction) {
   try {
     const input = (req.validatedBody ?? req.body) as {
       name?: string;
-      startDate?: string | null;
-      endDate?: string | null;
+      startDate?: string;
+      endDate?: string;
       isActive?: boolean;
     };
     const season = await seasonsService.updateSeason(

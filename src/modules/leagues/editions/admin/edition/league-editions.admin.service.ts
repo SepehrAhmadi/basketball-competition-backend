@@ -17,13 +17,12 @@ import {
 import {
   evaluateActiveRequirements,
   evaluateEditionDelete,
-  evaluateEditionEdit,
   evaluateEditionStatusChange,
   type EditionDeleteDenial,
   type EditionStatusDenial,
   type LeagueStatusValue,
 } from "../../lib/league-edition.rules.ts";
-import { buildEditionLocks } from "../../lib/league-edition.lock-builder.ts";
+import { buildEditionLocks } from "../../lib/league-edition.advisories.ts";
 import {
   loadEditionLockFact,
   loadEditionLockFacts,
@@ -67,8 +66,6 @@ const DELETE_DENIAL_MESSAGES: Record<EditionDeleteDenial, string> = {
 
 function throwStatusDenial(reason: EditionStatusDenial): never {
   switch (reason) {
-    case "FINISHED_LOCKED":
-      throw new AppError(403, messages.error.leagueEdition.statusChangeForbidden);
     case "HAS_GAMES":
       throw new AppError(409, messages.error.leagueEdition.hasGames);
     case "DEADLINE_REQUIRED":
@@ -83,14 +80,13 @@ function throwStatusDenial(reason: EditionStatusDenial): never {
   }
 }
 
-async function toAdminResponses(rows: AdminEditionRow[], isSuperAdmin: boolean) {
+async function toAdminResponses(rows: AdminEditionRow[]) {
   const facts = await loadEditionLockFacts(rows.map((row) => row.id));
   return rows.map((row) => ({
     ...toLeagueEditionResponse(row),
     ...buildEditionLocks({
       status: row.status,
       rosterDeadline: row.rosterDeadline,
-      isSuperAdmin,
       facts: facts.get(row.id)!,
     }),
   }));
@@ -104,7 +100,6 @@ function assertDateOrder(startDate: Date | null, endDate: Date | null) {
 
 async function listLeagueEditions(
   query: AdminLeagueEditionListQuery,
-  isSuperAdmin: boolean,
 ) {
   // Reads use the stored status; promotion is owned by the background job.
   const where: Prisma.LeagueEditionWhereInput = {};
@@ -134,20 +129,20 @@ async function listLeagueEditions(
   ]);
 
   return {
-    items: await toAdminResponses(items, isSuperAdmin),
+    items: await toAdminResponses(items),
     total,
     page: query.page,
     pageSize: query.pageSize,
   };
 }
 
-async function getLeagueEditionById(editionId: number, isSuperAdmin: boolean) {
+async function getLeagueEditionById(editionId: number) {
   const leagueEdition = await prisma.leagueEdition.findUnique({
     where: { id: editionId },
     include: leagueEditionInclude,
   });
   if (!leagueEdition) throw new AppError(404, messages.error.leagueEdition.notFound);
-  return (await toAdminResponses([leagueEdition], isSuperAdmin))[0];
+  return (await toAdminResponses([leagueEdition]))[0];
 }
 
 /** Resolves the cutoff for the series' age category in the requested season. */
@@ -161,7 +156,7 @@ async function resolveCutoffForSeriesSeason(
   });
 }
 
-async function createLeagueEdition(input: CreateLeagueEditionInput, isSuperAdmin: boolean) {
+async function createLeagueEdition(input: CreateLeagueEditionInput) {
   const leagueSeries = await prisma.leagueSeries.findUnique({
     where: { id: input.seriesId },
     select: { id: true, ageCategoryId: true },
@@ -213,7 +208,7 @@ async function createLeagueEdition(input: CreateLeagueEditionInput, isSuperAdmin
       },
       include: leagueEditionInclude,
     });
-    return (await toAdminResponses([created], isSuperAdmin))[0];
+    return (await toAdminResponses([created]))[0];
   } catch (err: any) {
     if (err?.code === "P2002")
       throw new AppError(409, messages.error.leagueEdition.alreadyExists);
@@ -239,16 +234,12 @@ function resolveNextStatusOnDeadlineChange(
 async function updateLeagueEdition(
   editionId: number,
   input: UpdateLeagueEditionInput,
-  isSuperAdmin: boolean,
 ) {
   const existing = await prisma.leagueEdition.findUnique({
     where: { id: editionId },
     include: leagueEditionInclude,
   });
   if (!existing) throw new AppError(404, messages.error.leagueEdition.notFound);
-  if (!evaluateEditionEdit({ status: existing.status }).allowed)
-    throw new AppError(409, messages.error.leagueEdition.finishedLocked);
-
   const newStart =
     input.startDate !== undefined
       ? jalaliToGregorianOrNull(input.startDate)
@@ -272,7 +263,7 @@ async function updateLeagueEdition(
   const descChanged = newDescription !== existing.description;
 
   if (!startChanged && !endChanged && !deadlineChanged && !descChanged)
-    return (await toAdminResponses([existing], isSuperAdmin))[0];
+    return (await toAdminResponses([existing]))[0];
 
   try {
     // Keep the stored status consistent with the deadline rule.
@@ -298,7 +289,7 @@ async function updateLeagueEdition(
       where: { id: editionId },
       include: leagueEditionInclude,
     });
-    return (await toAdminResponses([fresh ?? updated], isSuperAdmin))[0];
+    return (await toAdminResponses([fresh ?? updated]))[0];
   } catch (err: any) {
     if (err?.code === "P2025")
       throw new AppError(404, messages.error.leagueEdition.notFound);
@@ -345,7 +336,6 @@ async function deleteLeagueEdition(editionId: number) {
 async function updateLeagueEditionStatus(
   editionId: number,
   status: LeagueStatusValue,
-  isSuperAdmin: boolean,
 ) {
   const existing = await prisma.leagueEdition.findUnique({
     where: { id: editionId },
@@ -353,13 +343,12 @@ async function updateLeagueEditionStatus(
   });
   if (!existing) throw new AppError(404, messages.error.leagueEdition.notFound);
   if (existing.status === status)
-    return (await toAdminResponses([existing], isSuperAdmin))[0];
+    return (await toAdminResponses([existing]))[0];
 
   const facts = await loadEditionLockFact(editionId);
   const decision = evaluateEditionStatusChange({
     from: existing.status,
     to: status,
-    isSuperAdmin,
     gameCount: facts.gameCount,
     rosterDeadline: existing.rosterDeadline,
     activeRequirement: evaluateActiveRequirements(facts.playerCountsPerTeam),
@@ -371,7 +360,7 @@ async function updateLeagueEditionStatus(
       data: { status },
       include: leagueEditionInclude,
     });
-    return (await toAdminResponses([updated], isSuperAdmin))[0];
+    return (await toAdminResponses([updated]))[0];
   } catch (err: any) {
     if (err?.code === "P2025")
       throw new AppError(404, messages.error.leagueEdition.notFound);

@@ -20,7 +20,7 @@ export type { ActiveRequirementReason };
  *   hold (≥2 teams, each with ≥1 player). Otherwise stays REGISTRATION.
  * Promotion is owned by the background job (advanceExpiredRegistrations);
  * reads never write. Manual status changes by an admin always remain
- * possible (override), except FINISHED which only SUPER_ADMIN may reopen.
+ * possible (override), subject to target-status requirements.
  */
 /** Single source for "can this edition become ACTIVE?". */
 export async function checkActiveRequirements(

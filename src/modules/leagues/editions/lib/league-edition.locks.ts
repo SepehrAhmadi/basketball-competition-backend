@@ -3,7 +3,7 @@ import { activeLeagueTeamWhere } from "./league-edition.mapper.ts";
 import {
   emptyEditionLockFacts,
   type EditionLockFacts,
-} from "./league-edition.lock-builder.ts";
+} from "./league-edition.advisories.ts";
 
 export async function loadEditionLockFacts(
   editionIds: number[],
