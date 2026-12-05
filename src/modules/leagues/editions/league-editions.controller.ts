@@ -50,6 +50,7 @@ async function listMine(req: Request, res: Response, next: NextFunction) {
       page: number;
       pageSize: number;
       status?: "REGISTRATION" | "ACTIVE" | "FINISHED";
+      seriesId?: number;
     };
     const result = await leagueEditionsService.listMyLeagueEditions(
       req.userId!,

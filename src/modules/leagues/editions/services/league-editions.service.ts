@@ -16,9 +16,12 @@ import {
   loadLeagueEditionContext,
   loadMyRosterRows,
   rolesForTeam,
-  sortRoles,
-  type LeagueRole,
 } from "../lib/league-edition.access.ts";
+import {
+  myEditionsWhere,
+  myLeagueTeamConditions,
+} from "../lib/league-edition.my-scope.ts";
+import { aggregateMyEditions } from "../lib/league-edition.my-aggregate.ts";
 import { leagueEditionPolicy, leagueTeamPolicy } from "../league-editions.policy.ts";
 
 interface PublicLeagueEditionListQuery {
@@ -101,29 +104,7 @@ interface MyLeagueEditionsQuery {
   page: number;
   pageSize: number;
   status?: "REGISTRATION" | "ACTIVE" | "FINISHED";
-}
-
-/** Conditions under which a league team is "mine" (manager of its org, or selected in its roster). */
-function myLeagueTeamConditions(
-  userId: number,
-  actor: Actor,
-): Prisma.LeagueTeamWhereInput {
-  const branches: Prisma.LeagueTeamWhereInput[] = [];
-  if (actor.managedOrgIds.size > 0)
-    branches.push({ team: { organizationId: { in: [...actor.managedOrgIds] } } });
-  branches.push({
-    members: {
-      some: {
-        status: "ACTIVE",
-        teamSeasonMember: { userId, status: "ACTIVE" },
-      },
-    },
-  });
-  return {
-    status: "ACTIVE",
-    team: { status: { not: "DELETED" } },
-    OR: branches,
-  };
+  seriesId?: number;
 }
 
 async function listMyLeagueEditions(
@@ -131,11 +112,10 @@ async function listMyLeagueEditions(
   query: MyLeagueEditionsQuery,
   actor: Actor,
 ) {
-  // Reads use the stored status; promotion is owned by the background job.
-  const where: Prisma.LeagueEditionWhereInput = {
-    status: query.status ?? { not: "INACTIVE" },
-    teams: { some: myLeagueTeamConditions(userId, actor) },
-  };
+  const where = myEditionsWhere(userId, actor, {
+    status: query.status,
+    seriesId: query.seriesId,
+  });
 
   const [editions, total] = await prisma.$transaction([
     prisma.leagueEdition.findMany({
@@ -151,59 +131,19 @@ async function listMyLeagueEditions(
     prisma.leagueEdition.count({ where }),
   ]);
 
-  const editionIds = editions.map((e) => e.id);
-  const [managedTeams, rosterRows] =
-    editionIds.length === 0
-      ? [[], []]
-      : await Promise.all([
-          actor.managedOrgIds.size === 0
-            ? Promise.resolve([])
-            : prisma.leagueTeam.findMany({
-                where: {
-                  leagueEditionId: { in: editionIds },
-                  status: "ACTIVE",
-                  team: {
-                    status: { not: "DELETED" },
-                    organizationId: { in: [...actor.managedOrgIds] },
-                  },
-                },
-                select: { id: true, leagueEditionId: true },
-              }),
-          loadMyRosterRows(userId, { leagueEditionIds: editionIds }),
-        ]);
-
-  const aggregates = new Map<
-    number,
-    { roles: Set<LeagueRole>; teamIds: Set<number> }
-  >();
-  const entryFor = (editionId: number) => {
-    let entry = aggregates.get(editionId);
-    if (!entry) {
-      entry = { roles: new Set(), teamIds: new Set() };
-      aggregates.set(editionId, entry);
-    }
-    return entry;
-  };
-  for (const t of managedTeams) {
-    const entry = entryFor(t.leagueEditionId);
-    entry.roles.add("MANAGER");
-    entry.teamIds.add(t.id);
-  }
-  for (const row of rosterRows) {
-    const entry = entryFor(row.leagueEditionId);
-    entry.roles.add(
-      row.role === "COACH" && row.isHeadCoach ? "HEAD_COACH" : row.role,
-    );
-    entry.teamIds.add(row.leagueTeamId);
-  }
+  const aggregates = await aggregateMyEditions(
+    editions.map((edition) => edition.id),
+    userId,
+    actor,
+  );
 
   return {
     items: editions.map((leagueEdition) => {
-      const entry = aggregates.get(leagueEdition.id);
+      const aggregate = aggregates.get(leagueEdition.id);
       return {
         edition: toEditionSummary(leagueEdition),
-        myRoles: entry ? sortRoles(entry.roles) : [],
-        myTeamsCount: entry ? entry.teamIds.size : 0,
+        myRoles: aggregate?.roles ?? [],
+        myTeamsCount: aggregate?.teamsCount ?? 0,
       };
     }),
     total,

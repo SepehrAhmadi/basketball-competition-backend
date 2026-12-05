@@ -22,9 +22,14 @@ Public (`GET /league-series/:seriesId`, optional token):
 
 - Returns `{ id, name, logoUrl, ageCategory, editionsCount, latestEdition }`. Non-admins do not count `INACTIVE` editions, so `latestEdition` may be `null`. `latestEdition` is the newest edition by season start date (tie: id desc); this is the "open the latest/running edition by default" endpoint. The full history is `GET /league-editions?seriesId=`.
 
+Authenticated (`verifyJWT` + `attachActor`, no permission required):
+
+- `GET /me` — paginated list of league series in which the caller has at least one qualifying edition. Each item: `series` (id, name, logoUrl, ageCategory), `myRoles` (union over the series' editions, ordered MANAGER, HEAD_COACH, COACH, PLAYER), `myEditionsCount`, `latestMyEdition` (id, status, season). Ordered by latest edition season start, newest first. `/me` is registered before `/:seriesId`.
+
 ## Permissions
 
 - `league-series.view`, `league-series.create`, `league-series.update`, `league-series.delete`.
+- `GET /league-series/me` requires authentication only, the same as `GET /league-editions/me`.
 - The age-category list endpoint is also readable with `league-series.view` (the series form needs the category picker).
 
 ## Delete rule

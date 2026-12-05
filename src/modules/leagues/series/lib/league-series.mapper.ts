@@ -2,6 +2,7 @@ import type { Advisory } from "../../../../shared/advisory.ts";
 import type { LeagueStatus } from "../../../../prisma/generated/prisma/enums.ts";
 import getPublicFileUrl from "../../../../utils/getFileUrl.ts";
 import type { SeriesLockCode } from "./league-series.rules.ts";
+import type { MySeriesEntry } from "./league-series.my-list.ts";
 
 type SeriesRow = {
   id: number;
@@ -72,5 +73,17 @@ export function mapLatestEdition(
     id: leagueEdition.id,
     status: leagueEdition.status,
     season: leagueEdition.ageCategoryCutoff.season,
+  };
+}
+
+export function toMySeriesItem(entry: MySeriesEntry) {
+  return {
+    series: {
+      ...entry.series,
+      logoUrl: getPublicFileUrl(entry.series.logoUrl, process.env.BASE_URL),
+    },
+    myRoles: entry.myRoles,
+    myEditionsCount: entry.myEditionsCount,
+    latestMyEdition: entry.latestMyEdition,
   };
 }

@@ -6,7 +6,10 @@ import {
   successResponseSchema,
 } from "../../../swagger/helpers.ts";
 import { advisorySchema } from "../../../swagger/advisory.docs.ts";
-import { editionSummarySchema } from "./edition-summary.docs.ts";
+import {
+  editionSummarySchema,
+  leagueRoleEnumSchema,
+} from "./edition-summary.docs.ts";
 import {
   editionIdParamSchema,
   leagueTeamParamSchema,
@@ -208,10 +211,6 @@ const eligibleTeamListDataSchema = z.object({
   page: z.number(),
   pageSize: z.number(),
 });
-
-const leagueRoleEnumSchema = z
-  .enum(["MANAGER", "HEAD_COACH", "COACH", "PLAYER"])
-  .openapi("LeagueRoleEnum");
 
 const myLeagueEditionSchema = z
   .object({
@@ -419,6 +418,10 @@ registry.registerPath({
   path: "/league-editions/me",
   tags: ["League Editions"],
   summary: "List my league editions",
+  description:
+    "Editions the caller takes part in (ACTIVE roster row or manager of the team's organization). " +
+    "INACTIVE editions are never returned by default. Optional `seriesId` limits the result to one league series; " +
+    "an unrelated or unknown series returns 200 with an empty list.",
   request: { query: myLeagueEditionsQuerySchema },
   responses: {
     "200": {

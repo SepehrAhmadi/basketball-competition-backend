@@ -51,6 +51,7 @@ One season of one series: team registration by organization managers or admins, 
 
 ### Responsibilities
 
+- `GET /league-editions/me` accepts an optional `seriesId` filter. The "mine" rule is shared through `lib/league-edition.my-scope.ts` and `lib/league-edition.my-aggregate.ts`, and is also used by `GET /league-series/me`.
 - Edition create takes `{ seriesId, seasonId, startDate?, endDate?, rosterDeadline?, description? }`; the cutoff is resolved from the series' age category + season (missing → 400 `cutoffMissing`); the client never sends a cutoff id. The season and series of an edition are immutable (a different season is a new edition); update changes only dates/deadline/description.
 - Games guards: an edition with games can only move between `ACTIVE` and `FINISHED` (→ `INACTIVE`/`REGISTRATION` returns 409 `leagueEdition.hasGames`) and cannot be deleted (409 `leagueEdition.hasGames`).
 - Status machine: status changes require `leagues.update`; → `ACTIVE` needs ≥ 2 teams each with ≥ 1 player (`checkActiveRequirements`). `REGISTRATION` requires a today-or-future deadline; clearing the deadline moves `REGISTRATION` back to `INACTIVE`.

@@ -1,6 +1,10 @@
 import "../../../swagger/zod-extend.ts";
 import { z } from "zod";
 
+export const leagueRoleEnumSchema = z
+  .enum(["MANAGER", "HEAD_COACH", "COACH", "PLAYER"])
+  .openapi("LeagueRoleEnum");
+
 export const editionSummarySchema = z
   .object({
     id: z.number().openapi({ example: 3 }),

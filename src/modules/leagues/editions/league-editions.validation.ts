@@ -86,6 +86,16 @@ export const publicLeagueEditionListQuerySchema = paginationQuerySchema.extend({
 
 export const myLeagueEditionsQuerySchema = paginationQuerySchema.extend({
   status: z.enum(["REGISTRATION", "ACTIVE", "FINISHED"]).optional(),
+  seriesId: z.coerce
+    .number()
+    .int()
+    .positive()
+    .optional()
+    .openapi({
+      example: 1,
+      description:
+        "Limit to editions of one league series. Unknown or unrelated series return an empty list.",
+    }),
 });
 
 export const leagueTeamsQuerySchema = paginationQuerySchema.extend({

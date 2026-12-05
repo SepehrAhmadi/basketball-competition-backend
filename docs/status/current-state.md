@@ -17,7 +17,7 @@
 | coach-degrees | ✅ Done | Out of scope |
 | referee-levels | ✅ Done | Out of scope |
 | dropdowns | ✅ Done (JWT-required reference lookups + admin league-editions/league-series selectors at `/dropdowns/admin/league-editions`, `/dropdowns/admin/league-series`) | Out of scope |
-| league-series | ✅ Done (LeagueSeries identity + admin CRUD + public `GET /league-series/:seriesId`; permissions `league-series.*`) | Out of scope |
+| league-series | ✅ Done (LeagueSeries identity + admin CRUD + public `GET /league-series/:seriesId`; permissions `league-series.*`; `GET /league-series/me` (caller's series)) | Out of scope |
 | league-editions | ✅ Done (LeagueEdition per series+season; editions + league-teams + league-roster; app side rebuilt: head-coach roster access, `my-teams`, team detail) | Out of scope |
 | league-statuses | ✅ Done | Out of scope |
 | league-formats | ✅ Done | Out of scope |

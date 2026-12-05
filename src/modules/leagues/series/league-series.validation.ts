@@ -1,6 +1,8 @@
 import "../../../swagger/zod-extend.ts";
 import { z } from "zod";
+import { paginationQuerySchema } from "../../../shared/schemas.validation.ts";
 
+export const mySeriesListQuerySchema = paginationQuerySchema.extend({});
 
 export const seriesIdParamSchema = z.object({
   seriesId: z.coerce
