@@ -14,6 +14,10 @@ import {
   type MyEditionRow,
 } from "./lib/league-series.my-list.ts";
 
+function visibleEditionsWhere(actor: Actor) {
+  return actor.isAdmin ? {} : { status: { not: "INACTIVE" as const } };
+}
+
 /**
  * Public "open the latest/running edition by default" endpoint.
  * INACTIVE editions are hidden from non-admins, so the count and
@@ -29,9 +33,7 @@ async function getPublicSeries(
   });
   if (!leagueSeries) throw new AppError(404, messages.error.leagueSeries.notFound);
 
-  const visibleWhere = actor.isAdmin
-    ? { seriesId }
-    : { seriesId, status: { not: "INACTIVE" as const } };
+  const visibleWhere = { seriesId, ...visibleEditionsWhere(actor) };
 
   const [editionsCount, latest] = await Promise.all([
     prisma.leagueEdition.count({ where: visibleWhere }),
@@ -55,6 +57,95 @@ async function getPublicSeries(
     editionsCount,
     latestEdition: mapLatestEdition(latest),
   });
+}
+
+async function listPublicSeries(
+  query: {
+    page: number;
+    pageSize: number;
+    search?: string;
+    ageCategoryId?: number;
+    seasonId?: number;
+  },
+  actor: Actor,
+) {
+  const visibleWhere = visibleEditionsWhere(actor);
+  const visibleInSeasonWhere = query.seasonId
+    ? { ...visibleWhere, ageCategoryCutoff: { seasonId: query.seasonId } }
+    : visibleWhere;
+  const where = {
+    ...(query.search ? { name: { contains: query.search } } : {}),
+    ...(query.ageCategoryId ? { ageCategoryId: query.ageCategoryId } : {}),
+    editions: { some: visibleInSeasonWhere },
+  };
+  const skip = (query.page - 1) * query.pageSize;
+
+  const [series, total] = await Promise.all([
+    prisma.leagueSeries.findMany({
+      where,
+      orderBy: [{ name: "asc" }, { id: "asc" }],
+      skip,
+      take: query.pageSize,
+      select: {
+        id: true,
+        name: true,
+        logoUrl: true,
+        ageCategory: { select: { id: true, name: true } },
+      },
+    }),
+    prisma.leagueSeries.count({ where }),
+  ]);
+
+  const seriesIds = series.map((item) => item.id);
+  const [editions, editionCounts] = seriesIds.length
+    ? await Promise.all([
+        prisma.leagueEdition.findMany({
+          where: {
+            seriesId: { in: seriesIds },
+            ...visibleInSeasonWhere,
+          },
+          orderBy: [
+            { ageCategoryCutoff: { season: { startDate: "desc" } } },
+            { id: "desc" },
+          ],
+          select: {
+            id: true,
+            seriesId: true,
+            status: true,
+            ageCategoryCutoff: {
+              select: { season: { select: { id: true, name: true } } },
+            },
+          },
+        }),
+        prisma.leagueEdition.groupBy({
+          by: ["seriesId"],
+          where: { seriesId: { in: seriesIds }, ...visibleWhere },
+          _count: { _all: true },
+        }),
+      ])
+    : [[], []];
+
+  const latestBySeries = new Map<number, (typeof editions)[number]>();
+  for (const edition of editions) {
+    if (!latestBySeries.has(edition.seriesId)) {
+      latestBySeries.set(edition.seriesId, edition);
+    }
+  }
+  const countBySeries = new Map(
+    editionCounts.map((row) => [row.seriesId, row._count._all]),
+  );
+
+  return {
+    items: series.map((item) =>
+      toPublicSeriesItem(item, {
+        editionsCount: countBySeries.get(item.id) ?? 0,
+        latestEdition: mapLatestEdition(latestBySeries.get(item.id) ?? null),
+      }),
+    ),
+    total,
+    page: query.page,
+    pageSize: query.pageSize,
+  };
 }
 
 async function listMySeries(
@@ -109,4 +200,4 @@ async function listMySeries(
   };
 }
 
-export default { getPublicSeries, listMySeries };
+export default { getPublicSeries, listMySeries, listPublicSeries };

@@ -8,11 +8,20 @@ import {
 } from "../../../middleware/auth/attachActor.middleware.ts";
 import {
   mySeriesListQuerySchema,
+  publicSeriesListQuerySchema,
   seriesIdParamSchema,
 } from "./league-series.validation.ts";
 import leagueSeriesController from "./league-series.controller.ts";
 
 const router = Router();
+
+router.get(
+  "/",
+  optionalJWT,
+  optionalActor,
+  validate(publicSeriesListQuerySchema, "query"),
+  leagueSeriesController.list,
+);
 
 router.get(
   "/me",

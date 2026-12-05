@@ -1,6 +1,19 @@
 import "../../../swagger/zod-extend.ts";
 import { z } from "zod";
-import { paginationQuerySchema } from "../../../shared/schemas.validation.ts";
+import {
+  optionalSearchSchema,
+  paginationQuerySchema,
+} from "../../../shared/schemas.validation.ts";
+
+export const publicSeriesListQuerySchema = paginationQuerySchema.extend({
+  search: optionalSearchSchema.openapi({
+    example: "برتر",
+    description:
+      "Series name contains. Arabic ي/ك are normalized to Persian ی/ک.",
+  }),
+  ageCategoryId: z.coerce.number().int().positive().optional().openapi({ example: 1 }),
+  seasonId: z.coerce.number().int().positive().optional().openapi({ example: 1 }),
+});
 
 export const mySeriesListQuerySchema = paginationQuerySchema.extend({});
 

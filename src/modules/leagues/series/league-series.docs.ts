@@ -5,9 +5,11 @@ import {
   errorResponseSchema,
   successResponseSchema,
 } from "../../../swagger/helpers.ts";
+import { paginatedResponseSchema } from "../../../shared/schemas.validation.ts";
 import { leagueRoleEnumSchema } from "../editions/edition-summary.docs.ts";
 import {
   mySeriesListQuerySchema,
+  publicSeriesListQuerySchema,
   seriesIdParamSchema,
 } from "./league-series.validation.ts";
 
@@ -52,6 +54,40 @@ const publicSeriesSchema = z
 
 const publicNote =
   "Public endpoint. A Bearer token is optional; for non-admins INACTIVE editions are not counted and may leave `latestEdition` null.";
+
+registry.registerPath({
+  method: "get",
+  path: "/league-series",
+  tags: ["League Series"],
+  summary: "List public league series",
+  description:
+    "Returns series with at least one visible edition, ordered by series name then id. " +
+    "An optional seasonId limits both the series and latestEdition to that season. " +
+    publicNote,
+  security: [],
+  request: { query: publicSeriesListQuerySchema },
+  responses: {
+    "200": {
+      description: "Public league series",
+      content: {
+        "application/json": {
+          schema: successResponseSchema(
+            paginatedResponseSchema(publicSeriesSchema),
+            { messageExample: messages.success.leagueSeries.list },
+          ),
+        },
+      },
+    },
+    "400": {
+      description: "Invalid query parameters",
+      content: {
+        "application/json": {
+          schema: errorResponseSchema(400, "Validation failed"),
+        },
+      },
+    },
+  },
+});
 
 registry.registerPath({
   method: "get",

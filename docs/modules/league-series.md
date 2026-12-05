@@ -18,9 +18,12 @@ Admin (`/admin/league-series`, `verifyJWT` + `verifyAdminLevel(ADMIN, SUPER_ADMI
 - `PUT /:seriesId` — multipart/form-data `{ name?, logo?, removeLogo? }` (strict); sending `ageCategoryId` → 400. New logo takes precedence over `removeLogo`; `removeLogo="true"` with no logo clears the logo; otherwise the existing logo is kept.
 - `DELETE /:seriesId` — allowed only with zero editions; otherwise 409. The logo file is removed from disk.
 
-Public (`GET /league-series/:seriesId`, optional token):
+Public (optional token):
 
-- Returns `{ id, name, logoUrl, ageCategory, editionsCount, latestEdition }`. Non-admins do not count `INACTIVE` editions, so `latestEdition` may be `null`. `latestEdition` is the newest edition by season start date (tie: id desc); this is the "open the latest/running edition by default" endpoint. The full history is `GET /league-editions?seriesId=`.
+- `GET /league-series` — paginated list of series with at least one visible edition; filters `search` (Persian-normalized name contains), `ageCategoryId`, and `seasonId`. Ordered by series name then id. `seasonId`, when supplied, limits series qualification and `latestEdition` to that season. Non-admins do not see `INACTIVE` editions; admins do. `editionsCount` counts all visible editions for the series. `pageSize` is limited to 100.
+- `GET /league-series/:seriesId` — single series details.
+
+Both endpoints return `{ id, name, logoUrl, ageCategory, editionsCount, latestEdition }`. The public list excludes series with no visible edition. `latestEdition` is the newest visible edition by season start date (tie: id desc); without a `seasonId` filter, this is the "open the latest/running edition by default" summary. The full history is `GET /league-editions?seriesId=`.
 
 Authenticated (`verifyJWT` + `attachActor`, no permission required):
 
