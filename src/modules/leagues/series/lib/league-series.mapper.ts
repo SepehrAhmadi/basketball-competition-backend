@@ -1,10 +1,12 @@
 import type { Advisory } from "../../../../shared/advisory.ts";
 import type { LeagueStatus } from "../../../../prisma/generated/prisma/enums.ts";
+import getPublicFileUrl from "../../../../utils/getFileUrl.ts";
 import type { SeriesLockCode } from "./league-series.rules.ts";
 
 type SeriesRow = {
   id: number;
   name: string;
+  logoUrl: string | null;
   ageCategoryId: number;
   createdAt: Date;
   updatedAt: Date;
@@ -20,6 +22,7 @@ export function toAdminSeriesItem(
   return {
     id: row.id,
     name: row.name,
+    logoUrl: getPublicFileUrl(row.logoUrl, process.env.BASE_URL),
     ageCategory: row.ageCategory,
     editionsCount: row._count.editions,
     deleteLock,
@@ -31,6 +34,7 @@ export function toAdminSeriesItem(
 type PublicSeriesRow = {
   id: number;
   name: string;
+  logoUrl: string | null;
   ageCategory: { id: number; name: string };
 };
 
@@ -49,6 +53,7 @@ export function toPublicSeriesItem(
   return {
     id: row.id,
     name: row.name,
+    logoUrl: getPublicFileUrl(row.logoUrl, process.env.BASE_URL),
     ageCategory: row.ageCategory,
     editionsCount: extras.editionsCount,
     latestEdition: extras.latestEdition,

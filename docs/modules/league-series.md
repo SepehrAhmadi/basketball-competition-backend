@@ -6,21 +6,21 @@ Owns the stable identity of a league: a name bound to an age category, independe
 
 ## Entities
 
-- `LeagueSeries` (`league_series`) — `name`, `ageCategoryId`; unique `[ageCategoryId, name]`. The age category is immutable after creation; a different category is a different series.
+- `LeagueSeries` (`league_series`) — `name`, `ageCategoryId`, `logoUrl` (nullable, `/uploads/league-series/`); unique `[ageCategoryId, name]`. The age category is immutable after creation; a different category is a different series.
 
 ## Endpoints
 
 Admin (`/admin/league-series`, `verifyJWT` + `verifyAdminLevel(ADMIN, SUPER_ADMIN)`):
 
-- `GET /` — paginated list; filters `search` (normalized name contains) and `ageCategoryId`. Items carry `ageCategory`, `editionsCount`, `deleteLock`.
-- `GET /:seriesId` — single series.
-- `POST /` — `{ name, ageCategoryId }` (strict); unknown age category → 404, duplicate name within category → 409.
-- `PUT /:seriesId` — `{ name }` (strict); sending `ageCategoryId` → 400.
-- `DELETE /:seriesId` — allowed only with zero editions; otherwise 409.
+- `GET /` — paginated list; filters `search` (normalized name contains) and `ageCategoryId`. Items carry `logoUrl` (absolute URL), `ageCategory`, `editionsCount`, `deleteLock`.
+- `GET /:seriesId` — single series, including `logoUrl`.
+- `POST /` — multipart/form-data `{ name, ageCategoryId, logo?, removeLogo? }` (strict); unknown age category → 404, duplicate name within category → 409. If no logo is sent, `logoUrl` stays null.
+- `PUT /:seriesId` — multipart/form-data `{ name?, logo?, removeLogo? }` (strict); sending `ageCategoryId` → 400. New logo takes precedence over `removeLogo`; `removeLogo="true"` with no logo clears the logo; otherwise the existing logo is kept.
+- `DELETE /:seriesId` — allowed only with zero editions; otherwise 409. The logo file is removed from disk.
 
 Public (`GET /league-series/:seriesId`, optional token):
 
-- Returns `{ id, name, ageCategory, editionsCount, latestEdition }`. Non-admins do not count `INACTIVE` editions, so `latestEdition` may be `null`. `latestEdition` is the newest edition by season start date (tie: id desc); this is the "open the latest/running edition by default" endpoint. The full history is `GET /league-editions?seriesId=`.
+- Returns `{ id, name, logoUrl, ageCategory, editionsCount, latestEdition }`. Non-admins do not count `INACTIVE` editions, so `latestEdition` may be `null`. `latestEdition` is the newest edition by season start date (tie: id desc); this is the "open the latest/running edition by default" endpoint. The full history is `GET /league-editions?seriesId=`.
 
 ## Permissions
 

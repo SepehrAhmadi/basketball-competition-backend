@@ -1,6 +1,7 @@
 import prisma from "../../../../config/db.config.ts";
 import AppError from "../../../../utils/appError.ts";
 import { messages } from "../../../../language/message.ts";
+import getPublicFileUrl from "../../../../utils/getFileUrl.ts";
 import type { Actor } from "../../../../authz/actor.ts";
 import {
   editionSummarySelect,
@@ -40,7 +41,10 @@ export async function loadLeagueEditionContext(
     throw new AppError(404, messages.error.leagueEdition.notFound);
   return {
     id: row.id,
-    series: row.series,
+    series: {
+      ...row.series,
+      logoUrl: getPublicFileUrl(row.series.logoUrl, process.env.BASE_URL),
+    },
     status: row.status,
     rosterDeadline: row.rosterDeadline,
     seasonId: row.ageCategoryCutoff.seasonId,

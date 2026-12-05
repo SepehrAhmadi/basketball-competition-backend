@@ -22,6 +22,10 @@ export const editionSummarySchema = z
     series: z.object({
       id: z.number().openapi({ example: 1 }),
       name: z.string().openapi({ example: "ستارگان" }),
+      logoUrl: z.string().nullable().openapi({
+        example: "/uploads/league-series/series-1.png",
+        description: "Absolute public URL built from BASE_URL",
+      }),
     }),
     season: z.object({
       id: z.number().openapi({ example: 2 }),

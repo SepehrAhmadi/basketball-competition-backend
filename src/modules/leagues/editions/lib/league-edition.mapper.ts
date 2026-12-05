@@ -12,7 +12,7 @@ import type { ToggleLockCode } from "./league-edition.advisories.ts";
 import type { IneligibilityReason } from "./league-edition.rules.ts";
 
 export const leagueEditionInclude = {
-  series: { select: { id: true, name: true } },
+  series: { select: { id: true, name: true, logoUrl: true } },
   ageCategoryCutoff: {
     include: {
       ageCategory: { select: { id: true, name: true } },
@@ -97,7 +97,7 @@ export function visibleLeagueTeamWhere(
 
 type LeagueEditionRow = {
   id: number;
-  series: { id: number; name: string };
+  series: { id: number; name: string; logoUrl: string | null };
   description: string | null;
   status: LeagueStatus;
   startDate: Date | null;
@@ -122,7 +122,10 @@ type LeagueEditionRow = {
 export function toLeagueEditionResponse(row: LeagueEditionRow) {
   return {
     id: row.id,
-    series: row.series,
+    series: {
+      ...row.series,
+      logoUrl: getPublicFileUrl(row.series.logoUrl, process.env.BASE_URL),
+    },
     description: row.description,
     status: row.status,
     startDate: gregorianToJalali(row.startDate),
@@ -152,7 +155,7 @@ export const editionSummarySelect = {
   groupRoundType: true,
   defaultQualifiersPerGroup: true,
   rosterDeadline: true,
-  series: { select: { id: true, name: true } },
+  series: { select: { id: true, name: true, logoUrl: true } },
   ageCategoryCutoff: {
     select: {
       season: { select: { id: true, name: true } },
@@ -175,7 +178,10 @@ export function toEditionSummary(row: EditionSummaryRow) {
     groupRoundType: row.groupRoundType,
     defaultQualifiersPerGroup: row.defaultQualifiersPerGroup,
     rosterDeadline: gregorianToJalali(row.rosterDeadline),
-    series: row.series,
+    series: {
+      ...row.series,
+      logoUrl: getPublicFileUrl(row.series.logoUrl, process.env.BASE_URL),
+    },
     season: row.ageCategoryCutoff.season,
     ageCategory: row.ageCategoryCutoff.ageCategory,
   };

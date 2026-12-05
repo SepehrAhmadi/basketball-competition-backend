@@ -20,7 +20,7 @@ export const LEAGUE_ROLE_ORDER: readonly LeagueRole[] = [
 
 export interface LeagueEditionContext {
   id: number;
-  series: { id: number; name: string };
+  series: { id: number; name: string; logoUrl: string | null };
   status: LeagueStatus;
   rosterDeadline: Date | null;
   seasonId: number;

@@ -44,8 +44,12 @@ async function create(req: Request, res: Response, next: NextFunction) {
     const input = (req.validatedBody ?? req.body) as {
       name: string;
       ageCategoryId: number;
+      removeLogo?: boolean;
     };
-    const leagueSeries = await leagueSeriesAdminService.createSeries(input);
+    const leagueSeries = await leagueSeriesAdminService.createSeries(
+      input,
+      req.file,
+    );
     return apiResponse.sendResponse(
       res,
       201,
@@ -59,10 +63,14 @@ async function create(req: Request, res: Response, next: NextFunction) {
 
 async function update(req: Request, res: Response, next: NextFunction) {
   try {
-    const input = (req.validatedBody ?? req.body) as { name: string };
+    const input = (req.validatedBody ?? req.body) as {
+      name: string;
+      removeLogo?: boolean;
+    };
     const leagueSeries = await leagueSeriesAdminService.updateSeries(
       Number(req.params.seriesId),
       input,
+      req.file,
     );
     return apiResponse.sendResponse(
       res,

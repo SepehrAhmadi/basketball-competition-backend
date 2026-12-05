@@ -2,6 +2,10 @@ import prisma from "../../../../config/db.config.ts";
 import AppError from "../../../../utils/appError.ts";
 import { messages } from "../../../../language/message.ts";
 import type { Prisma } from "../../../../prisma/generated/prisma/client.ts";
+import {
+  removeFileIfExists,
+  uploadUrlToPath,
+} from "../../../../utils/files.ts";
 import { toAdminSeriesItem } from "../lib/league-series.mapper.ts";
 import { buildSeriesDeleteLock } from "../lib/league-series.advisories.ts";
 import { evaluateSeriesDelete } from "../lib/league-series.rules.ts";
@@ -13,10 +17,16 @@ interface AdminLeagueSeriesListQuery {
   ageCategoryId?: number;
 }
 
+const SERIES_LOGO_URL_PREFIX = "/uploads/league-series/";
+
 const seriesAdminInclude = {
   ageCategory: { select: { id: true, name: true } },
   _count: { select: { editions: true } },
 } as const;
+
+function seriesLogoUrlToPath(logoUrl: string | null | undefined): string | null {
+  return uploadUrlToPath(logoUrl, SERIES_LOGO_URL_PREFIX, "league-series");
+}
 
 function mapSeries(row: Parameters<typeof toAdminSeriesItem>[0]) {
   const decision = evaluateSeriesDelete(row._count.editions);
@@ -58,13 +68,18 @@ async function getSeriesById(seriesId: number) {
   return mapSeries(leagueSeries);
 }
 
-async function createSeries(input: { name: string; ageCategoryId: number }) {
+async function createSeries(
+  input: { name: string; ageCategoryId: number; removeLogo?: boolean },
+  file?: Express.Multer.File,
+) {
   const category = await prisma.ageCategory.findUnique({
     where: { id: input.ageCategoryId },
     select: { id: true },
   });
-  if (!category)
+  if (!category) {
+    if (file) removeFileIfExists(file.path);
     throw new AppError(404, messages.error.ageCategory.notFound);
+  }
 
   const dup = await prisma.leagueSeries.findUnique({
     where: {
@@ -75,59 +90,109 @@ async function createSeries(input: { name: string; ageCategoryId: number }) {
     },
     select: { id: true },
   });
-  if (dup) throw new AppError(409, messages.error.leagueSeries.nameExists);
+  if (dup) {
+    if (file) removeFileIfExists(file.path);
+    throw new AppError(409, messages.error.leagueSeries.nameExists);
+  }
+
+  const logoUrl = file ? `${SERIES_LOGO_URL_PREFIX}${file.filename}` : undefined;
 
   try {
     const created = await prisma.leagueSeries.create({
-      data: { name: input.name, ageCategoryId: input.ageCategoryId },
+      data: logoUrl
+        ? { name: input.name, ageCategoryId: input.ageCategoryId, logoUrl }
+        : { name: input.name, ageCategoryId: input.ageCategoryId },
       include: seriesAdminInclude,
     });
     return mapSeries(created);
   } catch (err: any) {
+    if (file) removeFileIfExists(file.path);
     if (err?.code === "P2002")
       throw new AppError(409, messages.error.leagueSeries.nameExists);
     throw err;
   }
 }
 
-async function updateSeries(seriesId: number, input: { name: string }) {
+async function updateSeries(
+  seriesId: number,
+  input: { name?: string; removeLogo?: boolean },
+  file?: Express.Multer.File,
+) {
   const existing = await prisma.leagueSeries.findUnique({
     where: { id: seriesId },
     include: seriesAdminInclude,
   });
-  if (!existing) throw new AppError(404, messages.error.leagueSeries.notFound);
-  if (existing.name === input.name) return mapSeries(existing);
+  if (!existing) {
+    if (file) removeFileIfExists(file.path);
+    throw new AppError(404, messages.error.leagueSeries.notFound);
+  }
 
-  const dup = await prisma.leagueSeries.findFirst({
-    where: {
-      ageCategoryId: existing.ageCategoryId,
-      name: input.name,
-      id: { not: seriesId },
-    },
-    select: { id: true },
-  });
-  if (dup) throw new AppError(409, messages.error.leagueSeries.nameExists);
+  const {
+    logoUrl: _ignoredLogoUrl,
+    removeLogo,
+    ...safeData
+  } = input as {
+    name?: string;
+    removeLogo?: boolean;
+    logoUrl?: unknown;
+  };
 
+  if (safeData.name !== undefined && safeData.name === existing.name) {
+    const nameOnly = Object.keys(safeData).length === 1;
+    if (nameOnly && !file && removeLogo !== true) return mapSeries(existing);
+  }
+
+  if (safeData.name !== undefined) {
+    const dup = await prisma.leagueSeries.findFirst({
+      where: {
+        ageCategoryId: existing.ageCategoryId,
+        name: safeData.name,
+        id: { not: seriesId },
+      },
+      select: { id: true },
+    });
+    if (dup) {
+      if (file) removeFileIfExists(file.path);
+      throw new AppError(409, messages.error.leagueSeries.nameExists);
+    }
+  }
+
+  const newLogoUrl = file ? `${SERIES_LOGO_URL_PREFIX}${file.filename}` : undefined;
+  const shouldRemoveLogo = !file && removeLogo === true;
+
+  let updated;
   try {
-    const updated = await prisma.leagueSeries.update({
+    updated = await prisma.leagueSeries.update({
       where: { id: seriesId },
-      data: { name: input.name },
+      data:
+        newLogoUrl !== undefined
+          ? { ...safeData, logoUrl: newLogoUrl }
+          : shouldRemoveLogo
+            ? { ...safeData, logoUrl: null }
+            : safeData,
       include: seriesAdminInclude,
     });
-    return mapSeries(updated);
   } catch (err: any) {
+    if (file) removeFileIfExists(file.path);
     if (err?.code === "P2002")
       throw new AppError(409, messages.error.leagueSeries.nameExists);
     if (err?.code === "P2025")
       throw new AppError(404, messages.error.leagueSeries.notFound);
     throw err;
   }
+
+  if ((file || shouldRemoveLogo) && existing.logoUrl) {
+    const oldPath = seriesLogoUrlToPath(existing.logoUrl);
+    if (oldPath && oldPath !== file?.path) removeFileIfExists(oldPath);
+  }
+
+  return mapSeries(updated);
 }
 
 async function deleteSeries(seriesId: number) {
   const existing = await prisma.leagueSeries.findUnique({
     where: { id: seriesId },
-    select: { id: true },
+    select: { id: true, logoUrl: true },
   });
   if (!existing) throw new AppError(404, messages.error.leagueSeries.notFound);
 
@@ -147,6 +212,8 @@ async function deleteSeries(seriesId: number) {
       throw new AppError(404, messages.error.leagueSeries.notFound);
     throw err;
   }
+
+  removeFileIfExists(seriesLogoUrlToPath(existing.logoUrl));
 }
 
 export default {

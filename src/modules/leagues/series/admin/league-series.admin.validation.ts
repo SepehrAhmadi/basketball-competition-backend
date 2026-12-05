@@ -36,6 +36,21 @@ export const adminLeagueSeriesListQuerySchema = paginationQuerySchema.extend({
     .openapi({ example: 1 }),
 });
 
+const removeLogoField = z
+  .preprocess((value) => {
+    if (value === undefined) return undefined;
+    if (typeof value === "boolean") return value;
+    if (value === "true") return true;
+    if (value === "false") return false;
+    return value;
+  }, z.boolean())
+  .optional()
+  .openapi({
+    example: false,
+    description:
+      "Set to \"true\" to remove the existing logo when no new logo file is provided. A newly uploaded logo takes precedence.",
+  });
+
 export const createLeagueSeriesSchema = z
   .object({
     name: seriesNameField,
@@ -44,12 +59,14 @@ export const createLeagueSeriesSchema = z
       .int()
       .positive()
       .openapi({ example: 1 }),
+    removeLogo: removeLogoField,
   })
   .strict();
 
 export const updateLeagueSeriesSchema = z
   .object({
     name: seriesNameField,
+    removeLogo: removeLogoField,
   })
   .strict();
 

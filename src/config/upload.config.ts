@@ -12,4 +12,8 @@ export default {
     maxSizeMb: 2,
     allowedMimeTypes: ["image/png", "image/jpeg", "image/webp"],
   },
+  leagueSeriesLogo: {
+    maxSizeMb: 2,
+    allowedMimeTypes: ["image/png", "image/jpeg", "image/webp"],
+  },
 };

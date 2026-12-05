@@ -11,6 +11,10 @@ export const leagueSeriesSummarySchema = z
   .object({
     id: z.number().openapi({ example: 1 }),
     name: z.string().openapi({ example: "ستارگان" }),
+    logoUrl: z.string().nullable().openapi({
+      example: "/uploads/league-series/series-1.png",
+      description: "Absolute public URL built from BASE_URL",
+    }),
   })
   .openapi("LeagueSeriesSummary");
 
@@ -29,6 +33,10 @@ const publicSeriesSchema = z
   .object({
     id: z.number().openapi({ example: 1 }),
     name: z.string().openapi({ example: "ستارگان" }),
+    logoUrl: z.string().nullable().openapi({
+      example: "/uploads/league-series/series-1.png",
+      description: "Absolute public URL built from BASE_URL",
+    }),
     ageCategory: z.object({
       id: z.number().openapi({ example: 3 }),
       name: z.string().openapi({ example: "نوجوانان" }),

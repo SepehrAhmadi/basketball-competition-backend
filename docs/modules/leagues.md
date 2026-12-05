@@ -13,7 +13,7 @@ Owns league identities. A series is the stable "who" of a league (e.g. "ستار
 
 ### Entities
 
-- `LeagueSeries` (`league_series`) — `name` + `ageCategoryId`; unique `[ageCategoryId, name]`. The age category is immutable after creation. Deletable only while it has zero editions.
+- `LeagueSeries` (`league_series`) — `name` + `ageCategoryId` + nullable `logoUrl` (`/uploads/league-series/`); unique `[ageCategoryId, name]`. The age category is immutable after creation. Deletable only while it has zero editions (the logo file is removed from disk). Create/update accept multipart/form-data with an optional `logo` file and `removeLogo` flag; edition responses embed the series `logoUrl` as an absolute URL.
 
 ### Sub-modules
 

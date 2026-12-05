@@ -8,15 +8,52 @@ import {
 import { advisorySchema } from "../../../../swagger/advisory.docs.ts";
 import {
   adminLeagueSeriesListQuerySchema,
-  createLeagueSeriesSchema,
-  updateLeagueSeriesSchema,
 } from "./league-series.admin.validation.ts";
 import { seriesIdParamSchema } from "../league-series.validation.ts";
+
+const seriesLogoField = z.string().openapi({
+  description: "League series logo image (JPEG/PNG/WEBP, max 2MB)",
+  type: "string",
+  format: "binary",
+});
+
+const removeLogoDocField = z
+  .boolean()
+  .optional()
+  .openapi({
+    example: false,
+    description:
+      'Send "true" (multipart text field) to remove the existing logo when no new logo file is provided. A newly uploaded logo takes precedence over removeLogo.',
+  });
+
+const createSeriesRequestSchema = z
+  .object({
+    name: z.string().openapi({ example: "ستارگان" }),
+    ageCategoryId: z.number().openapi({ example: 3 }),
+    logo: seriesLogoField.optional(),
+    removeLogo: removeLogoDocField,
+  })
+  .openapi("CreateLeagueSeriesRequest");
+
+const updateSeriesRequestSchema = z
+  .object({
+    name: z.string().optional().openapi({ example: "ستارگان" }),
+    logo: seriesLogoField.optional(),
+    removeLogo: removeLogoDocField,
+  })
+  .openapi("UpdateLeagueSeriesRequest");
 
 const adminSeriesSchema = z
   .object({
     id: z.number().openapi({ example: 1 }),
     name: z.string().openapi({ example: "ستارگان" }),
+    logoUrl: z
+      .string()
+      .nullable()
+      .openapi({
+        example: "/uploads/league-series/series-1.png",
+        description: "Absolute public URL built from BASE_URL",
+      }),
     ageCategory: z.object({
       id: z.number().openapi({ example: 3 }),
       name: z.string().openapi({ example: "نوجوانان" }),
@@ -103,8 +140,10 @@ registry.registerPath({
   path: "/admin/league-series",
   tags: ["Admin - League Series"],
   summary: "Create a league series (admin)",
+  description:
+    "Accepts multipart/form-data with series fields plus an optional logo image file field named `logo` and an optional `removeLogo` text field (\"true\"/\"false\"). If no logo is sent, logoUrl stays null.",
   request: {
-    body: { content: { "application/json": { schema: createLeagueSeriesSchema } } },
+    body: { content: { "multipart/form-data": { schema: createSeriesRequestSchema } } },
   },
   responses: {
     "201": {
@@ -137,12 +176,12 @@ registry.registerPath({
   method: "put",
   path: "/admin/league-series/{seriesId}",
   tags: ["Admin - League Series"],
-  summary: "Update a league series name (admin)",
+  summary: "Update a league series (admin)",
   description:
-    "The age category of a series is immutable; sending ageCategoryId returns 400.",
+    "The age category of a series is immutable; sending ageCategoryId returns 400. Accepts multipart/form-data with series fields plus an optional logo image file field named `logo` and an optional `removeLogo` text field (\"true\"/\"false\"). If no logo is sent and removeLogo is not \"true\", the existing logo remains unchanged. Send removeLogo=\"true\" with no logo file to delete the existing logo (logoUrl becomes null). A newly uploaded logo takes precedence over removeLogo.",
   request: {
     params: seriesIdParamSchema,
-    body: { content: { "application/json": { schema: updateLeagueSeriesSchema } } },
+    body: { content: { "multipart/form-data": { schema: updateSeriesRequestSchema } } },
   },
   responses: {
     "200": {
