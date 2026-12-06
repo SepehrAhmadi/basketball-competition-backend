@@ -62,6 +62,10 @@ export const seasonListQuerySchema = paginationQuerySchema.extend({
     .transform((value) => value === "true")
     .optional()
     .openapi({ example: "true" }),
+  status: z
+    .enum(["ACTIVE", "INACTIVE"])
+    .optional()
+    .openapi({ example: "ACTIVE" }),
 });
 
 export const seasonIdParamSchema = z.object({

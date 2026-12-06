@@ -7,17 +7,19 @@ function sendDropdown(res: Response, data: unknown) {
   return apiResponse.sendResponse(res, 200, messages.success.dropdown.fetched, data);
 }
 
-function getOrganizationStatuses(_req: Request, res: Response, next: NextFunction) {
+function getOrganizationStatuses(req: Request, res: Response, next: NextFunction) {
   try {
-    return sendDropdown(res, { items: dropdownsService.getOrganizationStatuses() });
+    const includeAll = req.query.includeAll === "true";
+    return sendDropdown(res, { items: dropdownsService.getOrganizationStatuses(includeAll) });
   } catch (err) {
     next(err);
   }
 }
 
-function getTeamStatuses(_req: Request, res: Response, next: NextFunction) {
+function getTeamStatuses(req: Request, res: Response, next: NextFunction) {
   try {
-    return sendDropdown(res, { items: dropdownsService.getTeamStatuses() });
+    const includeAll = req.query.includeAll === "true";
+    return sendDropdown(res, { items: dropdownsService.getTeamStatuses(includeAll) });
   } catch (err) {
     next(err);
   }
@@ -26,6 +28,30 @@ function getTeamStatuses(_req: Request, res: Response, next: NextFunction) {
 function getTeamMemberRoles(_req: Request, res: Response, next: NextFunction) {
   try {
     return sendDropdown(res, { items: dropdownsService.getTeamMemberRoles() });
+  } catch (err) {
+    next(err);
+  }
+}
+
+function getUserStatuses(_req: Request, res: Response, next: NextFunction) {
+  try {
+    return sendDropdown(res, { items: dropdownsService.getUserStatuses() });
+  } catch (err) {
+    next(err);
+  }
+}
+
+function getSeasonStatuses(_req: Request, res: Response, next: NextFunction) {
+  try {
+    return sendDropdown(res, { items: dropdownsService.getSeasonStatuses() });
+  } catch (err) {
+    next(err);
+  }
+}
+
+function getLeagueSeriesStatuses(_req: Request, res: Response, next: NextFunction) {
+  try {
+    return sendDropdown(res, { items: dropdownsService.getLeagueSeriesStatuses() });
   } catch (err) {
     next(err);
   }
@@ -140,6 +166,7 @@ async function getLeagueSeries(req: Request, res: Response, next: NextFunction) 
     const query = (req.validatedQuery ?? req.query) as {
       search?: string;
       ageCategoryId?: number;
+      status?: "ACTIVE" | "INACTIVE";
       page: number;
       pageSize: number;
     };
@@ -185,6 +212,9 @@ export default {
   getOrganizationStatuses,
   getTeamStatuses,
   getTeamMemberRoles,
+  getUserStatuses,
+  getSeasonStatuses,
+  getLeagueSeriesStatuses,
   getOrganizations,
   getTeams,
   getSeasons,

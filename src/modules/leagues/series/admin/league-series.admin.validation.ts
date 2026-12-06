@@ -34,6 +34,10 @@ export const adminLeagueSeriesListQuerySchema = paginationQuerySchema.extend({
     .positive()
     .optional()
     .openapi({ example: 1 }),
+  status: z
+    .enum(["ACTIVE", "INACTIVE"])
+    .optional()
+    .openapi({ example: "ACTIVE" }),
 });
 
 const removeLogoField = z

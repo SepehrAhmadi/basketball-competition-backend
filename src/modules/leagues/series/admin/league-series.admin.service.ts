@@ -15,6 +15,7 @@ interface AdminLeagueSeriesListQuery {
   pageSize: number;
   search?: string;
   ageCategoryId?: number;
+  status?: "ACTIVE" | "INACTIVE";
 }
 
 const SERIES_LOGO_URL_PREFIX = "/uploads/league-series/";
@@ -51,6 +52,7 @@ async function listSeries(query: AdminLeagueSeriesListQuery) {
   const search = query.search?.trim();
   if (search) where.name = { contains: search };
   if (query.ageCategoryId) where.ageCategoryId = query.ageCategoryId;
+  if (query.status) where.status = query.status;
 
   const [items, total] = await prisma.$transaction([
     prisma.leagueSeries.findMany({

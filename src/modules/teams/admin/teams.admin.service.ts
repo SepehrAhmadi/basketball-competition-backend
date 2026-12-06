@@ -10,6 +10,8 @@ import { buildTeamLock } from "../lib/team.advisories.ts";
 import { toPublicTeam } from "../lib/team.mapper.ts";
 import getPublicFileUrl from "../../../utils/getFileUrl.ts";
 import { jalaliPatchValue } from "../../../utils/date.util.ts";
+import { makeAdvisory } from "../../../shared/advisory.ts";
+import { ROSTER_LOCKING_LEAGUE_STATUSES } from "../../leagues/editions/lib/league-edition.rules.ts";
 import type { Prisma } from "../../../prisma/generated/prisma/client.ts";
 
 const baseUrl = process.env.BASE_URL;
@@ -216,6 +218,23 @@ async function adminGetRoster(teamId: number, query: AdminRosterQuery) {
     prisma.teamSeasonMember.count({ where }),
   ]);
 
+  const memberIds = items.map((m) => m.id);
+  const lockedRows = memberIds.length
+    ? await prisma.leagueTeamMember.findMany({
+        where: {
+          teamSeasonMemberId: { in: memberIds },
+          status: "ACTIVE",
+          leagueTeam: {
+            status: "ACTIVE",
+            leagueEdition: { status: { in: [...ROSTER_LOCKING_LEAGUE_STATUSES] } },
+          },
+        },
+        select: { teamSeasonMemberId: true },
+        distinct: ["teamSeasonMemberId"],
+      })
+    : [];
+  const lockedMemberIds = new Set(lockedRows.map((r) => r.teamSeasonMemberId));
+
   return {
     team: { id: team.id, name: team.name },
     season: { id: season.id, name: season.name },
@@ -226,6 +245,9 @@ async function adminGetRoster(teamId: number, query: AdminRosterQuery) {
       jerseyNumber: m.jerseyNumber,
       isHeadCoach: m.isHeadCoach,
       createdAt: m.createdAt,
+      lock: lockedMemberIds.has(m.id)
+        ? makeAdvisory("IN_ACTIVE_LEAGUE", "BLOCKER", messages.error.team.memberInActiveLeague)
+        : null,
       user: {
         ...m.user,
         avatarUrl: getPublicFileUrl(m.user.avatarUrl, baseUrl),

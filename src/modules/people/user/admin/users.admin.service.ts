@@ -165,10 +165,11 @@ async function setAdminStatus(targetUserId: number, isAdmin: boolean) {
     ]);
   }
 
-  return prisma.user.findUnique({
+  const updated = await prisma.user.findUnique({
     where: { id: targetUserId },
     include: { roles: true, userAdmin: true },
   });
+  return updated ? toUserProfile(updated) : null;
 }
 
 function listPermissionCatalog() {

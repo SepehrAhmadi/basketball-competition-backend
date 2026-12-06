@@ -10,6 +10,7 @@ async function list(req: Request, res: Response, next: NextFunction) {
       pageSize: number;
       search?: string;
       ageCategoryId?: number;
+      status?: "ACTIVE" | "INACTIVE";
     };
     const result = await leagueSeriesAdminService.listSeries(query);
     return apiResponse.sendResponse(

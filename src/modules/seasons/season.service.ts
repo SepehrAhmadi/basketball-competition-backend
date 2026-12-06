@@ -27,6 +27,7 @@ interface ListSeasonsQuery {
   page: number;
   pageSize: number;
   includeInactive?: boolean;
+  status?: "ACTIVE" | "INACTIVE";
   isAdmin?: boolean;
 }
 
@@ -40,8 +41,20 @@ function withUsage<T extends { isActive: boolean }>(season: T, inUse: boolean) {
   return { ...season, inUse, deleteLock, statusLock };
 }
 
-async function listSeasons({ page, pageSize, includeInactive, isAdmin }: ListSeasonsQuery) {
-  const where: Prisma.SeasonWhereInput = includeInactive && isAdmin ? {} : { isActive: true };
+async function listSeasons({ page, pageSize, includeInactive, status, isAdmin }: ListSeasonsQuery) {
+  let where: Prisma.SeasonWhereInput;
+  if (!isAdmin) {
+    where = { isActive: true };
+  } else if (status === "ACTIVE") {
+    where = { isActive: true };
+  } else if (status === "INACTIVE") {
+    where = { isActive: false };
+  } else if (includeInactive === false) {
+    where = { isActive: true };
+  } else {
+    // Admin default: return all seasons (both active and inactive).
+    where = {};
+  }
   const [items, total] = await prisma.$transaction([
     prisma.season.findMany({
       where,

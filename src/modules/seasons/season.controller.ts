@@ -18,12 +18,14 @@ async function listSeasons(req: Request, res: Response, next: NextFunction) {
       page: number;
       pageSize: number;
       includeInactive?: boolean;
+      status?: "ACTIVE" | "INACTIVE";
     };
 
     const adminCanView = canIncludeInactive(req);
     const result = await seasonsService.listSeasons({
       ...query,
-      includeInactive: query.includeInactive === true && adminCanView,
+      includeInactive: adminCanView ? query.includeInactive : false,
+      status: adminCanView ? query.status : undefined,
       isAdmin: adminCanView,
     });
     return apiResponse.sendResponse(

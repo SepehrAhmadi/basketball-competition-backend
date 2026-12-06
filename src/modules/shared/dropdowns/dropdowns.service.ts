@@ -6,6 +6,8 @@ import {
   Role,
   TeamStatus,
   TeamMemberRole,
+  UserStatus,
+  LeagueSeriesStatus,
   type LeagueStatus,
 } from "../../../prisma/generated/prisma/enums.ts";
 import type { Prisma } from "../../../prisma/generated/prisma/client.ts";
@@ -33,24 +35,61 @@ const TEAM_MEMBER_ROLE_LABELS_FA: Record<TeamMemberRole, string> = {
   PLAYER: "بازیکن",
 };
 
-function getOrganizationStatuses() {
-  return (Object.values(OrganizationStatus) as OrganizationStatus[]).map((value) => ({
+const USER_STATUS_LABELS_FA: Record<UserStatus, string> = {
+  ACTIVE: "فعال",
+  INACTIVE: "غیرفعال",
+  SUSPENDED: "مسدود",
+  DELETED: "حذف‌شده",
+};
+
+const LEAGUE_SERIES_STATUS_LABELS_FA: Record<LeagueSeriesStatus, string> = {
+  ACTIVE: "فعال",
+  INACTIVE: "غیرفعال",
+};
+
+const SEASON_STATUS_OPTIONS = [
+  { value: "ACTIVE", label: "فعال" },
+  { value: "INACTIVE", label: "غیرفعال" },
+] as const;
+
+function getOrganizationStatuses(includeAll = false) {
+  const list = (Object.values(OrganizationStatus) as OrganizationStatus[]).map((value) => ({
     value,
     label: ORGANIZATION_STATUS_LABELS_FA[value],
   }));
+  return includeAll ? [{ value: "ALL", label: "همه" }, ...list] : list;
 }
 
-function getTeamStatuses() {
-  return (Object.values(TeamStatus) as TeamStatus[]).map((value) => ({
+function getTeamStatuses(includeAll = false) {
+  const list = (Object.values(TeamStatus) as TeamStatus[]).map((value) => ({
     value,
     label: TEAM_STATUS_LABELS_FA[value],
   }));
+  return includeAll ? [{ value: "ALL", label: "همه" }, ...list] : list;
 }
 
 function getTeamMemberRoles() {
   return (Object.values(TeamMemberRole) as TeamMemberRole[]).map((value) => ({
     value,
     label: TEAM_MEMBER_ROLE_LABELS_FA[value],
+  }));
+}
+
+function getUserStatuses() {
+  return (Object.values(UserStatus) as UserStatus[]).map((value) => ({
+    value,
+    label: USER_STATUS_LABELS_FA[value],
+  }));
+}
+
+function getSeasonStatuses() {
+  return SEASON_STATUS_OPTIONS.map((item) => ({ ...item }));
+}
+
+function getLeagueSeriesStatuses() {
+  return (Object.values(LeagueSeriesStatus) as LeagueSeriesStatus[]).map((value) => ({
+    value,
+    label: LEAGUE_SERIES_STATUS_LABELS_FA[value],
   }));
 }
 
@@ -282,6 +321,7 @@ async function getLeagueEditionsDropdown(query: AdminLeagueEditionDropdownQuery)
 interface AdminLeagueSeriesDropdownQuery {
   search?: string;
   ageCategoryId?: number;
+  status?: LeagueSeriesStatus;
   page: number;
   pageSize: number;
 }
@@ -291,6 +331,7 @@ async function getLeagueSeriesDropdown(query: AdminLeagueSeriesDropdownQuery) {
   const where: Prisma.LeagueSeriesWhereInput = {};
   if (query.search) where.name = { contains: query.search };
   if (query.ageCategoryId) where.ageCategoryId = query.ageCategoryId;
+  if (query.status) where.status = query.status;
 
   const [items, total] = await prisma.$transaction([
     prisma.leagueSeries.findMany({
@@ -301,6 +342,7 @@ async function getLeagueSeriesDropdown(query: AdminLeagueSeriesDropdownQuery) {
       select: {
         id: true,
         name: true,
+        status: true,
         ageCategoryId: true,
         ageCategory: { select: { name: true } },
       },
@@ -315,6 +357,7 @@ async function getLeagueSeriesDropdown(query: AdminLeagueSeriesDropdownQuery) {
         name: series.name,
         ageCategoryName: series.ageCategory.name,
       }),
+      status: series.status,
       ageCategoryId: series.ageCategoryId,
     })),
     total,
@@ -402,6 +445,9 @@ export default {
   getOrganizationStatuses,
   getTeamStatuses,
   getTeamMemberRoles,
+  getUserStatuses,
+  getSeasonStatuses,
+  getLeagueSeriesStatuses,
   getOrganizationsDropdown,
   getTeamsDropdown,
   getSeasonsDropdown,

@@ -62,6 +62,7 @@ export const adminLeagueSeriesDropdownQuerySchema = paginationQuerySchema.extend
     .positive()
     .openapi({ example: 1 })
     .optional(),
+  status: z.enum(["ACTIVE", "INACTIVE"]).optional().openapi({ example: "ACTIVE" }),
 });
 
 export const adminLeagueGroupsDropdownQuerySchema = paginationQuerySchema.extend({
