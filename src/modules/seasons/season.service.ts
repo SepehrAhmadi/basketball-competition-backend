@@ -65,11 +65,13 @@ async function listSeasons({ page, pageSize, includeInactive, isAdmin }: ListSea
   };
 }
 
-async function getSeasonById(seasonId: number, isAdmin = false) {
+async function getSeasonById(seasonId: number, canSeeInactive = false) {
   const season = await findOrFail(prisma.season, seasonId, messages.error.season.notFound);
-  if (!season.isActive && !isAdmin)
+  if (!season.isActive && !canSeeInactive)
     throw new AppError(404, messages.error.season.notFound);
-  return toJalaliResponse(isAdmin ? withUsage(season, await loadSeasonUsage(seasonId)) : season);
+  return toJalaliResponse(
+    canSeeInactive ? withUsage(season, await loadSeasonUsage(seasonId)) : season,
+  );
 }
 
 interface CreateSeasonInput {

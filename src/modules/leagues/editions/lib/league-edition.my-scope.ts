@@ -43,6 +43,7 @@ export function myEditionsWhere(
 ): Prisma.LeagueEditionWhereInput {
   return {
     status: filter.status ?? { not: "INACTIVE" },
+    series: { status: "ACTIVE" },
     ...(filter.seriesId !== undefined ? { seriesId: filter.seriesId } : {}),
     teams: { some: myLeagueTeamConditions(userId, actor) },
   };

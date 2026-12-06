@@ -123,7 +123,6 @@ async function listMyLeagueEditions(
     status: query.status,
     seriesId: query.seriesId,
   });
-  where.series = { status: "ACTIVE" };
 
   const [editions, total] = await prisma.$transaction([
     prisma.leagueEdition.findMany({

@@ -4,11 +4,7 @@ import apiResponse from "../../utils/apiResponse.ts";
 import seasonsService from "./season.service.ts";
 import { expandPermissions } from "../../shared/permissions.ts";
 
-function isAdmin(req: Request): boolean {
-  return req.adminLevel != null;
-}
-
-function canIncludeInactive(req: Request): boolean {
+export function canIncludeInactive(req: Request): boolean {
   return (
     req.adminLevel === "SUPER_ADMIN" ||
     (req.adminLevel === "ADMIN" &&
@@ -45,7 +41,7 @@ async function getSeason(req: Request, res: Response, next: NextFunction) {
   try {
     const season = await seasonsService.getSeasonById(
       Number(req.params.seasonId),
-      isAdmin(req),
+      canIncludeInactive(req),
     );
     return apiResponse.sendResponse(
       res,
