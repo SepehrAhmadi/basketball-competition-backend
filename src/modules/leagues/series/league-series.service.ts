@@ -1,4 +1,5 @@
 import prisma from "../../../config/db.config.ts";
+import type { Prisma } from "../../../prisma/generated/prisma/client.ts";
 import AppError from "../../../utils/appError.ts";
 import { messages } from "../../../language/message.ts";
 import type { Actor } from "../../../authz/actor.ts";
@@ -33,7 +34,11 @@ async function getPublicSeries(
       select: { id: true, name: true, startDate: true },
     }),
     prisma.leagueEdition.findMany({
-      where: { seriesId, ...publicEditionWhere(actor) },
+      where: {
+        seriesId,
+        ...publicEditionWhere(actor),
+        ageCategoryCutoff: { season: { isActive: true } },
+      },
       orderBy: [
         { ageCategoryCutoff: { season: { startDate: "desc" } } },
         { id: "desc" },
@@ -103,17 +108,53 @@ async function listPublicSeries(
     pageSize: number;
     search?: string;
     ageCategoryId?: number;
+    status?: "REGISTRATION" | "ACTIVE" | "FINISHED" | "NOT_HELD";
   },
   actor: Actor,
 ) {
-  const where = {
+  const seasons = await prisma.season.findMany({
+    where: { isActive: true },
+    orderBy: [{ startDate: "desc" }, { id: "desc" }],
+    select: { id: true, name: true },
+  });
+  const latestSeason = seasons[0] ?? null;
+
+  const editionPublicFilter = publicEditionWhere(actor);
+  let statusFilter: Prisma.LeagueSeriesWhereInput = {};
+  if (query.status) {
+    if (!latestSeason) {
+      statusFilter = query.status === "NOT_HELD" ? {} : { id: { in: [] } };
+    } else if (query.status === "NOT_HELD") {
+      statusFilter = {
+        editions: {
+          none: {
+            ...editionPublicFilter,
+            ageCategoryCutoff: { seasonId: latestSeason.id },
+          },
+        },
+      };
+    } else {
+      statusFilter = {
+        editions: {
+          some: {
+            ...editionPublicFilter,
+            status: query.status,
+            ageCategoryCutoff: { seasonId: latestSeason.id },
+          },
+        },
+      };
+    }
+  }
+
+  const where: Prisma.LeagueSeriesWhereInput = {
     ...publicSeriesWhere(actor),
     ...(query.search ? { name: { contains: query.search } } : {}),
     ...(query.ageCategoryId ? { ageCategoryId: query.ageCategoryId } : {}),
+    ...statusFilter,
   };
   const skip = (query.page - 1) * query.pageSize;
 
-  const [series, total, seasons] = await Promise.all([
+  const [series, total] = await Promise.all([
     prisma.leagueSeries.findMany({
       where,
       orderBy: [{ name: "asc" }, { id: "asc" }],
@@ -127,21 +168,18 @@ async function listPublicSeries(
       },
     }),
     prisma.leagueSeries.count({ where }),
-    prisma.season.findMany({
-      where: { isActive: true },
-      orderBy: [{ startDate: "desc" }, { id: "desc" }],
-      select: { id: true, name: true },
-    }),
   ]);
 
   const seriesIds = series.map((item) => item.id);
+  const activeSeasonEditionWhere: Prisma.LeagueEditionWhereInput = {
+    seriesId: { in: seriesIds },
+    ...editionPublicFilter,
+    ageCategoryCutoff: { season: { isActive: true } },
+  };
   const [editions, editionCounts] = seriesIds.length
     ? await Promise.all([
         prisma.leagueEdition.findMany({
-          where: {
-            seriesId: { in: seriesIds },
-            ...publicEditionWhere(actor),
-          },
+          where: activeSeasonEditionWhere,
           orderBy: [
             { ageCategoryCutoff: { season: { startDate: "desc" } } },
             { id: "desc" },
@@ -165,13 +203,12 @@ async function listPublicSeries(
         }),
         prisma.leagueEdition.groupBy({
           by: ["seriesId"],
-          where: { seriesId: { in: seriesIds }, ...publicEditionWhere(actor) },
+          where: activeSeasonEditionWhere,
           _count: { _all: true },
         }),
       ])
     : [[], []];
 
-  const latestSeason = seasons[0] ?? null;
   const editionsBySeries = new Map<number, (typeof editions)[number][]>();
   for (const edition of editions) {
     const rows = editionsBySeries.get(edition.seriesId) ?? [];
@@ -213,6 +250,7 @@ async function listPublicSeries(
           : null,
       }),
     ),
+    latestSeason,
     total,
     page: query.page,
     pageSize: query.pageSize,

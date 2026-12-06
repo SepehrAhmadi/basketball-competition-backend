@@ -49,8 +49,13 @@ export async function fetchLeagueTeamsPage(
   leagueEditionId: number,
   query: LeagueTeamsQuery,
   actor: Actor,
+  options?: { allowInactive?: boolean },
 ) {
-  const leagueEdition = await loadLeagueEditionContext(leagueEditionId, actor);
+  const leagueEdition = await loadLeagueEditionContext(
+    leagueEditionId,
+    actor,
+    options,
+  );
   const where = visibleLeagueTeamWhere(
     leagueEditionId,
     leagueEdition.status,
@@ -112,8 +117,13 @@ async function listEligibleTeams(
   leagueEditionId: number,
   query: EligibleTeamsQuery,
   actor: Actor,
+  options?: { allowInactive?: boolean },
 ) {
-  const leagueEdition = await loadLeagueEditionContext(leagueEditionId, actor);
+  const leagueEdition = await loadLeagueEditionContext(
+    leagueEditionId,
+    actor,
+    options,
+  );
   const search = query.search;
   const where: Prisma.TeamWhereInput = {
     status: "ACTIVE",
@@ -185,8 +195,13 @@ export async function createOrReactivateLeagueTeam(
   leagueEditionId: number,
   teamId: number,
   actor: Actor,
+  options?: { allowInactive?: boolean },
 ) {
-  const leagueEdition = await loadLeagueEditionContext(leagueEditionId, actor);
+  const leagueEdition = await loadLeagueEditionContext(
+    leagueEditionId,
+    actor,
+    options,
+  );
 
   const team = await prisma.team.findUnique({
     where: { id: teamId },
@@ -272,8 +287,13 @@ async function unregisterTeam(
   leagueEditionId: number,
   leagueTeamId: number,
   actor: Actor,
+  options?: { allowInactive?: boolean },
 ) {
-  const leagueEdition = await loadLeagueEditionContext(leagueEditionId, actor);
+  const leagueEdition = await loadLeagueEditionContext(
+    leagueEditionId,
+    actor,
+    options,
+  );
   const leagueTeam = await loadLeagueTeam(leagueEdition, leagueTeamId);
   await runReadCommittedTransaction(async (tx) => {
     await lockLeagueTeams(tx, [leagueTeamId]);

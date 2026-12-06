@@ -60,7 +60,7 @@ async function listSeasons({ page, pageSize, includeInactive, status, isAdmin }:
       where,
       skip: (page - 1) * pageSize,
       take: pageSize,
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ startDate: "desc" }, { id: "desc" }],
     }),
     prisma.season.count({ where }),
   ]);

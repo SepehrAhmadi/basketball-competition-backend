@@ -57,8 +57,13 @@ export async function fetchMembersPage(
   leagueTeamId: number,
   query: MembersQuery,
   actor: Actor,
+  options?: { allowInactive?: boolean },
 ) {
-  const leagueEdition = await loadLeagueEditionContext(leagueEditionId, actor);
+  const leagueEdition = await loadLeagueEditionContext(
+    leagueEditionId,
+    actor,
+    options,
+  );
   const leagueTeam = await loadLeagueTeam(leagueEdition, leagueTeamId);
   const where: Prisma.LeagueTeamMemberWhereInput = {
     leagueTeamId,
@@ -105,8 +110,13 @@ export async function fetchCandidatesPage(
   leagueTeamId: number,
   query: CandidatesQuery,
   actor: Actor,
+  options?: { allowInactive?: boolean },
 ) {
-  const leagueEdition = await loadLeagueEditionContext(leagueEditionId, actor);
+  const leagueEdition = await loadLeagueEditionContext(
+    leagueEditionId,
+    actor,
+    options,
+  );
   const leagueTeam = await loadLeagueTeam(leagueEdition, leagueTeamId);
   const access = await resolveLeagueTeamAccess(actor, leagueTeam, leagueEdition);
   if (access.rosterRole === null)
@@ -197,8 +207,13 @@ export async function persistAddedMembers(
   leagueTeamId: number,
   teamSeasonMemberIds: number[],
   actor: Actor,
+  options?: { allowInactive?: boolean },
 ) {
-  const leagueEdition = await loadLeagueEditionContext(leagueEditionId, actor);
+  const leagueEdition = await loadLeagueEditionContext(
+    leagueEditionId,
+    actor,
+    options,
+  );
   const leagueTeam = await loadLeagueTeam(leagueEdition, leagueTeamId);
   const access = await resolveLeagueTeamAccess(actor, leagueTeam, leagueEdition);
   assertRosterEditable(access, leagueEdition);
@@ -248,8 +263,13 @@ async function removeMember(
   leagueTeamId: number,
   memberId: number,
   actor: Actor,
+  options?: { allowInactive?: boolean },
 ) {
-  const leagueEdition = await loadLeagueEditionContext(leagueEditionId, actor);
+  const leagueEdition = await loadLeagueEditionContext(
+    leagueEditionId,
+    actor,
+    options,
+  );
   const leagueTeam = await loadLeagueTeam(leagueEdition, leagueTeamId);
   const access = await resolveLeagueTeamAccess(actor, leagueTeam, leagueEdition);
   assertRosterEditable(access, leagueEdition);

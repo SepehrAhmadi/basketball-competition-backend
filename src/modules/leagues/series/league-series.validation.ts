@@ -12,6 +12,14 @@ export const publicSeriesListQuerySchema = paginationQuerySchema.extend({
       "Series name contains. Arabic ي/ك are normalized to Persian ی/ک.",
   }),
   ageCategoryId: z.coerce.number().int().positive().optional().openapi({ example: 1 }),
+  status: z
+    .enum(["REGISTRATION", "ACTIVE", "FINISHED", "NOT_HELD"])
+    .optional()
+    .openapi({
+      example: "ACTIVE",
+      description:
+        "Filter series by their visible edition status in the latest active season (or NOT_HELD when absent).",
+    }),
 });
 
 export const mySeriesListQuerySchema = paginationQuerySchema.extend({});

@@ -63,6 +63,15 @@ export const addMembersSchema = z
 
 export const publicLeagueEditionListQuerySchema = paginationQuerySchema.extend({
   status: z.enum(["REGISTRATION", "ACTIVE", "FINISHED"]).optional(),
+  openRegistration: z
+    .enum(["true", "false"])
+    .transform((value) => value === "true")
+    .optional()
+    .openapi({
+      example: "true",
+      description:
+        "Limit to REGISTRATION editions whose rosterDeadline is null or today/future (Asia/Tehran).",
+    }),
   seasonId: z.coerce.number().int().positive().optional().openapi({ example: 1 }),
   seriesId: z.coerce.number().int().positive().optional().openapi({ example: 1 }),
   ageCategoryId: z.coerce

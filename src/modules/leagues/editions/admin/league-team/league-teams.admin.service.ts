@@ -48,6 +48,7 @@ async function listLeagueTeams(
     leagueEditionId,
     query,
     actor,
+    { allowInactive: true },
   );
   const idsWithGames = await loadLeagueTeamIdsWithGames(items.map((i) => i.id));
   const registerDecision = evaluateRegister(actor, leagueEdition, 0);
@@ -89,6 +90,7 @@ async function registerTeam(
     leagueEditionId,
     teamId,
     actor,
+    { allowInactive: true },
   );
   const decision = evaluateUnregister(actor, leagueEdition, team.organizationId, {
     hasGames: false,
@@ -110,6 +112,7 @@ async function listMembers(
     leagueTeamId,
     query,
     actor,
+    { allowInactive: true },
   );
   const rows = items.map((row) =>
     toAdminMemberItem(toLeagueTeamMemberRow(row)),
@@ -131,7 +134,9 @@ async function listCandidates(
   actor: Actor,
 ) {
   const { leagueEdition, access, members, total, otherUserIds } =
-    await fetchCandidatesPage(leagueEditionId, leagueTeamId, query, actor);
+    await fetchCandidatesPage(leagueEditionId, leagueTeamId, query, actor, {
+      allowInactive: true,
+    });
   const items = members.map((m) =>
     mapAdminCandidate(m, leagueEdition, otherUserIds),
   );
@@ -156,6 +161,7 @@ async function addMembers(
     leagueTeamId,
     teamSeasonMemberIds,
     actor,
+    { allowInactive: true },
   );
   return created.map((r) => toAdminMemberItem(toLeagueTeamMemberRow(r)));
 }

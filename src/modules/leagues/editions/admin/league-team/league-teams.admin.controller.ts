@@ -42,6 +42,7 @@ async function listEligible(req: Request, res: Response, next: NextFunction) {
       Number(req.params.editionId),
       query,
       asAdmin(req),
+      { allowInactive: true },
     );
     return apiResponse.sendResponse(
       res,
@@ -79,6 +80,7 @@ async function unregister(req: Request, res: Response, next: NextFunction) {
       Number(req.params.editionId),
       Number(req.params.leagueTeamId),
       asAdmin(req),
+      { allowInactive: true },
     );
     return apiResponse.sendResponse(
       res,
@@ -159,6 +161,7 @@ async function removeMember(req: Request, res: Response, next: NextFunction) {
       Number(req.params.leagueTeamId),
       Number(req.params.memberId),
       asAdmin(req),
+      { allowInactive: true },
     );
     return apiResponse.sendResponse(
       res,

@@ -22,6 +22,7 @@ export { LEAGUE_ROLE_ORDER };
 export async function loadLeagueEditionContext(
   editionId: number,
   actor: Actor,
+  options?: { allowInactive?: boolean },
 ): Promise<LeagueEditionContext> {
   const row = await prisma.leagueEdition.findUnique({
     where: { id: editionId },
@@ -43,7 +44,7 @@ export async function loadLeagueEditionContext(
     },
   });
   if (!row) throw new AppError(404, messages.error.leagueEdition.notFound);
-  if (!isEditionPubliclyVisible(row, actor))
+  if (!options?.allowInactive && !isEditionPubliclyVisible(row, actor))
     throw new AppError(404, messages.error.leagueEdition.notFound);
   return {
     id: row.id,

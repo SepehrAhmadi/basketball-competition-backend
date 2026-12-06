@@ -4,6 +4,7 @@ import { messages } from "../../../../language/message.ts";
 import type { Actor } from "../../../../authz/actor.ts";
 import type { Prisma } from "../../../../prisma/generated/prisma/client.ts";
 import getPublicFileUrl from "../../../../utils/getFileUrl.ts";
+import { tehranDayStart } from "../../../../utils/date.util.ts";
 import {
   editionSummarySelect,
   leagueEditionInclude,
@@ -29,6 +30,7 @@ export interface PublicLeagueEditionListQuery {
   page: number;
   pageSize: number;
   status?: "REGISTRATION" | "ACTIVE" | "FINISHED";
+  openRegistration?: boolean;
   seasonId?: number;
   ageCategoryId?: number;
   seriesId?: number;
@@ -42,6 +44,15 @@ async function listPublicLeagueEditions(
   // Reads use the stored status; promotion is owned by the background job.
   const filters: Prisma.LeagueEditionWhereInput[] = [publicEditionWhere(actor)];
   if (query.status) filters.push({ status: query.status });
+  if (query.openRegistration) {
+    filters.push({
+      status: "REGISTRATION",
+      OR: [
+        { rosterDeadline: null },
+        { rosterDeadline: { gte: tehranDayStart() } },
+      ],
+    });
+  }
   if (query.seriesId) filters.push({ seriesId: query.seriesId });
   if (query.seasonId || query.ageCategoryId) {
     filters.push({
