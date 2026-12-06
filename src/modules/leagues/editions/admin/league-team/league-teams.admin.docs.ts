@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { messages } from "../../../../../language/message.ts";
 import { registry } from "../../../../../swagger/registry.ts";
+import { paginatedResponseSchema } from "../../../../../shared/schemas.validation.ts";
 import { advisorySchema } from "../../../../../swagger/advisory.docs.ts";
 import {
   errorResponseSchema,
@@ -29,11 +30,9 @@ const leagueTeamSchema = leagueTeamItemSchema
   .extend({ unregisterLock: z.union([advisorySchema, z.null()]) })
   .openapi("AdminLeagueEditionTeam");
 
-const leagueTeamListDataSchema = z.object({
-  items: z.array(leagueTeamSchema),
-  total: z.number(),
-  page: z.number(),
-  pageSize: z.number(),
+const leagueTeamListDataSchema = paginatedResponseSchema(
+  leagueTeamSchema,
+).extend({
   registerLock: z.union([advisorySchema, z.null()]),
 });
 
@@ -41,12 +40,7 @@ const eligibleTeamSchema = baseEligibleTeamSchema
   .extend({})
   .openapi("AdminEligibleTeam");
 
-const eligibleTeamListDataSchema = z.object({
-  items: z.array(eligibleTeamSchema),
-  total: z.number(),
-  page: z.number(),
-  pageSize: z.number(),
-});
+const eligibleTeamListDataSchema = paginatedResponseSchema(eligibleTeamSchema);
 
 const memberSchema = baseLeagueMemberSchema
   .extend({
@@ -55,11 +49,7 @@ const memberSchema = baseLeagueMemberSchema
   })
   .openapi("AdminLeagueEditionMember");
 
-const memberListDataSchema = z.object({
-  items: z.array(memberSchema),
-  total: z.number(),
-  page: z.number(),
-  pageSize: z.number(),
+const memberListDataSchema = paginatedResponseSchema(memberSchema).extend({
   rosterLock: z.union([advisorySchema, z.null()]),
 });
 
@@ -71,13 +61,11 @@ const candidateSchema = baseLeagueCandidateSchema
   })
   .openapi("AdminLeagueEditionCandidate");
 
-const candidateListDataSchema = z.object({
-  items: z.array(candidateSchema),
-  total: z.number(),
-  page: z.number(),
-  pageSize: z.number(),
-  rosterLock: z.union([advisorySchema, z.null()]),
-});
+const candidateListDataSchema = paginatedResponseSchema(candidateSchema).extend(
+  {
+    rosterLock: z.union([advisorySchema, z.null()]),
+  },
+);
 
 const unauthorizedError = errorResponseSchema(401, "Unauthorized");
 const forbiddenError = errorResponseSchema(403, "Forbidden");
@@ -114,7 +102,7 @@ registry.registerPath({
       content: { "application/json": { schema: forbiddenError } },
     },
     "404": {
-      description: "League not found",
+      description: "League edition not found",
       content: {
         "application/json": {
           schema: errorResponseSchema(404, messages.error.leagueEdition.notFound),
@@ -150,7 +138,7 @@ registry.registerPath({
       content: { "application/json": { schema: forbiddenError } },
     },
     "404": {
-      description: "League not found",
+      description: "League edition not found",
       content: {
         "application/json": {
           schema: errorResponseSchema(404, messages.error.leagueEdition.notFound),
@@ -196,7 +184,7 @@ registry.registerPath({
       content: { "application/json": { schema: forbiddenError } },
     },
     "404": {
-      description: "League or team not found",
+      description: "League edition or team not found",
       content: {
         "application/json": {
           schema: errorResponseSchema(404, messages.error.leagueEdition.notFound),
@@ -204,7 +192,7 @@ registry.registerPath({
       },
     },
     "409": {
-      description: "Already registered, registration closed, or unregister from ACTIVE league forbidden",
+      description: "Already registered, registration closed, or unregister from ACTIVE league edition forbidden",
       content: { "application/json": { schema: conflictError } },
     },
   },
@@ -236,7 +224,7 @@ registry.registerPath({
       content: { "application/json": { schema: forbiddenError } },
     },
     "404": {
-      description: "Team not found in this league",
+      description: "Team not found in this league edition",
       content: { "application/json": { schema: leagueTeamNotFound } },
     },
     "409": {
@@ -273,7 +261,7 @@ registry.registerPath({
       content: { "application/json": { schema: forbiddenError } },
     },
     "404": {
-      description: "Team not found in this league",
+      description: "Team not found in this league edition",
       content: { "application/json": { schema: leagueTeamNotFound } },
     },
   },
@@ -305,7 +293,7 @@ registry.registerPath({
       content: { "application/json": { schema: forbiddenError } },
     },
     "404": {
-      description: "Team not found in this league",
+      description: "Team not found in this league edition",
       content: { "application/json": { schema: leagueTeamNotFound } },
     },
   },
@@ -394,7 +382,7 @@ registry.registerPath({
       },
     },
     "409": {
-      description: "Registration closed or removing the last player of a team in an ACTIVE league",
+      description: "Registration closed or removing the last player of a team in an ACTIVE league edition",
       content: { "application/json": { schema: conflictError } },
     },
   },

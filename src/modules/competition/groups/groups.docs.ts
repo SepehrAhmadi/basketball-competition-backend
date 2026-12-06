@@ -5,9 +5,9 @@ import {
   errorResponseSchema,
   successResponseSchema,
 } from "../../../swagger/helpers.ts";
-import { editionIdParamSchema } from "./admin/groups.admin.validation.ts";
+import { editionIdParamSchema } from "../../../shared/schemas.validation.ts";
 import { standingRowSchema } from "../standings/standings.docs.ts";
-import { editionSummarySchema } from "../../leagues/editions/edition-summary.docs.ts";
+import { editionSummarySchema } from "../../../swagger/edition-summary.docs.ts";
 
 const publicGroupTeamSchema = z
   .object({

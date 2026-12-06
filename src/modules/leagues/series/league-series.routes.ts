@@ -6,11 +6,7 @@ import {
   attachActor,
   optionalActor,
 } from "../../../middleware/auth/attachActor.middleware.ts";
-import {
-  mySeriesListQuerySchema,
-  publicSeriesListQuerySchema,
-  seriesIdParamSchema,
-} from "./league-series.validation.ts";
+import leagueSeriesValidation from "./league-series.validation.ts";
 import leagueSeriesController from "./league-series.controller.ts";
 
 const router = Router();
@@ -19,7 +15,7 @@ router.get(
   "/",
   optionalJWT,
   optionalActor,
-  validate(publicSeriesListQuerySchema, "query"),
+  validate(leagueSeriesValidation.publicSeriesListQuerySchema, "query"),
   leagueSeriesController.list,
 );
 
@@ -27,7 +23,7 @@ router.get(
   "/me",
   verifyJWT,
   attachActor,
-  validate(mySeriesListQuerySchema, "query"),
+  validate(leagueSeriesValidation.mySeriesListQuerySchema, "query"),
   leagueSeriesController.listMine,
 );
 
@@ -35,7 +31,7 @@ router.get(
   "/:seriesId",
   optionalJWT,
   optionalActor,
-  validate(seriesIdParamSchema, "params"),
+  validate(leagueSeriesValidation.seriesIdParamSchema, "params"),
   leagueSeriesController.getPublic,
 );
 

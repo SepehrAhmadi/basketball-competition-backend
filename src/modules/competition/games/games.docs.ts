@@ -10,7 +10,7 @@ import {
   editionIdParamSchema,
   gamesListQuerySchema,
 } from "./games.validation.ts";
-import { editionSummarySchema } from "../../leagues/editions/edition-summary.docs.ts";
+import { editionSummarySchema } from "../../../swagger/edition-summary.docs.ts";
 
 const publicNote =
   "Public endpoint. A Bearer token is optional. Ordered by `scheduledDate`, " +

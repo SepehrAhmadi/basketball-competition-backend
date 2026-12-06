@@ -5,11 +5,12 @@ import {
   errorResponseSchema,
   successResponseSchema,
 } from "../../../swagger/helpers.ts";
+import { paginatedResponseSchema } from "../../../shared/schemas.validation.ts";
 import { advisorySchema } from "../../../swagger/advisory.docs.ts";
 import {
   editionSummarySchema,
   leagueRoleEnumSchema,
-} from "./edition-summary.docs.ts";
+} from "../../../swagger/edition-summary.docs.ts";
 import {
   editionIdParamSchema,
   leagueTeamParamSchema,
@@ -85,12 +86,7 @@ export const leagueEditionSchema = z
   })
   .openapi("LeagueEdition");
 
-const leagueListDataSchema = z.object({
-  items: z.array(leagueEditionSchema),
-  total: z.number(),
-  page: z.number(),
-  pageSize: z.number(),
-});
+const leagueListDataSchema = paginatedResponseSchema(leagueEditionSchema);
 
 export const leagueTeamItemSchema = z
   .object({
@@ -120,12 +116,7 @@ export const leagueTeamItemSchema = z
   })
   .openapi("LeagueTeamItem");
 
-const leagueTeamListDataSchema = z.object({
-  items: z.array(leagueTeamItemSchema),
-  total: z.number(),
-  page: z.number(),
-  pageSize: z.number(),
-});
+const leagueTeamListDataSchema = paginatedResponseSchema(leagueTeamItemSchema);
 
 export const leagueMemberSchema = z
   .object({
@@ -140,11 +131,9 @@ export const leagueMemberSchema = z
   })
   .openapi("LeagueMember");
 
-const leagueMemberListDataSchema = z.object({
-  items: z.array(leagueMemberSchema),
-  total: z.number(),
-  page: z.number(),
-  pageSize: z.number(),
+const leagueMemberListDataSchema = paginatedResponseSchema(
+  leagueMemberSchema,
+).extend({
   can: leagueTeamCanSchema.optional(),
 });
 
@@ -182,12 +171,9 @@ export const leagueCandidateSchema = leagueMemberSchema
   })
   .openapi("LeagueCandidate");
 
-const leagueCandidateListDataSchema = z.object({
-  items: z.array(leagueCandidateSchema),
-  total: z.number(),
-  page: z.number(),
-  pageSize: z.number(),
-});
+const leagueCandidateListDataSchema = paginatedResponseSchema(
+  leagueCandidateSchema,
+);
 
 export const eligibleTeamSchema = z
   .object({
@@ -205,12 +191,7 @@ export const eligibleTeamSchema = z
   })
   .openapi("EligibleTeam");
 
-const eligibleTeamListDataSchema = z.object({
-  items: z.array(eligibleTeamSchema),
-  total: z.number(),
-  page: z.number(),
-  pageSize: z.number(),
-});
+const eligibleTeamListDataSchema = paginatedResponseSchema(eligibleTeamSchema);
 
 const myLeagueEditionSchema = z
   .object({
@@ -284,12 +265,7 @@ const leagueTeamDetailSchema = z
   })
   .openapi("LeagueTeamDetail");
 
-const myLeagueListDataSchema = z.object({
-  items: z.array(myLeagueEditionSchema),
-  total: z.number(),
-  page: z.number(),
-  pageSize: z.number(),
-});
+const myLeagueListDataSchema = paginatedResponseSchema(myLeagueEditionSchema);
 
 const unauthorizedError = errorResponseSchema(401, "Unauthorized");
 const forbiddenError = errorResponseSchema(403, "Forbidden");

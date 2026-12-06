@@ -116,7 +116,6 @@ async function remove(req: Request, res: Response, next: NextFunction) {
       res,
       200,
       messages.success.leagueEdition.deleted,
-      null,
     );
   } catch (error) {
     next(error);

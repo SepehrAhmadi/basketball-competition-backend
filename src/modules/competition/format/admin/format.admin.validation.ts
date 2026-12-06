@@ -1,7 +1,7 @@
 import "../../../../swagger/zod-extend.ts";
 import { z } from "zod";
 import { messages } from "../../../../language/message.ts";
-import { editionIdParamSchema } from "../../../leagues/editions/league-editions.validation.ts";
+import { editionIdParamSchema } from "../../../../shared/schemas.validation.ts";
 import {
   GROUP_ROUND_TYPE_VALUES,
   LEAGUE_FORMAT_VALUES,

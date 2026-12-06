@@ -1,5 +1,5 @@
 import prisma from "../../../../config/db.config.ts";
-import type { CompetitionTransactionClient } from "../../lib/competition.tx.ts";
+import type { TransactionClient } from "../../../../shared/transaction.ts";
 import type { Prisma } from "../../../../prisma/generated/prisma/client.ts";
 import type { GameStatus } from "../../../../prisma/generated/prisma/enums.ts";
 import {
@@ -103,7 +103,7 @@ const pairGameSelect = {
 export function loadPairGames(
   leagueEditionId: number,
   rows: { homeLeagueTeamId: number; awayLeagueTeamId: number }[],
-  client: typeof prisma | CompetitionTransactionClient = prisma,
+  client: typeof prisma | TransactionClient = prisma,
 ) {
   if (rows.length === 0) return Promise.resolve([]);
   const ids = [

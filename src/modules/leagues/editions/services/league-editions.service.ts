@@ -25,7 +25,7 @@ import { aggregateMyEditions } from "../lib/league-edition.my-aggregate.ts";
 import { leagueEditionPolicy, leagueTeamPolicy } from "../league-editions.policy.ts";
 import { isEditionPubliclyVisible, publicEditionWhere } from "../lib/league-edition.visibility.ts";
 
-interface PublicLeagueEditionListQuery {
+export interface PublicLeagueEditionListQuery {
   page: number;
   pageSize: number;
   status?: "REGISTRATION" | "ACTIVE" | "FINISHED";
@@ -40,24 +40,20 @@ async function listPublicLeagueEditions(
   actor: Actor,
 ) {
   // Reads use the stored status; promotion is owned by the background job.
-  const where: Prisma.LeagueEditionWhereInput = {
-    ...publicEditionWhere(actor),
-    ...(query.status ? { status: query.status } : {}),
-  };
-  if (query.seriesId) where.seriesId = query.seriesId;
+  const filters: Prisma.LeagueEditionWhereInput[] = [publicEditionWhere(actor)];
+  if (query.status) filters.push({ status: query.status });
+  if (query.seriesId) filters.push({ seriesId: query.seriesId });
   if (query.seasonId || query.ageCategoryId) {
-    where.ageCategoryCutoff = {
-      ...(query.seasonId ? { seasonId: query.seasonId } : {}),
-      ...(query.ageCategoryId ? { ageCategoryId: query.ageCategoryId } : {}),
-    };
+    filters.push({
+      ageCategoryCutoff: {
+        ...(query.seasonId ? { seasonId: query.seasonId } : {}),
+        ...(query.ageCategoryId ? { ageCategoryId: query.ageCategoryId } : {}),
+      },
+    });
   }
   const search = query.search?.trim();
-  if (search) {
-    where.series = {
-      ...(actor.isAdmin ? {} : { status: "ACTIVE" }),
-      name: { contains: search },
-    };
-  }
+  if (search) filters.push({ series: { name: { contains: search } } });
+  const where: Prisma.LeagueEditionWhereInput = { AND: filters };
 
   const [items, total] = await prisma.$transaction([
     prisma.leagueEdition.findMany({
@@ -107,7 +103,7 @@ async function getPublicLeagueEdition(editionId: number, actor: Actor) {
   };
 }
 
-interface MyLeagueEditionsQuery {
+export interface MyLeagueEditionsQuery {
   page: number;
   pageSize: number;
   status?: "REGISTRATION" | "ACTIVE" | "FINISHED";

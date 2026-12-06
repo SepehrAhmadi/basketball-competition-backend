@@ -14,8 +14,8 @@ Admin (`/admin/league-series`, `verifyJWT` + `verifyAdminLevel(ADMIN, SUPER_ADMI
 
 - `GET /` — paginated list; filters `search` (normalized name contains) and `ageCategoryId`. Items carry `logoUrl` (absolute URL), `ageCategory`, `editionsCount`, `status`, `deleteLock`, and `statusLock`.
 - `GET /:seriesId` — single series, including `logoUrl`.
-- `POST /` — multipart/form-data `{ name, ageCategoryId, logo?, removeLogo? }` (strict); unknown age category → 404, duplicate name within category → 409. If no logo is sent, `logoUrl` stays null.
-- `PUT /:seriesId` — multipart/form-data `{ name?, logo?, removeLogo? }` (strict); sending `ageCategoryId` → 400. New logo takes precedence over `removeLogo`; `removeLogo="true"` with no logo clears the logo; otherwise the existing logo is kept.
+- `POST /` — multipart/form-data `{ name, ageCategoryId, logo? }` (strict); unknown age category → 404, duplicate name within category → 409. If no logo is sent, `logoUrl` stays null.
+- `PUT /:seriesId` — multipart/form-data `{ name, logo?, removeLogo? }` (strict); `name` is required; sending `ageCategoryId` → 400. New logo takes precedence over `removeLogo`; `removeLogo="true"` with no logo clears the logo; otherwise the existing logo is kept.
 - `PATCH /:seriesId/status` — strict `{ status: "ACTIVE" | "INACTIVE" }`; deactivation returns 409 while any edition is `REGISTRATION` or `ACTIVE`. Creating editions in inactive series returns 409.
 - `DELETE /:seriesId` — allowed only with zero editions; otherwise 409. The logo file is removed from disk.
 

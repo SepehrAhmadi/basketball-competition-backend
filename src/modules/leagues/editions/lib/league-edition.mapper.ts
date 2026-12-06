@@ -345,21 +345,19 @@ type CandidateRow = {
   leagueMemberships: { id: number }[];
 };
 
-export interface CandidateExtras {
+export interface CandidateBaseExtras {
   selected: boolean;
   eligible: boolean;
   ineligibility: Advisory<IneligibilityReason> | null;
+}
+
+export interface PublicCandidateExtras extends CandidateBaseExtras {
   canToggle: boolean;
   toggleLock: Advisory<ToggleLockCode> | null;
 }
 
-/** Maps a roster candidate row; admin shape adds phone and birthDate. */
-export function toCandidateItem(
-  row: CandidateRow,
-  extras: CandidateExtras,
-  options: { admin: boolean },
-) {
-  const base = {
+function toCandidateBase(row: CandidateRow, extras: CandidateBaseExtras) {
+  return {
     leagueTeamMemberId: extras.selected ? row.leagueMemberships[0].id : null,
     teamSeasonMemberId: row.id,
     userId: row.userId,
@@ -371,18 +369,31 @@ export function toCandidateItem(
     selected: extras.selected,
     eligible: extras.eligible,
     ineligibility: extras.ineligibility,
+  };
+}
+
+/** Maps a roster candidate row for public/app consumers (includes toggle flags). */
+export function toPublicCandidateItem(
+  row: CandidateRow,
+  extras: PublicCandidateExtras,
+) {
+  return {
+    ...toCandidateBase(row, extras),
     canToggle: extras.canToggle,
     toggleLock: extras.toggleLock,
   };
-  if (options.admin) {
-    const { canToggle: _canToggle, toggleLock: _toggleLock, ...adminBase } = base;
-    return {
-      ...adminBase,
-      phone: row.user.phone,
-      birthDate: gregorianToJalali(row.user.birthDate),
-    };
-  }
-  return base;
+}
+
+/** Maps a roster candidate row for admin consumers (adds phone and birthDate). */
+export function toAdminCandidateItem(
+  row: CandidateRow,
+  extras: CandidateBaseExtras,
+) {
+  return {
+    ...toCandidateBase(row, extras),
+    phone: row.user.phone,
+    birthDate: gregorianToJalali(row.user.birthDate),
+  };
 }
 
 

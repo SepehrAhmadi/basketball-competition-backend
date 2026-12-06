@@ -8,8 +8,9 @@ import {
   unwrap,
   type CompetitionEdition,
 } from "../../lib/competition.access.ts";
-import { competitionTransaction } from "../../lib/competition.tx.ts";
-import { lockGroups, lockLeagueTeams } from "../../lib/competition.locks.ts";
+import { runReadCommittedTransaction } from "../../../../shared/transaction.ts";
+import { lockGroups } from "../../lib/competition.locks.ts";
+import { lockLeagueTeams } from "../../../leagues/editions/lib/league-edition.locks.ts";
 import {
   buildResultData,
   evaluateGameActions,
@@ -179,7 +180,7 @@ async function createGame(leagueEditionId: number, input: CreateGameInput) {
 
   let result: { created: GameRow; existingPair: PairGame[] };
   try {
-    result = await competitionTransaction(async (tx) => {
+    result = await runReadCommittedTransaction(async (tx) => {
       await lockLeagueTeams(tx, [input.homeLeagueTeamId, input.awayLeagueTeamId]);
       const activeTeamCount = await tx.leagueTeam.count({
         where: {

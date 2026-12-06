@@ -10,7 +10,7 @@ import {
   updateFormatSchema,
 } from "./format.admin.validation.ts";
 import { advisorySchema } from "../../../../swagger/advisory.docs.ts";
-import { editionSummarySchema } from "../../../leagues/editions/edition-summary.docs.ts";
+import { editionSummarySchema } from "../../../../swagger/edition-summary.docs.ts";
 
 const leagueFormatSchema = z
   .object({

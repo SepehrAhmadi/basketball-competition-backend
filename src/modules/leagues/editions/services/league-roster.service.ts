@@ -7,14 +7,13 @@ import {
   memberInclude,
   memberOrderBy,
   teamSeasonMemberOrderBy,
-  toAdminMemberItem,
   toLeagueTeamMemberRow,
   toPublicMemberItem,
 } from "../lib/league-edition.mapper.ts";
 import {
   buildCandidateFilters,
   candidateInclude,
-  mapCandidate,
+  mapPublicCandidate,
   paginateSelectedFirst,
   type CandidatesQuery,
 } from "../lib/league-edition.candidates.ts";
@@ -40,7 +39,6 @@ import {
   rosterRowPolicy,
   throwDenial,
 } from "../league-editions.policy.ts";
-import { buildDenialLock } from "../lib/league-edition.advisories.ts";
 
 /** Identity → status → window, using the role-specific rule. */
 function assertRosterEditable(access: LeagueTeamAccess, leagueEdition: LeagueEditionContext) {
@@ -48,18 +46,17 @@ function assertRosterEditable(access: LeagueTeamAccess, leagueEdition: LeagueEdi
   if (!result.allowed) throwDenial(result.reason);
 }
 
-interface MembersQuery {
+export interface MembersQuery {
   page: number;
   pageSize: number;
   role?: "COACH" | "PLAYER";
 }
 
-async function listMembers(
+export async function fetchMembersPage(
   leagueEditionId: number,
   leagueTeamId: number,
   query: MembersQuery,
   actor: Actor,
-  options: { admin: boolean },
 ) {
   const leagueEdition = await loadLeagueEditionContext(leagueEditionId, actor);
   const leagueTeam = await loadLeagueTeam(leagueEdition, leagueTeamId);
@@ -80,32 +77,34 @@ async function listMembers(
     prisma.leagueTeamMember.count({ where }),
   ]);
 
-  const rows = items.map((row) =>
-    options.admin
-      ? toAdminMemberItem(toLeagueTeamMemberRow(row))
-      : toPublicMemberItem(toLeagueTeamMemberRow(row)),
-  );
   const access = await resolveLeagueTeamAccess(actor, leagueTeam, leagueEdition);
-  if (options.admin) {
-    const decision = evaluateRosterEdit(access, leagueEdition);
-    return {
-      items: rows,
-      total,
-      page: query.page,
-      pageSize: query.pageSize,
-      rosterLock: buildDenialLock(decision.allowed ? null : decision.reason),
-    };
-  }
+  return { leagueEdition, items, total, access };
+}
+
+async function listMembers(
+  leagueEditionId: number,
+  leagueTeamId: number,
+  query: MembersQuery,
+  actor: Actor,
+) {
+  const { leagueEdition, items, total, access } = await fetchMembersPage(
+    leagueEditionId,
+    leagueTeamId,
+    query,
+    actor,
+  );
+  const rows = items.map((row) =>
+    toPublicMemberItem(toLeagueTeamMemberRow(row)),
+  );
   const can = leagueTeamPolicy(leagueEdition, access);
   return { items: rows, total, page: query.page, pageSize: query.pageSize, can };
 }
 
-async function listCandidates(
+export async function fetchCandidatesPage(
   leagueEditionId: number,
   leagueTeamId: number,
   query: CandidatesQuery,
   actor: Actor,
-  options: { admin: boolean },
 ) {
   const leagueEdition = await loadLeagueEditionContext(leagueEditionId, actor);
   const leagueTeam = await loadLeagueTeam(leagueEdition, leagueTeamId);
@@ -176,29 +175,28 @@ async function listCandidates(
     playerUserIds,
   );
 
-  const items = members.map((m) =>
-    mapCandidate(m, leagueEdition, access, otherUserIds, options),
-  );
+  return { leagueEdition, access, members, total, otherUserIds };
+}
 
-  if (options.admin) {
-    const decision = evaluateRosterEdit(access, leagueEdition);
-    return {
-      items,
-      total,
-      page: query.page,
-      pageSize: query.pageSize,
-      rosterLock: buildDenialLock(decision.allowed ? null : decision.reason),
-    };
-  }
+async function listCandidates(
+  leagueEditionId: number,
+  leagueTeamId: number,
+  query: CandidatesQuery,
+  actor: Actor,
+) {
+  const { leagueEdition, access, members, total, otherUserIds } =
+    await fetchCandidatesPage(leagueEditionId, leagueTeamId, query, actor);
+  const items = members.map((m) =>
+    mapPublicCandidate(m, leagueEdition, access, otherUserIds),
+  );
   return { items, total, page: query.page, pageSize: query.pageSize };
 }
 
-async function addMembers(
+export async function persistAddedMembers(
   leagueEditionId: number,
   leagueTeamId: number,
   teamSeasonMemberIds: number[],
   actor: Actor,
-  options: { admin: boolean } = { admin: false },
 ) {
   const leagueEdition = await loadLeagueEditionContext(leagueEditionId, actor);
   const leagueTeam = await loadLeagueTeam(leagueEdition, leagueTeamId);
@@ -213,21 +211,36 @@ async function addMembers(
     access,
     leagueEdition,
   );
-  await assertPlayersEligible(rows, leagueEditionId, leagueTeamId, leagueEdition.minBirthDate);
+  await assertPlayersEligible(
+    rows,
+    leagueEditionId,
+    leagueTeamId,
+    leagueEdition.minBirthDate,
+  );
 
   try {
-    const created = await persistRosterRows(leagueTeamId, ids);
-    return created.map((r) =>
-      options.admin
-        ? toAdminMemberItem(toLeagueTeamMemberRow(r))
-        : toPublicMemberItem(toLeagueTeamMemberRow(r)),
-    );
+    return await persistRosterRows(leagueTeamId, ids);
   } catch (err: unknown) {
     if (err instanceof AppError) throw err;
     if ((err as { code?: string })?.code === "P2002")
       throw new AppError(409, messages.error.leagueRoster.alreadyInRoster);
     throw err;
   }
+}
+
+async function addMembers(
+  leagueEditionId: number,
+  leagueTeamId: number,
+  teamSeasonMemberIds: number[],
+  actor: Actor,
+) {
+  const created = await persistAddedMembers(
+    leagueEditionId,
+    leagueTeamId,
+    teamSeasonMemberIds,
+    actor,
+  );
+  return created.map((r) => toPublicMemberItem(toLeagueTeamMemberRow(r)));
 }
 
 async function removeMember(

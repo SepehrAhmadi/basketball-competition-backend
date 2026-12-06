@@ -8,7 +8,7 @@ import {
 } from "../../lib/competition.access.ts";
 import { isLeagueFinished } from "../../../leagues/editions/lib/league-edition.rules.ts";
 import { gameInclude } from "./games.queries.ts";
-import type { CompetitionTransactionClient } from "../../lib/competition.tx.ts";
+import type { TransactionClient } from "../../../../shared/transaction.ts";
 import {
   getGamesLockReason,
   type GameAction,
@@ -72,7 +72,7 @@ export async function loadRescheduleSource(
   rescheduledFromGameId: number,
   homeLeagueTeamId: number,
   awayLeagueTeamId: number,
-  client: typeof prisma | CompetitionTransactionClient = prisma,
+  client: typeof prisma | TransactionClient = prisma,
 ) {
   const source = await client.game.findFirst({
     where: { id: rescheduledFromGameId, leagueEditionId },

@@ -7,7 +7,7 @@ import {
 } from "../../../../swagger/helpers.ts";
 import { advisorySchema } from "../../../../swagger/advisory.docs.ts";
 import { standingRowSchema } from "../../standings/standings.docs.ts";
-import { editionSummarySchema } from "../../../leagues/editions/edition-summary.docs.ts";
+import { editionSummarySchema } from "../../../../swagger/edition-summary.docs.ts";
 import {
   createGroupSchema,
   groupParamSchema,

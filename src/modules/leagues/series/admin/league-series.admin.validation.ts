@@ -59,7 +59,6 @@ export const createLeagueSeriesSchema = z
       .int()
       .positive()
       .openapi({ example: 1 }),
-    removeLogo: removeLogoField,
   })
   .strict();
 

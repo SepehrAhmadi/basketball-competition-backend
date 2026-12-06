@@ -8,10 +8,8 @@ import type { Actor } from "../../authz/actor.ts";
 import { assertAllowed } from "../../authz/assert.ts";
 import type { Prisma } from "../../prisma/generated/prisma/client.ts";
 import { organizationPolicy } from "../organizations/organizations.policy.ts";
-import {
-  syncHeadCoachToRegistrationLeagues,
-  type TransactionClient,
-} from "../leagues/editions/lib/league-edition.head-coach-sync.ts";
+import type { TransactionClient } from "../../shared/transaction.ts";
+import { syncHeadCoachToRegistrationLeagues } from "../leagues/editions/lib/league-edition.head-coach-sync.ts";
 import { ROSTER_LOCKING_LEAGUE_STATUSES } from "../leagues/editions/lib/league-edition.rules.ts";
 import {
   teamPolicy,

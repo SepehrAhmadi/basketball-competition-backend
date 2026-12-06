@@ -20,9 +20,12 @@ import {
   loadGroupsEdition,
   loadRemovalContext,
 } from "../lib/groups.access.ts";
-import { competitionTransaction } from "../../lib/competition.tx.ts";
-import type { CompetitionTransactionClient } from "../../lib/competition.tx.ts";
-import { lockGroups, lockLeagueTeams } from "../../lib/competition.locks.ts";
+import {
+  runReadCommittedTransaction,
+  type TransactionClient,
+} from "../../../../shared/transaction.ts";
+import { lockGroups } from "../../lib/competition.locks.ts";
+import { lockLeagueTeams } from "../../../leagues/editions/lib/league-edition.locks.ts";
 import { toGroupItem, toGroupTeamItem } from "../lib/groups.mapper.ts";
 import { toEditionSummary } from "../../../leagues/editions/lib/league-edition.mapper.ts";
 import { buildGroupsStandings } from "../../standings/lib/standings.build.ts";
@@ -173,7 +176,7 @@ async function createGroup(
 
 async function assertGroupHasNoGames(
   groupId: number,
-  client: typeof prisma | CompetitionTransactionClient = prisma,
+  client: typeof prisma | TransactionClient = prisma,
 ): Promise<void> {
   const gameCount = await client.game.count({ where: { groupId } });
   if (gameCount > 0)
@@ -287,7 +290,7 @@ async function assignTeam(
   const { leagueEdition } = await loadAssignmentContext(leagueEditionId, groupId, leagueTeamId);
   let assignment: { changed: boolean; previousGroupId: number | null };
   try {
-    assignment = await competitionTransaction(async (tx) => {
+    assignment = await runReadCommittedTransaction(async (tx) => {
       await lockLeagueTeams(tx, [leagueTeamId]);
       const activeCount = await tx.leagueTeam.count({
         where: { id: leagueTeamId, leagueEditionId, status: "ACTIVE" },
@@ -360,7 +363,7 @@ async function removeTeam(
   leagueTeamId: number,
 ) {
   const { leagueEdition } = await loadRemovalContext(leagueEditionId, groupId);
-  await competitionTransaction(async (tx) => {
+  await runReadCommittedTransaction(async (tx) => {
     await lockLeagueTeams(tx, [leagueTeamId]);
     await lockGroups(tx, [groupId]);
     await assertGroupHasNoGames(groupId, tx);

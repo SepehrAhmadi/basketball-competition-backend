@@ -5,6 +5,7 @@ import {
   errorResponseSchema,
   successResponseSchema,
 } from "../../../../swagger/helpers.ts";
+import { paginatedResponseSchema } from "../../../../shared/schemas.validation.ts";
 import { advisorySchema } from "../../../../swagger/advisory.docs.ts";
 import {
   adminLeagueSeriesListQuerySchema,
@@ -32,13 +33,12 @@ const createSeriesRequestSchema = z
     name: z.string().openapi({ example: "ستارگان" }),
     ageCategoryId: z.number().openapi({ example: 3 }),
     logo: seriesLogoField.optional(),
-    removeLogo: removeLogoDocField,
   })
   .openapi("CreateLeagueSeriesRequest");
 
 const updateSeriesRequestSchema = z
   .object({
-    name: z.string().optional().openapi({ example: "ستارگان" }),
+    name: z.string().openapi({ example: "ستارگان" }),
     logo: seriesLogoField.optional(),
     removeLogo: removeLogoDocField,
   })
@@ -68,12 +68,7 @@ const adminSeriesSchema = z
   })
   .openapi("AdminLeagueSeries");
 
-const seriesListDataSchema = z.object({
-  items: z.array(adminSeriesSchema),
-  total: z.number(),
-  page: z.number(),
-  pageSize: z.number(),
-});
+const seriesListDataSchema = paginatedResponseSchema(adminSeriesSchema);
 
 const unauthorizedError = errorResponseSchema(401, "Unauthorized");
 const forbiddenError = errorResponseSchema(403, "Forbidden");
@@ -144,7 +139,7 @@ registry.registerPath({
   tags: ["Admin - League Series"],
   summary: "Create a league series (admin)",
   description:
-    "Accepts multipart/form-data with series fields plus an optional logo image file field named `logo` and an optional `removeLogo` text field (\"true\"/\"false\"). If no logo is sent, logoUrl stays null.",
+    "Accepts multipart/form-data with series fields plus an optional logo image file field named `logo`. If no logo is sent, logoUrl stays null.",
   request: {
     body: { content: { "multipart/form-data": { schema: createSeriesRequestSchema } } },
   },

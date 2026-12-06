@@ -1,11 +1,11 @@
 import "../../../swagger/zod-extend.ts";
 import { z } from "zod";
 import {
+  editionIdParamSchema,
   optionalSearchSchema,
   paginationQuerySchema,
 } from "../../../shared/schemas.validation.ts";
 import { jalaliToGregorian } from "../../../utils/date.util.ts";
-import { editionIdParamSchema } from "../../leagues/editions/league-editions.validation.ts";
 import { GAME_STATUS_VALUES } from "./lib/games.rules.ts";
 
 export { editionIdParamSchema };

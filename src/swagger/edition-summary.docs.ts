@@ -1,4 +1,4 @@
-import "../../../swagger/zod-extend.ts";
+import "./zod-extend.ts";
 import { z } from "zod";
 
 export const leagueRoleEnumSchema = z

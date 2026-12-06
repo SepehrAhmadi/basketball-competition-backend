@@ -1,9 +1,11 @@
 import "../../../../swagger/zod-extend.ts";
 import { z } from "zod";
 import { messages } from "../../../../language/message.ts";
-import { paginationQuerySchema } from "../../../../shared/schemas.validation.ts";
+import {
+  editionIdParamSchema,
+  paginationQuerySchema,
+} from "../../../../shared/schemas.validation.ts";
 import { normalizePersianText } from "../../../../utils/persian.util.ts";
-import { editionIdParamSchema } from "../../../leagues/editions/league-editions.validation.ts";
 
 export { editionIdParamSchema };
 

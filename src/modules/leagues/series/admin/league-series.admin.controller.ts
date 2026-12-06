@@ -44,7 +44,6 @@ async function create(req: Request, res: Response, next: NextFunction) {
     const input = (req.validatedBody ?? req.body) as {
       name: string;
       ageCategoryId: number;
-      removeLogo?: boolean;
     };
     const leagueSeries = await leagueSeriesAdminService.createSeries(
       input,
@@ -90,7 +89,6 @@ async function remove(req: Request, res: Response, next: NextFunction) {
       res,
       200,
       messages.success.leagueSeries.deleted,
-      null,
     );
   } catch (error) {
     next(error);

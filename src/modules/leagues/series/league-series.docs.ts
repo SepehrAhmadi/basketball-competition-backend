@@ -6,23 +6,12 @@ import {
   successResponseSchema,
 } from "../../../swagger/helpers.ts";
 import { paginatedResponseSchema } from "../../../shared/schemas.validation.ts";
-import { leagueRoleEnumSchema } from "../editions/edition-summary.docs.ts";
+import { leagueRoleEnumSchema } from "../../../swagger/edition-summary.docs.ts";
 import {
   mySeriesListQuerySchema,
   publicSeriesListQuerySchema,
   seriesIdParamSchema,
 } from "./league-series.validation.ts";
-
-export const leagueSeriesSummarySchema = z
-  .object({
-    id: z.number().openapi({ example: 1 }),
-    name: z.string().openapi({ example: "ستارگان" }),
-    logoUrl: z.string().nullable().openapi({
-      example: "/uploads/league-series/series-1.png",
-      description: "Absolute public URL built from BASE_URL",
-    }),
-  })
-  .openapi("LeagueSeriesSummary");
 
 const seasonSchema = z.object({
   id: z.number(),
@@ -179,12 +168,9 @@ const myLeagueSeriesItemSchema = z
   })
   .openapi("MyLeagueSeries");
 
-const myLeagueSeriesListDataSchema = z.object({
-  items: z.array(myLeagueSeriesItemSchema),
-  total: z.number().openapi({ example: 2 }),
-  page: z.number().openapi({ example: 1 }),
-  pageSize: z.number().openapi({ example: 20 }),
-});
+const myLeagueSeriesListDataSchema = paginatedResponseSchema(
+  myLeagueSeriesItemSchema,
+);
 
 registry.registerPath({
   method: "get",

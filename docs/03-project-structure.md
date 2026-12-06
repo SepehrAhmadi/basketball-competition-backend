@@ -9,10 +9,10 @@ src/
 ├── middleware/             # see 05-middleware.md (auth/*, validate, errorHandler, upload/*)
 ├── authz/                  # Actor loader types + assertAllowed (see 09-authorization.md)
 ├── utils/                  # see 06-utilities.md
-├── shared/                 # PERMISSION_CATALOG + id/pagination schemas + Advisory
+├── shared/                 # PERMISSION_CATALOG, shared Zod schemas (id/editionId/pagination/search), Advisory, transaction.ts
 ├── types/express/          # Request augmentation (userId, roles, adminLevel, permissions, actor, validated*)
 ├── language/message.ts     # central Persian messages
-├── swagger/                # registry, helpers, zod-extend, doc aggregation
+├── swagger/                # registry, helpers, zod-extend, shared docs (advisory, edition-summary), doc aggregation
 ├── prisma/schema.prisma    # 20 models, enums (see 04-data-model.md)
 └── modules/
     ├── age-categories/admin/age-categories|age-category-cutoffs/  # admin-only category + cutoff CRUD
@@ -27,8 +27,8 @@ src/
     │   │   └── admin/        # league-series.admin.*
     │   └── editions/         # one season of a series (/league-editions, /admin/league-editions)
     │       ├── services/     # league-editions, league-teams, league-roster
-    │       ├── lib/          # league-edition.{access,advisories,candidates,head-coach-sync,lifecycle,mapper,players,roster-writes,rules,types}
-    │       └── admin/        # nested admin folders: edition/ and league-team/
+    │       ├── lib/          # league-edition.{access,advisories,candidates,head-coach-sync,lifecycle,locks,mapper,my-aggregate,my-scope,players,roster-writes,rules,types,visibility} (+ rules test)
+    │       └── admin/        # nested admin folders: edition/ and league-team/ (incl. league-teams.admin.service.ts)
     ├── organizations/      # org CRUD + logos + managers + admin/ (restore, status filter)
     ├── people/auth|user (with user/admin)|players|coaches|referees/
     ├── seasons/            # season lifecycle

@@ -23,3 +23,9 @@ export const seriesIdParamSchema = z.object({
     .positive()
     .openapi({ example: 1 }),
 });
+
+export default {
+  publicSeriesListQuerySchema,
+  mySeriesListQuerySchema,
+  seriesIdParamSchema,
+};

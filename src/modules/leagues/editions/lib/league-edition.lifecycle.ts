@@ -1,6 +1,4 @@
 import prisma from "../../../../config/db.config.ts";
-import AppError from "../../../../utils/appError.ts";
-import { messages } from "../../../../language/message.ts";
 import { tehranDayStart } from "../../../../utils/date.util.ts";
 import {
   evaluateActiveRequirements,
@@ -58,18 +56,6 @@ export function initialStatusForDeadline(
   return isRosterWindowOpen(rosterDeadline, now) ? "REGISTRATION" : "INACTIVE";
 }
 
-/** Guard for manual transitions into REGISTRATION: a today-or-future deadline is required. */
-export function assertRegistrationAllowed(
-  rosterDeadline: Date | null,
-  now = new Date(),
-): void {
-  if (!rosterDeadline || !isRosterWindowOpen(rosterDeadline, now)) {
-    throw new AppError(
-      409,
-      messages.error.leagueEdition.registrationRequiresValidDeadline,
-    );
-  }
-}
 /**
  * Promotes every REGISTRATION league whose deadline passed and whose ACTIVE
  * requirements hold. Batched: one query for expired leagues, one query for

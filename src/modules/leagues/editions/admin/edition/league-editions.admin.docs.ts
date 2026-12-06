@@ -13,6 +13,7 @@ import {
   updateLeagueEditionStatusSchema,
 } from "./league-editions.admin.validation.ts";
 import { leagueEditionSchema as baseLeagueSchema } from "../../league-editions.docs.ts";
+import { paginatedResponseSchema } from "../../../../../shared/schemas.validation.ts";
 import { advisorySchema } from "../../../../../swagger/advisory.docs.ts";
 
 const editionLockSchema = z.union([advisorySchema, z.null()]);
@@ -38,12 +39,7 @@ const leagueEditionSchema = baseLeagueSchema
   })
   .openapi("AdminLeagueEdition");
 
-const leagueListDataSchema = z.object({
-  items: z.array(leagueEditionSchema),
-  total: z.number(),
-  page: z.number(),
-  pageSize: z.number(),
-});
+const leagueListDataSchema = paginatedResponseSchema(leagueEditionSchema);
 
 const unauthorizedError = errorResponseSchema(401, "Unauthorized");
 const forbiddenError = errorResponseSchema(403, "Forbidden");
@@ -58,7 +54,7 @@ registry.registerPath({
   request: { query: adminLeagueEditionListQuerySchema },
   responses: {
     "200": {
-      description: "Leagues fetched",
+      description: "League editions fetched",
       content: {
         "application/json": {
           schema: successResponseSchema(leagueListDataSchema, {
@@ -82,11 +78,11 @@ registry.registerPath({
   method: "get",
   path: "/admin/league-editions/{editionId}",
   tags: ["Admin - League Editions"],
-  summary: "Get a single league (admin)",
+  summary: "Get a single league edition (admin)",
   request: { params: editionIdParamSchema },
   responses: {
     "200": {
-      description: "League found",
+      description: "League edition found",
       content: {
         "application/json": {
           schema: successResponseSchema(leagueEditionSchema, {
@@ -104,7 +100,7 @@ registry.registerPath({
       content: { "application/json": { schema: forbiddenError } },
     },
     "404": {
-      description: "League not found",
+      description: "League edition not found",
       content: {
         "application/json": {
           schema: errorResponseSchema(404, messages.error.leagueEdition.notFound),
@@ -187,8 +183,7 @@ registry.registerPath({
   tags: ["Admin - League Editions"],
   summary: "Update a league edition (admin)",
   description:
-    "Body is strict: `seriesId`, `seasonId`, `name` and `ageCategoryCutoffId` are rejected (400). " +
-    "A FINISHED edition cannot be edited.",
+    "Body is strict: `seriesId`, `seasonId`, `name` and `ageCategoryCutoffId` are rejected (400).",
   request: {
     params: editionIdParamSchema,
     body: {
@@ -253,7 +248,7 @@ registry.registerPath({
   },
   responses: {
     "200": {
-      description: "League status updated",
+      description: "League edition status updated",
       content: {
         "application/json": {
           schema: successResponseSchema(leagueEditionSchema, {
@@ -271,7 +266,7 @@ registry.registerPath({
       content: { "application/json": { schema: forbiddenError } },
     },
     "404": {
-      description: "League not found",
+      description: "League edition not found",
       content: {
         "application/json": {
           schema: errorResponseSchema(404, messages.error.leagueEdition.notFound),
@@ -297,7 +292,7 @@ registry.registerPath({
   request: { params: editionIdParamSchema },
   responses: {
     "200": {
-      description: "League deleted",
+      description: "League edition deleted",
       content: {
         "application/json": {
           schema: successResponseSchema(z.null(), {
@@ -315,7 +310,7 @@ registry.registerPath({
       content: { "application/json": { schema: forbiddenError } },
     },
     "404": {
-      description: "League not found",
+      description: "League edition not found",
       content: {
         "application/json": {
           schema: errorResponseSchema(404, messages.error.leagueEdition.notFound),

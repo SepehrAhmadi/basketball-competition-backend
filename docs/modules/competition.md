@@ -115,11 +115,11 @@ player stats under the same parent folder.
   editable, but assign, move, remove and delete return 409 `group.hasGames`.
   Re-assigning a team to the group it already belongs to is idempotent and is
   not blocked by the group lock.
-- Row locks: competition writes use `competitionTransaction` at `READ
+- Row locks: competition writes use `runReadCommittedTransaction` (`src/shared/transaction.ts`) at `READ
   COMMITTED`; the global lock order is `league_teams` → `league_groups`.
-  `assignTeam` first locks the league-team row with `lockLeagueTeams`, verifies
+  `assignTeam` first locks the league-team row with `lockLeagueTeams` (`leagues/editions/lib/league-edition.locks.ts`), verifies
   it is still ACTIVE, reads the current membership, then locks the union of the
-  target and current groups with `lockGroups` (ids sorted), re-reads membership,
+  target and current groups with `lockGroups` (`competition/lib/competition.locks.ts`, ids sorted), re-reads membership,
   and if the team moved in between throws 409 `teamAssignConflict` (the client
   retries with fresh state); otherwise it checks `hasGames` and upserts.
   `createGame` first locks both league-team rows and verifies they remain ACTIVE,
@@ -154,10 +154,12 @@ player stats under the same parent folder.
 
 ## Relationships with other modules
 
-- → `leagues`: one-way dependency. `competition` imports `leagues` helpers
-  (e.g. `leagueIdParamSchema`) and reads/writes the `League` row. `leagues`
-  never imports `competition`; it only exposes the new columns in its own
-  response through its own mapper.
+- → `leagues`: one-way dependency. `competition` imports `leagues/editions/lib/*`
+  helpers (`league-edition.locks.ts`, `league-edition.mapper.ts`, `league-edition.rules.ts`),
+  shared param schemas from `src/shared/schemas.validation.ts` (`editionIdParamSchema`),
+  and shared OpenAPI schemas from `src/swagger/edition-summary.docs.ts`, and reads/writes
+  the `LeagueEdition` row. `leagues` never imports `competition`; it only exposes the
+  competition columns in its own response through its own mapper.
 - Chain (one-way): `format ← groups ← games ← standings ← brackets`.
   Game/group-existence checks use direct Prisma queries so `format` never
   imports from `games` or `groups`; `groups` imports format rules and league

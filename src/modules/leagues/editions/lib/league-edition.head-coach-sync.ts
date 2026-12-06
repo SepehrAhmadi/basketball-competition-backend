@@ -1,8 +1,4 @@
-import prisma from "../../../../config/db.config.ts";
-
-export type TransactionClient = Parameters<
-  Parameters<typeof prisma.$transaction>[0]
->[0];
+import type { TransactionClient } from "../../../../shared/transaction.ts";
 
 /**
  * Activates roster rows for the given targets in batch: one updateMany for

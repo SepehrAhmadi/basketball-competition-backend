@@ -7,7 +7,7 @@ import {
 } from "../../../../swagger/helpers.ts";
 import { advisorySchema } from "../../../../swagger/advisory.docs.ts";
 import { publicGameSchema } from "../games.docs.ts";
-import { editionSummarySchema } from "../../../leagues/editions/edition-summary.docs.ts";
+import { editionSummarySchema } from "../../../../swagger/edition-summary.docs.ts";
 import {
   adminGamesListQuerySchema,
   createGameSchema,

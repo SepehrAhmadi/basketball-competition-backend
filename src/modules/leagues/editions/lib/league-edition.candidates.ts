@@ -1,7 +1,11 @@
 import type { Prisma } from "../../../../prisma/generated/prisma/client.ts";
 import { isPlayerAgeEligible } from "./league-edition.rules.ts";
 import type { IneligibilityReason } from "./league-edition.rules.ts";
-import { toCandidateItem } from "./league-edition.mapper.ts";
+import {
+  toAdminCandidateItem,
+  toPublicCandidateItem,
+  type CandidateBaseExtras,
+} from "./league-edition.mapper.ts";
 import type { LeagueEditionContext, LeagueTeamAccess } from "./league-edition.types.ts";
 import { rosterRowPolicy } from "../league-editions.policy.ts";
 import { buildIneligibility, buildToggleLock } from "./league-edition.advisories.ts";
@@ -24,7 +28,7 @@ export function buildCandidateFilters(
   selectedFilter: Prisma.TeamSeasonMemberWhereInput;
   unselectedFilter: Prisma.TeamSeasonMemberWhereInput;
 } {
-  const search = query.search?.trim();
+  const search = query.search;
   const where: Prisma.TeamSeasonMemberWhereInput = {
     teamId,
     seasonId,
@@ -96,14 +100,11 @@ export type CandidateRow = {
   leagueMemberships: { id: number }[];
 };
 
-/** Maps one candidate row with eligibility and toggle permissions. */
-export function mapCandidate(
+function evaluateCandidateBase(
   m: CandidateRow,
   leagueEdition: LeagueEditionContext,
-  access: LeagueTeamAccess,
   otherUserIds: Set<number>,
-  options: { admin: boolean },
-) {
+): CandidateBaseExtras {
   let eligible = true;
   let ineligibilityReason: IneligibilityReason | null = null;
   if (m.role === "PLAYER") {
@@ -116,20 +117,40 @@ export function mapCandidate(
       ineligibilityReason = "IN_OTHER_TEAM";
     }
   }
-  const selected = m.leagueMemberships.length > 0;
+  return {
+    selected: m.leagueMemberships.length > 0,
+    eligible,
+    ineligibility: buildIneligibility(ineligibilityReason),
+  };
+}
+
+/** Maps one candidate row for public/app consumers with toggle permissions. */
+export function mapPublicCandidate(
+  m: CandidateRow,
+  leagueEdition: LeagueEditionContext,
+  access: LeagueTeamAccess,
+  otherUserIds: Set<number>,
+) {
+  const base = evaluateCandidateBase(m, leagueEdition, otherUserIds);
   const decision = rosterRowPolicy(access, leagueEdition, {
     teamSeasonMemberId: m.id,
     isHeadCoach: m.isHeadCoach,
   });
-  return toCandidateItem(
+  return toPublicCandidateItem(m, {
+    ...base,
+    canToggle: decision.canToggle && (base.selected || base.eligible),
+    toggleLock: buildToggleLock(decision.lockReason),
+  });
+}
+
+/** Maps one candidate row for admin consumers (includes phone and birthDate). */
+export function mapAdminCandidate(
+  m: CandidateRow,
+  leagueEdition: LeagueEditionContext,
+  otherUserIds: Set<number>,
+) {
+  return toAdminCandidateItem(
     m,
-    {
-      selected,
-      eligible,
-      ineligibility: buildIneligibility(ineligibilityReason),
-      canToggle: decision.canToggle && (selected || eligible),
-      toggleLock: buildToggleLock(decision.lockReason),
-    },
-    options,
+    evaluateCandidateBase(m, leagueEdition, otherUserIds),
   );
 }

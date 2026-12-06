@@ -15,8 +15,8 @@ import staticDropdownsRoutes from "../modules/shared/dropdowns/static/index.ts";
 import seasonsRoutes from "../modules/seasons/seasons.routes.ts";
 import ageCategoriesAdminRoutes from "../modules/age-categories/admin/age-categories/age-categories.admin.routes.ts";
 import ageCategoryCutoffsAdminRoutes from "../modules/age-categories/admin/age-category-cutoffs/age-category-cutoffs.admin.routes.ts";
-import leaguesRoutes from "../modules/leagues/editions/league-editions.routes.ts";
-import leaguesAdminRoutes from "../modules/leagues/editions/admin/edition/league-editions.admin.routes.ts";
+import leagueEditionsRoutes from "../modules/leagues/editions/league-editions.routes.ts";
+import leagueEditionsAdminRoutes from "../modules/leagues/editions/admin/edition/league-editions.admin.routes.ts";
 import leagueSeriesRoutes from "../modules/leagues/series/league-series.routes.ts";
 import leagueSeriesAdminRoutes from "../modules/leagues/series/admin/league-series.admin.routes.ts";
 import leagueTeamsAdminRoutes, {
@@ -48,7 +48,7 @@ router.use("/admin/age-categories", ageCategoriesAdminRoutes);
 router.use("/admin/age-category-cutoffs", ageCategoryCutoffsAdminRoutes);
 router.use("/league-editions/:editionId/groups", groupsRoutes);
 router.use("/league-editions/:editionId/games", gamesRoutes);
-router.use("/league-editions", leaguesRoutes);
+router.use("/league-editions", leagueEditionsRoutes);
 router.use("/league-series", leagueSeriesRoutes);
 router.use("/admin/league-series", leagueSeriesAdminRoutes);
 router.use("/admin/league-editions/:editionId/teams", leagueTeamsAdminRoutes);
@@ -56,6 +56,6 @@ router.use("/admin/league-editions/:editionId/eligible-teams", eligibleTeamsRout
 router.use("/admin/league-editions/:editionId/format", formatAdminRoutes);
 router.use("/admin/league-editions/:editionId/groups", groupsAdminRoutes);
 router.use("/admin/league-editions/:editionId/games", gamesAdminRoutes);
-router.use("/admin/league-editions", leaguesAdminRoutes);
+router.use("/admin/league-editions", leagueEditionsAdminRoutes);
 
 export default router;

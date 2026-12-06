@@ -98,7 +98,7 @@ async function getSeriesById(seriesId: number) {
 }
 
 async function createSeries(
-  input: { name: string; ageCategoryId: number; removeLogo?: boolean },
+  input: { name: string; ageCategoryId: number },
   file?: Express.Multer.File,
 ) {
   const category = await prisma.ageCategory.findUnique({
@@ -144,7 +144,7 @@ async function createSeries(
 
 async function updateSeries(
   seriesId: number,
-  input: { name?: string; removeLogo?: boolean },
+  input: { name: string; removeLogo?: boolean },
   file?: Express.Multer.File,
 ) {
   const existing = await prisma.leagueSeries.findUnique({
@@ -156,39 +156,26 @@ async function updateSeries(
     throw new AppError(404, messages.error.leagueSeries.notFound);
   }
 
-  const {
-    logoUrl: _ignoredLogoUrl,
-    removeLogo,
-    ...safeData
-  } = input as {
-    name?: string;
-    removeLogo?: boolean;
-    logoUrl?: unknown;
-  };
+  const { name, removeLogo } = input;
 
-  if (safeData.name !== undefined && safeData.name === existing.name) {
-    const nameOnly = Object.keys(safeData).length === 1;
-    if (nameOnly && !file && removeLogo !== true) {
-      const openEditionCount = await prisma.leagueEdition.count({
-        where: { seriesId, status: { in: ["REGISTRATION", "ACTIVE"] } },
-      });
-      return mapSeries(existing, openEditionCount);
-    }
+  if (name === existing.name && !file && removeLogo !== true) {
+    const openEditionCount = await prisma.leagueEdition.count({
+      where: { seriesId, status: { in: ["REGISTRATION", "ACTIVE"] } },
+    });
+    return mapSeries(existing, openEditionCount);
   }
 
-  if (safeData.name !== undefined) {
-    const dup = await prisma.leagueSeries.findFirst({
-      where: {
-        ageCategoryId: existing.ageCategoryId,
-        name: safeData.name,
-        id: { not: seriesId },
-      },
-      select: { id: true },
-    });
-    if (dup) {
-      if (file) removeFileIfExists(file.path);
-      throw new AppError(409, messages.error.leagueSeries.nameExists);
-    }
+  const dup = await prisma.leagueSeries.findFirst({
+    where: {
+      ageCategoryId: existing.ageCategoryId,
+      name,
+      id: { not: seriesId },
+    },
+    select: { id: true },
+  });
+  if (dup) {
+    if (file) removeFileIfExists(file.path);
+    throw new AppError(409, messages.error.leagueSeries.nameExists);
   }
 
   const newLogoUrl = file ? `${SERIES_LOGO_URL_PREFIX}${file.filename}` : undefined;
@@ -200,10 +187,10 @@ async function updateSeries(
       where: { id: seriesId },
       data:
         newLogoUrl !== undefined
-          ? { ...safeData, logoUrl: newLogoUrl }
+          ? { name, logoUrl: newLogoUrl }
           : shouldRemoveLogo
-            ? { ...safeData, logoUrl: null }
-            : safeData,
+            ? { name, logoUrl: null }
+            : { name },
       include: seriesAdminInclude,
     });
   } catch (err: any) {

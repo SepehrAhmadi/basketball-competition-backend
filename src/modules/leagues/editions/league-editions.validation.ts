@@ -1,18 +1,12 @@
 import "../../../swagger/zod-extend.ts";
 import { z } from "zod";
 import {
+  editionIdParamSchema,
   optionalSearchSchema,
   paginationQuerySchema,
 } from "../../../shared/schemas.validation.ts";
 
-
-export const editionIdParamSchema = z.object({
-  editionId: z.coerce
-    .number({ invalid_type_error: "The value must be a number" })
-    .int()
-    .positive()
-    .openapi({ example: 1 }),
-});
+export { editionIdParamSchema };
 
 export const leagueTeamParamSchema = z.object({
   editionId: z.coerce
@@ -99,7 +93,11 @@ export const myLeagueEditionsQuerySchema = paginationQuerySchema.extend({
 });
 
 export const leagueTeamsQuerySchema = paginationQuerySchema.extend({
-  search: z.string().optional().openapi({ example: "عقاب" }),
+  search: optionalSearchSchema.openapi({
+    example: "عقاب",
+    description:
+      "Team name contains. Trimmed, with Arabic ي/ك mapped to Persian ی/ک.",
+  }),
 });
 
 export const membersQuerySchema = paginationQuerySchema.extend({
@@ -107,11 +105,19 @@ export const membersQuerySchema = paginationQuerySchema.extend({
 });
 
 export const candidatesQuerySchema = membersQuerySchema.extend({
-  search: z.string().optional().openapi({ example: "علی" }),
+  search: optionalSearchSchema.openapi({
+    example: "علی",
+    description:
+      "Member name or phone contains. Trimmed, with Arabic ي/ك mapped to Persian ی/ک.",
+  }),
 });
 
 export const eligibleTeamsQuerySchema = paginationQuerySchema.extend({
-  search: z.string().optional().openapi({ example: "عقاب" }),
+  search: optionalSearchSchema.openapi({
+    example: "عقاب",
+    description:
+      "Team name contains. Trimmed, with Arabic ي/ك mapped to Persian ی/ک.",
+  }),
   organizationId: z.coerce
     .number()
     .int()

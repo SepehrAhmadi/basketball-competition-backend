@@ -14,16 +14,16 @@ router.use(verifyAdminLevel("ADMIN", "SUPER_ADMIN"));
 router.get(
   "/",
   verifyPermission("league-teams.view"),
-  validate(leagueTeamsAdminValidation.leagueTeamsQuerySchema, "query"),
   validate(leagueTeamsAdminValidation.editionIdParamSchema, "params"),
+  validate(leagueTeamsAdminValidation.leagueTeamsQuerySchema, "query"),
   leagueTeamsAdminController.list,
 );
 
 router.post(
   "/",
   verifyPermission("league-teams.create"),
-  validate(leagueTeamsAdminValidation.registerTeamSchema),
   validate(leagueTeamsAdminValidation.editionIdParamSchema, "params"),
+  validate(leagueTeamsAdminValidation.registerTeamSchema),
   leagueTeamsAdminController.register,
 );
 
