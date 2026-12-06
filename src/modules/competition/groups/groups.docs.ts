@@ -5,8 +5,9 @@ import {
   errorResponseSchema,
   successResponseSchema,
 } from "../../../swagger/helpers.ts";
-import { leagueIdParamSchema } from "./admin/groups.admin.validation.ts";
+import { editionIdParamSchema } from "../../../shared/schemas.validation.ts";
 import { standingRowSchema } from "../standings/standings.docs.ts";
+import { editionSummarySchema } from "../../../swagger/edition-summary.docs.ts";
 
 const publicGroupTeamSchema = z
   .object({
@@ -52,14 +53,14 @@ const publicGroupSchema = z
 
 const publicGroupsSchema = z
   .object({
-    format: z.string().nullable().openapi({ example: "GROUPS_KNOCKOUT" }),
+    edition: editionSummarySchema,
     groups: z.array(publicGroupSchema),
   })
   .openapi("PublicGroupsList");
 
 registry.registerPath({
   method: "get",
-  path: "/leagues/{leagueId}/groups",
+  path: "/league-editions/{editionId}/groups",
   tags: ["League Groups"],
   summary: "List groups of a league (public)",
   description:
@@ -68,7 +69,7 @@ registry.registerPath({
     "standings table ordered by rank. No admin-only data is exposed. " +
     "Public endpoint. A Bearer token is optional.",
   security: [],
-  request: { params: leagueIdParamSchema },
+  request: { params: editionIdParamSchema },
   responses: {
     "200": {
       description: "Groups fetched",
@@ -84,7 +85,7 @@ registry.registerPath({
       description: "League not found",
       content: {
         "application/json": {
-          schema: errorResponseSchema(404, messages.error.league.notFound),
+          schema: errorResponseSchema(404, messages.error.leagueEdition.notFound),
         },
       },
     },

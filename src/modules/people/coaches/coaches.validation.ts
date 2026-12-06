@@ -14,4 +14,6 @@ export const upsertCoachSchema = z.object({
   degree: coachDegreeEnum.openapi({ example: "LEVEL_1" }),
 });
 
+export type UpsertCoachInput = z.infer<typeof upsertCoachSchema>;
+
 export default { upsertCoachSchema };

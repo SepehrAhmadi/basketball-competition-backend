@@ -90,8 +90,8 @@ export const teamCanSchema = z
     delete: z.boolean().openapi({
       example: false,
       description:
-        "Derived as policy.delete && !locked: false when the team is in an " +
-        "open league (REGISTRATION or ACTIVE).",
+        "Derived as policy.delete && no lock: false when the team is in an " +
+        "open edition (REGISTRATION or ACTIVE) or has any game.",
     }),
   })
   .openapi("TeamCan");
@@ -135,8 +135,8 @@ export const teamSchema = z
     lock: z.union([advisorySchema, z.null()]).optional().openapi({
       example: null,
       description:
-        "Code `IN_OPEN_LEAGUE` (BLOCKER) when the team is registered in a " +
-        "league with status REGISTRATION or ACTIVE.",
+        "Codes `HAS_GAMES` and `IN_OPEN_LEAGUE` (both BLOCKER). " +
+        "`HAS_GAMES` is reported first when both apply.",
     }),
   })
   .openapi("Team");
@@ -446,10 +446,13 @@ registry.registerPath({
       },
     },
     "409": {
-      description: "Team is registered in an open league (REGISTRATION or ACTIVE)",
+      description: "Team is registered in an open edition or has games in any edition",
       content: {
         "application/json": {
-          schema: errorResponseSchema(409, messages.error.team.inOpenLeague),
+          schema: z.union([
+            errorResponseSchema(409, messages.error.team.hasGames),
+            errorResponseSchema(409, messages.error.team.inOpenLeague),
+          ]),
         },
       },
     },

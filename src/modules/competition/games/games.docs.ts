@@ -7,9 +7,10 @@ import {
 } from "../../../swagger/helpers.ts";
 import {
   gameIdParamSchema,
-  leagueIdParamSchema,
+  editionIdParamSchema,
   gamesListQuerySchema,
 } from "./games.validation.ts";
+import { editionSummarySchema } from "../../../swagger/edition-summary.docs.ts";
 
 const publicNote =
   "Public endpoint. A Bearer token is optional. Ordered by `scheduledDate`, " +
@@ -76,7 +77,7 @@ export const publicGameSchema = z
 
 const publicGamesListSchema = z
   .object({
-    format: z.string().nullable().openapi({ example: "GROUPS_KNOCKOUT" }),
+    edition: editionSummarySchema,
     items: z.array(publicGameSchema),
     total: z.number().openapi({ example: 12 }),
     page: z.number().openapi({ example: 1 }),
@@ -86,14 +87,14 @@ const publicGamesListSchema = z
 
 registry.registerPath({
   method: "get",
-  path: "/leagues/{leagueId}/games",
+  path: "/league-editions/{editionId}/games",
   tags: ["League Games"],
   summary: "List games of a league (public)",
   description:
     "Group-stage games of a grouped league. Empty when the format is not grouped. " +
     publicNote,
   security: [],
-  request: { params: leagueIdParamSchema, query: gamesListQuerySchema },
+  request: { params: editionIdParamSchema, query: gamesListQuerySchema },
   responses: {
     "200": {
       description: "Games fetched",
@@ -109,7 +110,7 @@ registry.registerPath({
       description: "League not found",
       content: {
         "application/json": {
-          schema: errorResponseSchema(404, messages.error.league.notFound),
+          schema: errorResponseSchema(404, messages.error.leagueEdition.notFound),
         },
       },
     },
@@ -118,7 +119,7 @@ registry.registerPath({
 
 registry.registerPath({
   method: "get",
-  path: "/leagues/{leagueId}/games/{gameId}",
+  path: "/league-editions/{editionId}/games/{gameId}",
   tags: ["League Games"],
   summary: "Get a game (public)",
   description: "Full game detail including reschedule links. " + publicNote,

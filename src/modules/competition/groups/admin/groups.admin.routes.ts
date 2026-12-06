@@ -14,14 +14,14 @@ router.use(verifyAdminLevel("ADMIN", "SUPER_ADMIN"));
 router.get(
   "/",
   verifyPermission("groups.view"),
-  validate(groupsAdminValidation.leagueIdParamSchema, "params"),
+  validate(groupsAdminValidation.editionIdParamSchema, "params"),
   groupsAdminController.list,
 );
 
 router.get(
   "/unassigned-teams",
   verifyPermission("groups.view"),
-  validate(groupsAdminValidation.leagueIdParamSchema, "params"),
+  validate(groupsAdminValidation.editionIdParamSchema, "params"),
   validate(groupsAdminValidation.unassignedTeamsQuerySchema, "query"),
   groupsAdminController.listUnassigned,
 );
@@ -30,7 +30,7 @@ router.post(
   "/",
   verifyPermission("groups.create"),
   validate(groupsAdminValidation.createGroupSchema),
-  validate(groupsAdminValidation.leagueIdParamSchema, "params"),
+  validate(groupsAdminValidation.editionIdParamSchema, "params"),
   groupsAdminController.create,
 );
 

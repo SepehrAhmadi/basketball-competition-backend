@@ -2,11 +2,12 @@ import "../../../../swagger/zod-extend.ts";
 import { z } from "zod";
 import { messages } from "../../../../language/message.ts";
 import { paginationQuerySchema } from "../../../../shared/schemas.validation.ts";
+import { normalizePersianText } from "../../../../utils/persian.util.ts";
 
-// Normalize Persian names: trim + map Arabic ي/ك to Persian ی/ک so the
-// unique constraint cannot be bypassed with a different spelling.
+// Normalize Persian names so the unique constraint cannot be bypassed with a
+// different spelling (Arabic ي/ك vs Persian ی/ک).
 export function normalizeAgeCategoryName(value: string): string {
-  return value.trim().replace(/ي/g, "ی").replace(/ك/g, "ک");
+  return normalizePersianText(value);
 }
 
 const ageCategoryNameField = z

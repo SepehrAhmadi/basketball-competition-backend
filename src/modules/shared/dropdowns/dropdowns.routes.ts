@@ -17,6 +17,9 @@ router.use("/admin", dropdownsAdminRoutes);
 router.get("/organization-statuses", dropdownsController.getOrganizationStatuses);
 router.get("/team-statuses", dropdownsController.getTeamStatuses);
 router.get("/team-member-roles", dropdownsController.getTeamMemberRoles);
+router.get("/user-statuses", dropdownsController.getUserStatuses);
+router.get("/season-statuses", dropdownsController.getSeasonStatuses);
+router.get("/league-series-statuses", dropdownsController.getLeagueSeriesStatuses);
 
 router.get(
   "/organizations",

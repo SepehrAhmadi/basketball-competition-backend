@@ -1,5 +1,6 @@
 import type { Request, Response, NextFunction } from "express";
 import refereesService from "./referees.service.ts";
+import type { UpsertRefereeInput } from "./referees.validation.ts";
 import { messages } from "../../../language/message.ts";
 import apiResponse from "../../../utils/apiResponse.ts";
 
@@ -9,8 +10,9 @@ async function getMe(req: Request, res: Response, next: NextFunction) {
     if (!referee)
       return apiResponse.sendResponse(
         res,
-        404,
-        messages.error.referee.notFound,
+        200,
+        messages.success.referee.profileEmpty,
+        null,
       );
     return apiResponse.sendResponse(
       res,
@@ -25,9 +27,10 @@ async function getMe(req: Request, res: Response, next: NextFunction) {
 
 async function updateMe(req: Request, res: Response, next: NextFunction) {
   try {
+    const input = (req.validatedBody ?? req.body) as UpsertRefereeInput;
     const referee = await refereesService.upsertOwnProfile(
       req.userId as number,
-      req.body,
+      input,
     );
     return apiResponse.sendResponse(
       res,

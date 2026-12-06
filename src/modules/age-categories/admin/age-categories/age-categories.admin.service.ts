@@ -2,6 +2,20 @@ import prisma from "../../../../config/db.config.ts";
 import AppError from "../../../../utils/appError.ts";
 import findOrFail from "../../../../utils/findOrFail.ts";
 import { messages } from "../../../../language/message.ts";
+import { makeAdvisory, type Advisory } from "../../../../shared/advisory.ts";
+import type { Prisma } from "../../../../prisma/generated/prisma/client.ts";
+
+function buildAgeCategoryDeleteLock(
+  counts: { cutoffs: number; leagueSeries: number },
+): Advisory<"HAS_SERIES" | "IN_USE"> | null {
+  if (counts.leagueSeries > 0) {
+    return makeAdvisory("HAS_SERIES", "BLOCKER", messages.error.ageCategory.hasSeries);
+  }
+  if (counts.cutoffs > 0) {
+    return makeAdvisory("IN_USE", "BLOCKER", messages.error.ageCategory.inUse);
+  }
+  return null;
+}
 
 interface ListAgeCategoriesQuery {
   page: number;
@@ -10,7 +24,7 @@ interface ListAgeCategoriesQuery {
 }
 
 async function listAgeCategories(query: ListAgeCategoriesQuery) {
-  const where: any = {};
+  const where: Prisma.AgeCategoryWhereInput = {};
   if (query.search?.trim()) {
     where.name = { contains: query.search.trim() };
   }
@@ -21,7 +35,7 @@ async function listAgeCategories(query: ListAgeCategoriesQuery) {
       orderBy: { id: "asc" },
       skip: (query.page - 1) * query.pageSize,
       take: query.pageSize,
-      include: { _count: { select: { cutoffs: true } } },
+      include: { _count: { select: { cutoffs: true, leagueSeries: true } } },
     }),
     prisma.ageCategory.count({ where }),
   ]);
@@ -31,6 +45,7 @@ async function listAgeCategories(query: ListAgeCategoriesQuery) {
       id: item.id,
       name: item.name,
       cutoffsCount: item._count.cutoffs,
+      deleteLock: buildAgeCategoryDeleteLock(item._count),
       createdAt: item.createdAt,
       updatedAt: item.updatedAt,
     })),
@@ -43,13 +58,14 @@ async function listAgeCategories(query: ListAgeCategoriesQuery) {
 async function getAgeCategoryById(ageCategoryId: number) {
   const category = await prisma.ageCategory.findUnique({
     where: { id: ageCategoryId },
-    include: { _count: { select: { cutoffs: true } } },
+    include: { _count: { select: { cutoffs: true, leagueSeries: true } } },
   });
   if (!category) throw new AppError(404, messages.error.ageCategory.notFound);
   return {
     id: category.id,
     name: category.name,
     cutoffsCount: category._count.cutoffs,
+    deleteLock: buildAgeCategoryDeleteLock(category._count),
     createdAt: category.createdAt,
     updatedAt: category.updatedAt,
   };
@@ -87,6 +103,12 @@ async function updateAgeCategory(ageCategoryId: number, input: { name?: string }
 
 async function deleteAgeCategory(ageCategoryId: number) {
   await findOrFail(prisma.ageCategory, ageCategoryId, messages.error.ageCategory.notFound);
+
+  const seriesCount = await prisma.leagueSeries.count({
+    where: { ageCategoryId },
+  });
+  if (seriesCount > 0)
+    throw new AppError(409, messages.error.ageCategory.hasSeries);
 
   try {
     return await prisma.ageCategory.delete({ where: { id: ageCategoryId } });

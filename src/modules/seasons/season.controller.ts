@@ -2,15 +2,32 @@ import type { Request, Response, NextFunction } from "express";
 import { messages } from "../../language/message.ts";
 import apiResponse from "../../utils/apiResponse.ts";
 import seasonsService from "./season.service.ts";
+import { expandPermissions } from "../../shared/permissions.ts";
+
+export function canIncludeInactive(req: Request): boolean {
+  return (
+    req.adminLevel === "SUPER_ADMIN" ||
+    (req.adminLevel === "ADMIN" &&
+      expandPermissions(req.permissions ?? []).includes("seasons.view"))
+  );
+}
 
 async function listSeasons(req: Request, res: Response, next: NextFunction) {
   try {
     const query = (req.validatedQuery ?? req.query) as {
       page: number;
       pageSize: number;
+      includeInactive?: boolean;
+      status?: "ACTIVE" | "INACTIVE";
     };
 
-    const result = await seasonsService.listSeasons(query);
+    const adminCanView = canIncludeInactive(req);
+    const result = await seasonsService.listSeasons({
+      ...query,
+      includeInactive: adminCanView ? query.includeInactive : false,
+      status: adminCanView ? query.status : undefined,
+      isAdmin: adminCanView,
+    });
     return apiResponse.sendResponse(
       res,
       200,
@@ -26,6 +43,7 @@ async function getSeason(req: Request, res: Response, next: NextFunction) {
   try {
     const season = await seasonsService.getSeasonById(
       Number(req.params.seasonId),
+      canIncludeInactive(req),
     );
     return apiResponse.sendResponse(
       res,
@@ -42,8 +60,8 @@ async function createSeason(req: Request, res: Response, next: NextFunction) {
   try {
     const input = (req.validatedBody ?? req.body) as {
       name: string;
-      startDate?: string | null;
-      endDate?: string | null;
+      startDate: string;
+      endDate: string;
       isActive: boolean;
     };
     const season = await seasonsService.createSeason(input);
@@ -62,8 +80,8 @@ async function updateSeason(req: Request, res: Response, next: NextFunction) {
   try {
     const input = (req.validatedBody ?? req.body) as {
       name?: string;
-      startDate?: string | null;
-      endDate?: string | null;
+      startDate?: string;
+      endDate?: string;
       isActive?: boolean;
     };
     const season = await seasonsService.updateSeason(

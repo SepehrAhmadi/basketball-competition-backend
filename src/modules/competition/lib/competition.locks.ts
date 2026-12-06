@@ -1,10 +1,11 @@
 import { Prisma } from "../../../prisma/generated/prisma/client.ts";
-import type { CompetitionTransactionClient } from "./competition.tx.ts";
+import type { TransactionClient } from "../../../shared/transaction.ts";
 
+// Lock order: league_teams first, then league_groups.
 // Locks the given league_groups rows until the transaction ends.
 // IDs are sorted so every transaction locks in the same order.
 export async function lockGroups(
-  tx: CompetitionTransactionClient,
+  tx: TransactionClient,
   groupIds: number[],
 ): Promise<void> {
   const ids = [...new Set(groupIds)].sort((a, b) => a - b);

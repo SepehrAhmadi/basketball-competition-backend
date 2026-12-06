@@ -84,16 +84,17 @@ is always checked before the policy denial (403).
 - Row-level lists expose per-item `can` (e.g. `{ edit, delete }`) plus a top-level `can` for the collection scope.
 - Boolean flags that can be `false` for a specific reason are paired with an advisory field: `canToggle` + `toggleLock`, and `eligible` + `ineligibility`. Render `advisory.message` instead of mapping codes in the frontend. A `false` flag with a `null` advisory means the restriction is the actor's role, not a per-row rule (see `08-conventions.md` → Advisories).
 - Swagger documents each `can` shape (e.g. `...Can` schemas in `*.docs.ts`) so the frontend can code against it.
+- Admin endpoints do not return `can`; they return lock advisories instead.
 
 ## Adding a new domain
 
 1. Create `<domain>.policy.ts` with a `<Domain>Can` type and a pure policy function.
-2. Add `verifyJWT` + `attachActor` in the domain routes; public league routes (`GET /leagues*`) use `optionalJWT` + `optionalActor` so guests read and logged-in callers get `can` flags.
+2. Add `verifyJWT` + `attachActor` in the domain routes; public league routes (`GET /league-editions*` and `GET /league-series/:seriesId`) use `optionalJWT` + `optionalActor` so guests read and logged-in callers get `can` flags.
 3. Pass `req.actor` from controller to service; drop the `userId/roles/adminLevel` params it replaces.
 4. In the service: 404 first, compute `can = policy(actor, scope)`, enforce with `assertAllowed`, return `can` in the response.
 5. Register the `...Can` schema in `<domain>.docs.ts` and note authenticated semantics.
 
-> Note — league rosters: `leagueTeamPolicy(league, access)`, `rosterRowPolicy(access, league, target)`, and `evaluateUnregister(actor, league, orgId)` (identity 403 → ACTIVE 409 → status/window 409) are pure; the service loads `LeagueTeamAccess` from the DB (league roster row in the league's season), not from `loadActor` (active season only). Paths live under `src/modules/leagues/` (`leagues.policy.ts`, `services/`, `lib/`).
+> Note — league rosters: `leagueTeamPolicy(edition, access)`, `rosterRowPolicy(access, edition, target)`, and `evaluateUnregister(actor, edition, orgId, { hasGames })` (identity 403 → ACTIVE 409 → game-history 409 → status/window 409) are pure; the service loads `LeagueTeamAccess` from the DB (league roster row in the edition's season), not from `loadActor` (active season only). Paths live under `src/modules/leagues/editions/` (`league-editions.policy.ts`, `services/`, `lib/`).
 
 ## Conventions and pitfalls
 

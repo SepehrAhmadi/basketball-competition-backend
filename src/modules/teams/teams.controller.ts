@@ -82,7 +82,7 @@ async function getRoster(req: Request, res: Response, next: NextFunction) {
   try {
     const query = (req.validatedQuery ?? req.query) as {
       seasonId?: number;
-      role?: string;
+      role?: "COACH" | "PLAYER";
       page: number;
       pageSize: number;
     };

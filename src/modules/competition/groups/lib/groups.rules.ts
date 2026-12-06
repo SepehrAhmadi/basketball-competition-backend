@@ -1,6 +1,6 @@
 import type { LeagueFormat, LeagueStatus } from "../../../../prisma/generated/prisma/enums.ts";
 import { isGroupedFormat } from "../../format/lib/format.rules.ts";
-import { isLeagueFinished } from "../../../leagues/lib/league.rules.ts";
+import { isLeagueFinished } from "../../../leagues/editions/lib/league-edition.rules.ts";
 
 export const MIN_TEAMS_PER_GROUP = 2;
 export const MAX_GROUPS_SINGLE_GROUP_FORMAT = 1;

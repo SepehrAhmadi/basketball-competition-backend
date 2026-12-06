@@ -6,6 +6,11 @@ import {
   jalaliToGregorian,
   gregorianToJalali,
 } from "../../utils/date.util.ts";
+import type { Advisory } from "../../shared/advisory.ts";
+import { buildSeasonUsageLock } from "./lib/season.advisories.ts";
+import { evaluateSeasonDelete, evaluateSeasonStatusChange, type SeasonLockCode } from "./lib/season.rules.ts";
+import { loadSeasonUsage, loadSeasonUsageMap } from "./lib/season.usage.ts";
+import type { Prisma } from "../../prisma/generated/prisma/client.ts";
 
 /** Convert a season's date fields from Gregorian (DB) to Jalali (response). */
 function toJalaliResponse<T extends { startDate: Date; endDate: Date }>(
@@ -21,24 +26,65 @@ function toJalaliResponse<T extends { startDate: Date; endDate: Date }>(
 interface ListSeasonsQuery {
   page: number;
   pageSize: number;
+  includeInactive?: boolean;
+  status?: "ACTIVE" | "INACTIVE";
+  isAdmin?: boolean;
 }
 
-async function listSeasons({ page, pageSize }: ListSeasonsQuery) {
+function withUsage<T extends { isActive: boolean }>(season: T, inUse: boolean) {
+  const deleteLock: Advisory<SeasonLockCode> | null = inUse
+    ? buildSeasonUsageLock("IN_USE")
+    : null;
+  const statusLock: Advisory<SeasonLockCode> | null = season.isActive && inUse
+    ? buildSeasonUsageLock("IN_USE")
+    : null;
+  return { ...season, inUse, deleteLock, statusLock };
+}
+
+async function listSeasons({ page, pageSize, includeInactive, status, isAdmin }: ListSeasonsQuery) {
+  let where: Prisma.SeasonWhereInput;
+  if (!isAdmin) {
+    where = { isActive: true };
+  } else if (status === "ACTIVE") {
+    where = { isActive: true };
+  } else if (status === "INACTIVE") {
+    where = { isActive: false };
+  } else if (includeInactive === false) {
+    where = { isActive: true };
+  } else {
+    // Admin default: return all seasons (both active and inactive).
+    where = {};
+  }
   const [items, total] = await prisma.$transaction([
     prisma.season.findMany({
+      where,
       skip: (page - 1) * pageSize,
       take: pageSize,
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ startDate: "desc" }, { id: "desc" }],
     }),
-    prisma.season.count(),
+    prisma.season.count({ where }),
   ]);
+  const usage = isAdmin ? await loadSeasonUsageMap(items.map((season) => season.id)) : new Map<number, boolean>();
 
-  return { items: items.map(toJalaliResponse), total, page, pageSize };
+  return {
+    items: items.map((season) =>
+      toJalaliResponse(
+        isAdmin ? withUsage(season, usage.get(season.id) ?? false) : season,
+      ),
+    ),
+    total,
+    page,
+    pageSize,
+  };
 }
 
-async function getSeasonById(seasonId: number) {
+async function getSeasonById(seasonId: number, canSeeInactive = false) {
   const season = await findOrFail(prisma.season, seasonId, messages.error.season.notFound);
-  return toJalaliResponse(season);
+  if (!season.isActive && !canSeeInactive)
+    throw new AppError(404, messages.error.season.notFound);
+  return toJalaliResponse(
+    canSeeInactive ? withUsage(season, await loadSeasonUsage(seasonId)) : season,
+  );
 }
 
 interface CreateSeasonInput {
@@ -82,6 +128,15 @@ async function updateSeason(seasonId: number, input: UpdateSeasonInput) {
     throw new AppError(400, messages.error.season.endDateBeforeStartDate);
   }
 
+  if (existingSeason.isActive && input.isActive === false) {
+    const decision = evaluateSeasonStatusChange({
+      to: false,
+      inUse: await loadSeasonUsage(seasonId),
+    });
+    if (!decision.allowed)
+      throw new AppError(409, messages.error.season.inUse);
+  }
+
   const updated = await prisma.season.update({
     where: { id: seasonId },
     data: {
@@ -99,6 +154,8 @@ async function updateSeason(seasonId: number, input: UpdateSeasonInput) {
 
 async function deleteSeason(seasonId: number) {
   await findOrFail(prisma.season, seasonId, messages.error.season.notFound);
+  const decision = evaluateSeasonDelete({ inUse: await loadSeasonUsage(seasonId) });
+  if (!decision.allowed) throw new AppError(409, messages.error.season.inUse);
 
   try {
     const deleted = await prisma.season.delete({ where: { id: seasonId } });
@@ -117,13 +174,21 @@ async function deleteSeason(seasonId: number) {
 
 // Used by the auto-deactivation cron job (not yet scheduled).
 async function deactivateExpiredSeasons() {
-  const result = await prisma.season.updateMany({
+  const expired = await prisma.season.findMany({
     where: {
       isActive: true,
       endDate: { lt: new Date() },
     },
-    data: { isActive: false },
+    select: { id: true },
   });
+  if (expired.length === 0) return 0;
+  const usage = await loadSeasonUsageMap(expired.map((season) => season.id));
+  const inUseIds = [...usage].filter(([, inUse]) => inUse).map(([seasonId]) => seasonId);
+  const where: Prisma.SeasonWhereInput = {
+    id: { in: expired.map((season) => season.id), ...(inUseIds.length ? { notIn: inUseIds } : {}) },
+    isActive: true,
+  };
+  const result = await prisma.season.updateMany({ where, data: { isActive: false } });
   return result.count;
 }
 

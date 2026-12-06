@@ -3,7 +3,7 @@
 | Module | Backend Status | Frontend Status |
 |---|---|---|
 | organizations | ✅ Done (+ `admin/` restore + status filter) | Out of scope |
-| seasons | ✅ Done | Out of scope |
+| seasons | ✅ Done (active-only public visibility, inactive admin listing, in-use delete/deactivation guards and advisories) | Out of scope |
 | teams | ✅ Done (+ `admin/` restore + roster manage) | Out of scope |
 | age-categories | ✅ Done (`admin/age-categories` CRUD) | Out of scope |
 | age-category-cutoffs | ✅ Done (`admin/age-category-cutoffs` CRUD) | Out of scope |
@@ -16,8 +16,9 @@
 | roles | ✅ Done | Out of scope |
 | coach-degrees | ✅ Done | Out of scope |
 | referee-levels | ✅ Done | Out of scope |
-| dropdowns | ✅ Done (JWT-required reference lookups + admin league selector at `/dropdowns/admin/leagues`) | Out of scope |
-| leagues | ✅ Done (leagues + league-teams + league-roster; app side rebuilt: head-coach roster access, `my-teams`, team detail) | Out of scope |
+| dropdowns | ✅ Done (JWT-required reference lookups + admin league-editions/league-series selectors at `/dropdowns/admin/league-editions`, `/dropdowns/admin/league-series`) | Out of scope |
+| league-series | ✅ Done (status + guarded admin update, shared public visibility, season-aware public list/detail; permissions `league-series.*`; `GET /league-series/me`) | Out of scope |
+| league-editions | ✅ Done (LeagueEdition per series+season; editions + league-teams + league-roster; app side rebuilt: head-coach roster access, `my-teams`, team detail) | Out of scope |
 | league-statuses | ✅ Done | Out of scope |
 | league-formats | ✅ Done | Out of scope |
 | group-round-types | ✅ Done | Out of scope |
@@ -25,10 +26,10 @@
 | dropdown/age-categories (public) | ✅ Done | Out of scope |
 | competition/format | ✅ Done (Stage 1: plan format + scoring settings; admin GET/PUT) | Out of scope |
 | competition/groups | ✅ Done (Stage 2: Group/GroupTeam, manual placement, public read, format guards) | Out of scope |
-| teams delete guard | ✅ Done (409 in REGISTRATION/ACTIVE leagues + `lock`/`can.delete`, no admin bypass) | Out of scope |
+| teams delete guard | ✅ Done (409 in REGISTRATION/ACTIVE editions + `lock`/`can.delete`, no admin bypass) | Out of scope |
 | competition/games | ✅ Done (Stage 3: group-stage games, schedule, status, results, clear result, locks) | Out of scope |
 | competition/standings | ✅ Done (Stage 4: computed tables from `FINISHED` games in group lists, fixed tiebreak chain, `UNRESOLVED_TIE`; brackets next) | Out of scope |
-| series | ❌ Not Started | Out of scope |
+| series | ✅ Done (LeagueSeries + LeagueEdition split; see `modules/league-series.md`) | Out of scope |
 | stats | ❌ Not Started | Out of scope |
 | media / uploads | ⏳ In Progress (infra only, no module) | Out of scope |
 
@@ -43,3 +44,4 @@ Based on mounted routes in `src/routes/index.ts` and existing service files.
 - Admin level separated from `Role` into `UserAdmin` + `AdminPermission` (migration `20260926072520`).
 - `ORG_MANAGER` role removed; management is relation-only via `OrganizationManager` (migration `20261005000000_remove_org_manager_role`).
 - Raw reason codes replaced by the shared `Advisory` contract (breaking): `lockReason` → `lock`, `toggleLockReason` → `toggleLock`, `ineligibleReason` → `ineligibility`. Admin panel and PWA consume `message` directly.
+- Profile upsert mass assignment, admin `can` leakage, profile GET contract, competition transaction isolation, `RefreeLevel` naming.

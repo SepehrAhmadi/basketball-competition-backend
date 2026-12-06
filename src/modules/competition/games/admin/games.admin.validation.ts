@@ -3,13 +3,12 @@ import { z } from "zod";
 import { messages } from "../../../../language/message.ts";
 import {
   gameIdParamSchema,
-  idField,
   jalaliDateSchema,
-  leagueIdParamSchema,
+  editionIdParamSchema,
   gamesListQuerySchema,
 } from "../games.validation.ts";
 
-export { leagueIdParamSchema, gameIdParamSchema, gamesListQuerySchema };
+export { editionIdParamSchema, gameIdParamSchema, gamesListQuerySchema };
 
 const timeField = z
   .string()
@@ -33,11 +32,25 @@ function dateTimeTogether(
 
 export const createGameSchema = z
   .object({
-    homeLeagueTeamId: idField(11),
-    awayLeagueTeamId: idField(12),
+    homeLeagueTeamId: z.coerce
+      .number({ invalid_type_error: "The value must be a number" })
+      .int()
+      .positive()
+      .openapi({ example: 11 }),
+    awayLeagueTeamId: z.coerce
+      .number({ invalid_type_error: "The value must be a number" })
+      .int()
+      .positive()
+      .openapi({ example: 12 }),
     scheduledDate: jalaliDateSchema.nullable().optional(),
     scheduledTime: timeField.nullable().optional(),
-    rescheduledFromGameId: idField(7).nullable().optional(),
+    rescheduledFromGameId: z.coerce
+      .number({ invalid_type_error: "The value must be a number" })
+      .int()
+      .positive()
+      .openapi({ example: 7 })
+      .nullable()
+      .optional(),
   })
   .strict()
   .superRefine(dateTimeTogether);
@@ -100,14 +113,18 @@ export const enterGameResultSchema = z.discriminatedUnion("resultType", [
   z
     .object({
       resultType: z.literal("FORFEIT"),
-      forfeitLeagueTeamId: idField(11),
+      forfeitLeagueTeamId: z.coerce
+        .number({ invalid_type_error: "The value must be a number" })
+        .int()
+        .positive()
+        .openapi({ example: 11 }),
       resultNote: z.string().max(5000).nullable().optional(),
     })
     .strict(),
 ]);
 
 export default {
-  leagueIdParamSchema,
+  editionIdParamSchema,
   gameIdParamSchema,
   gamesListQuerySchema,
   adminGamesListQuerySchema,

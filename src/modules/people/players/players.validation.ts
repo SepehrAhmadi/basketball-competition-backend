@@ -12,4 +12,6 @@ export const upsertPlayerSchema = z.object({
   }),
 });
 
+export type UpsertPlayerInput = z.infer<typeof upsertPlayerSchema>;
+
 export default { upsertPlayerSchema };

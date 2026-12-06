@@ -14,7 +14,7 @@ router.use(verifyAdminLevel("ADMIN", "SUPER_ADMIN"));
 router.get(
   "/",
   verifyPermission("games.view"),
-  validate(gamesAdminValidation.leagueIdParamSchema, "params"),
+  validate(gamesAdminValidation.editionIdParamSchema, "params"),
   validate(gamesAdminValidation.adminGamesListQuerySchema, "query"),
   gamesAdminController.list,
 );
@@ -30,7 +30,7 @@ router.post(
   "/",
   verifyPermission("games.create"),
   validate(gamesAdminValidation.createGameSchema),
-  validate(gamesAdminValidation.leagueIdParamSchema, "params"),
+  validate(gamesAdminValidation.editionIdParamSchema, "params"),
   gamesAdminController.create,
 );
 

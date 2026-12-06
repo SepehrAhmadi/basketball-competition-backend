@@ -1,14 +1,14 @@
 import "../../../../swagger/zod-extend.ts";
 import { z } from "zod";
 import { messages } from "../../../../language/message.ts";
-import { leagueIdParamSchema } from "../../../leagues/leagues.validation.ts";
+import { editionIdParamSchema } from "../../../../shared/schemas.validation.ts";
 import {
   GROUP_ROUND_TYPE_VALUES,
   LEAGUE_FORMAT_VALUES,
   isGroupStageFormat,
 } from "../lib/format.rules.ts";
 
-export { leagueIdParamSchema };
+export { editionIdParamSchema };
 
 export const updateFormatSchema = z
   .object({
@@ -67,6 +67,6 @@ export const updateFormatSchema = z
   });
 
 export default {
-  leagueIdParamSchema,
+  editionIdParamSchema,
   updateFormatSchema,
 };

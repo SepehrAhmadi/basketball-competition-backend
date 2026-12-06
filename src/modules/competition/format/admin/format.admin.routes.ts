@@ -14,14 +14,14 @@ router.use(verifyAdminLevel("ADMIN", "SUPER_ADMIN"));
 router.get(
   "/",
   verifyPermission("leagues.view"),
-  validate(formatAdminValidation.leagueIdParamSchema, "params"),
+  validate(formatAdminValidation.editionIdParamSchema, "params"),
   formatAdminController.get,
 );
 
 router.put(
   "/",
   verifyPermission("leagues.update"),
-  validate(formatAdminValidation.leagueIdParamSchema, "params"),
+  validate(formatAdminValidation.editionIdParamSchema, "params"),
   validate(formatAdminValidation.updateFormatSchema),
   formatAdminController.update,
 );
