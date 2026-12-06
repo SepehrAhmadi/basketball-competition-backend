@@ -49,10 +49,6 @@ export const registerSchema = z.object({
     .string()
     .email(messages.error.auth.invalidEmail)
     .openapi({ example: "ali@example.com" }),
-  avatarUrl: z.string().optional().openapi({
-    description: "Optional profile photo URL",
-    example: "/uploads/avatars/10.png",
-  }),
   birthDate: jalaliBirthDate.openapi({ example: "1381/05/20" }),
   nationalId: nationalIdSchema.openapi({ example: "0012345678" }),
   password: z

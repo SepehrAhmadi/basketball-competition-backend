@@ -33,7 +33,7 @@ registry.registerPath({
   tags: ["Dropdowns"],
   summary: "Season options (public)",
   description:
-    "Searchable id/label list of seasons, active first. Public read-only mirror of the authenticated season dropdown.",
+    "Searchable id/label list of active seasons only. The authenticated season dropdown remains available for admin use.",
   security: [],
   request: { query: dropdownSearchQuerySchema },
   responses: {

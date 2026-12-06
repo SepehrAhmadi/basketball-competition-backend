@@ -1,55 +1,79 @@
 # Leagues
 
-## Purpose
+The leagues module is split into two sub-modules:
 
-League management: leagues linked to an age-category cutoff (season + category derived), team registration by organization managers or admins, and league rosters as a selection of team season members.
+- **League Series** (`series/`) — the league identity: a name + an age category.
+- **League Editions** (`editions/`) — one season of a series: competition settings, team registration and league rosters.
 
-## Entities
+## Part 1 — League Series
 
-- `League` — name (unique per cutoff), `ageCategoryCutoffId`, status (`INACTIVE`/`REGISTRATION`/`ACTIVE`/`FINISHED`), dates, roster deadline.
-- `LeagueTeam` — registration of a team in a league (soft-delete via `DELETED`).
-  `Group` / `GroupTeam` live in `competition/groups` (see
-  `competition.md`): one group per league team; unregister hard-deletes the
-  `GroupTeam` row (re-registration starts unassigned); deleting a group
-  unassigns its teams; deleting a league deletes groups first.
-    `Game` (`competition/games`) references `LeagueTeam` (home, away, forfeit)
-    and `Group` with `Restrict` FKs.
+### Purpose
+
+Owns league identities. A series is the stable "who" of a league (e.g. "ستارگان" in "نوجوانان"), independent of season. See `league-series.md` for the dedicated page.
+
+### Entities
+
+- `LeagueSeries` (`league_series`) — `name` + `ageCategoryId` + nullable `logoUrl` (`/uploads/league-series/`); unique `[ageCategoryId, name]`. The age category is immutable after creation. Deletable only while it has zero editions (the logo file is removed from disk). Create accepts multipart/form-data with an optional `logo` file; update accepts `name` (required), optional `logo` file, and optional `removeLogo` flag; edition responses embed the series `logoUrl` as an absolute URL.
+
+### Sub-modules
+
+- `series/league-series.{routes,controller,service,validation,docs}.ts` — public `GET /league-series/:seriesId`.
+- `series/admin/league-series.admin.*` — admin CRUD at `/admin/league-series`.
+- `series/lib/league-series.rules.ts` (pure: `evaluateSeriesDelete`), `league-series.advisories.ts` (`buildSeriesDeleteLock`), `league-series.mapper.ts` (`toAdminSeriesItem`, `toPublicSeriesItem`).
+
+## Part 2 — League Editions
+
+### Purpose
+
+One season of one series: team registration by organization managers or admins, league rosters as a selection of team season members, and the competition settings consumed by `competition/`.
+
+### Entities
+
+- `LeagueEdition` (`league_editions`) — `seriesId`, `ageCategoryCutoffId` (season + `minBirthDate` derived), status (`INACTIVE`/`REGISTRATION`/`ACTIVE`/`FINISHED`), dates, `rosterDeadline`, format settings. Unique `[seriesId, ageCategoryCutoffId]`. No `name` (it lives on the series).
+- Public edition access also requires `series.status = ACTIVE`; editions of inactive series are hidden from non-admins with the same 404 as a missing edition. This rule is shared by edition, team, roster, group, game, and standings reads.
+- `LeagueTeam` — registration of a team in an edition (soft-delete via `DELETED`).
+  `Group` / `GroupTeam` live in `competition/groups` (see `competition.md`): one group per league team; unregister hard-deletes the `GroupTeam` row (re-registration starts unassigned); deleting a group unassigns its teams; deleting an edition deletes groups first.
+    `Game` (`competition/games`) references `LeagueTeam` (home, away, forfeit) and `Group` with `Restrict` FKs.
 - `LeagueTeamMember` — selection of a `TeamSeasonMember` into a league roster (soft-delete).
 
-## Sub-modules
+### Sub-modules
 
-- `leagues.routes.ts` / `leagues.controller.ts` — public reads + authenticated endpoints (`/leagues`, `/leagues/me`, `/leagues/:leagueId/my-teams`, `/leagues/:leagueId/teams/:leagueTeamId`, roster edit endpoints).
-  - `services/leagues.service.ts` — public list/detail, my leagues, my teams, team detail (reads never write).
+- `editions/league-editions.{routes,controller,validation,docs,policy}.ts` — public reads + authenticated endpoints (`GET /league-editions`, `/league-editions/me`, `/league-editions/:editionId/my-teams`, `/league-editions/:editionId/teams/:leagueTeamId`, roster edit endpoints).
+  - `services/league-editions.service.ts` — public list/detail, my editions, my teams, team detail (reads never write).
   - `services/league-teams.service.ts` — registration only: list, eligible, register, unregister.
   - `services/league-roster.service.ts` — roster only: members, candidates, add, remove.
-  - `leagues.policy.ts` — single source of truth for register/unregister/roster-edit rules (`evaluateRegister`/`evaluateUnregister`/`evaluateRosterEdit` return a reason; services map it to errors via `throwDenial`).
-- `lib/league.access.ts` — DB loaders that resolve the caller's roster role (`ADMIN`/`MANAGER`/`HEAD_COACH`/null) for a league team; `lib/league.head-coach-sync.ts` — auto-adds the head coach to league rosters (batched). Imported by `teams.service` (see Relationships).
-- `lib/league.types.ts` — shared types (`LeagueContext`, `LeagueTeamAccess`, `MyRosterRow`, roles); `lib/league.players.ts` — one-team-per-league player lookup; `lib/league.candidates.ts` — candidate filters, two-phase paging, candidate mapping; `lib/league.roster-writes.ts` — roster write helpers (load/validate/persist).
-- `admin/league/leagues.admin.*` — admin CRUD + status (`/admin/leagues`).
-- `admin/league-team/league-teams.admin.*` — admin registration + roster (`/admin/leagues/:leagueId/teams`, `/admin/leagues/:leagueId/eligible-teams` via a second router in the same file). The admin controller calls the registration/roster services directly with `adminActor`.
-- League responses now include read-only format fields (`format`, `winPoints`, `lossPoints`, `groupRoundType`, `defaultQualifiersPerGroup`); format editing lives in `competition/format`.
-- `lib/` — pure rules (`isRosterWindowOpen`, `canEditByStatus`, age eligibility) + response mappers + lifecycle job.
+  - `league-editions.policy.ts` — single source of truth for register/unregister/roster-edit rules (`evaluateRegister`/`evaluateUnregister`/`evaluateRosterEdit` return a reason; services map it to errors via `throwDenial`).
+- `editions/lib/league-edition.access.ts` — DB loaders that resolve the caller's roster role (`ADMIN`/`MANAGER`/`HEAD_COACH`/null) for a league team; `league-edition.head-coach-sync.ts` — auto-adds the head coach to league rosters (batched). Imported by `teams.service` (see Relationships).
+- `editions/lib/league-edition.types.ts` — shared types (`LeagueEditionContext`, `LeagueTeamAccess`, `MyRosterRow`, roles); `league-edition.locks.ts` — edition lock fact loaders plus `lockLeagueTeams` (`SELECT ... FOR UPDATE`, lock order `league_teams` before `league_groups`); `league-edition.players.ts` — one-team-per-edition player lookup; `league-edition.candidates.ts` — candidate filters, two-phase paging, `mapPublicCandidate`/`mapAdminCandidate`; `league-edition.roster-writes.ts` — roster write helpers (load/validate/persist).
+- `editions/admin/edition/league-editions.admin.*` — admin CRUD + status (`/admin/league-editions`).
+- `editions/admin/league-team/league-teams.admin.*` — admin registration + roster (`/admin/league-editions/:editionId/teams`, `/admin/league-editions/:editionId/eligible-teams` via a second router in the same file). `league-teams.admin.service.ts` composes shared core loaders/writes from `services/` with admin lock advisories and admin mappers; operations with no admin-specific response shape (`listEligibleTeams`, `unregisterTeam`, `removeMember`) delegate directly to the main services with `adminActor`.
+- Edition responses include read-only format fields (`format`, `winPoints`, `lossPoints`, `groupRoundType`, `defaultQualifiersPerGroup`); format editing lives in `competition/format`. Nested edition references use `EditionSummary`.
+- `editions/lib/` — pure rules (`isRosterWindowOpen`, `canEditByStatus`, age eligibility) + response mappers + lifecycle job.
 
-## Responsibilities
+### Responsibilities
 
-- Games guards: a league with games can only move between `ACTIVE` and `FINISHED` (→ `INACTIVE`/`REGISTRATION` returns 409 `league.hasGames` from any status, including the SUPER_ADMIN reopen path) and cannot be deleted (409 `league.hasGames`).
-- Status machine: free transitions except → `ACTIVE` needs ≥ 2 teams each with ≥ 1 player (`checkActiveRequirements`); leaving `FINISHED` needs `SUPER_ADMIN`. `REGISTRATION` requires a today-or-future deadline; clearing the deadline moves `REGISTRATION` back to `INACTIVE`.
-- Lifecycle: `startLeagueLifecycleJob` (startup + every ~90s) owns `REGISTRATION` → `ACTIVE` promotion in one batched pass (SQL date filter, grouped counts, conditional `updateMany`); reads never write. Write paths that move the deadline call `advanceLeagueIfExpired` once after the update.
-- Unregistering a team and removing the last player of a team are forbidden (409) in an `ACTIVE` league (`evaluateUnregister` returns `UNREGISTER_IN_ACTIVE`; `leagueTeamPolicy` mirrors it for the ADMIN `unregister` flag).
+- `GET /league-editions/me` accepts an optional `seriesId` filter. The "mine" rule is shared through `lib/league-edition.my-scope.ts` and `lib/league-edition.my-aggregate.ts`, and is also used by `GET /league-series/me`.
+- Edition create takes `{ seriesId, seasonId, startDate?, endDate?, rosterDeadline?, description? }`; the cutoff is resolved from the series' age category + season (missing → 400 `cutoffMissing`); the client never sends a cutoff id. The season and series of an edition are immutable (a different season is a new edition); update changes only dates/deadline/description.
+- Games guards: an edition with games can only move between `ACTIVE` and `FINISHED` (→ `INACTIVE`/`REGISTRATION` returns 409 `leagueEdition.hasGames`) and cannot be deleted (409 `leagueEdition.hasGames`).
+- Status machine: status changes require `leagues.update`; → `ACTIVE` needs ≥ 2 teams each with ≥ 1 player (`checkActiveRequirements`). `REGISTRATION` requires a today-or-future deadline; clearing the deadline moves `REGISTRATION` back to `INACTIVE`.
+- Lifecycle: `startLeagueEditionLifecycleJob` (startup + every ~90s) owns `REGISTRATION` → `ACTIVE` promotion in one batched pass (SQL date filter, grouped counts, conditional `updateMany`); reads never write. Write paths that move the deadline call `advanceLeagueEditionIfExpired` once after the update.
+- Unregistering a team and removing the last player of a team are forbidden (409) in an `ACTIVE` edition (`evaluateUnregister` returns `UNREGISTER_IN_ACTIVE`; `leagueTeamPolicy` mirrors it for the ADMIN `unregister` flag).
+- Unregistering a team is also blocked (409 `teamHasGames`) when that `LeagueTeam` has any game in the edition, regardless of game status.
+- Admin team, member and candidate responses use `registerLock`, `unregisterLock` and `rosterLock` advisories; they never return `can` or `canToggle` flags. Admin edition responses expose `deleteLock` and `statusOptions`; these come from the pure lock builder. `deleteLock` counts only ACTIVE teams whose team is not DELETED, matching `teamsCount`.
+- Unregister checks the edition status and game history inside `runReadCommittedTransaction` (`src/shared/transaction.ts`) after acquiring a league-team row lock via `lockLeagueTeams` (`lib/league-edition.locks.ts`).
 - Registration checks: org ACTIVE + managed by caller, team ACTIVE, team has season roster; identity → status → window order.
-- Roster: PLAYER age rule (`birthDate >= cutoff.minBirthDate`), one-team-per-league for players; manager edits in `REGISTRATION` + before deadline, admin in `REGISTRATION`/`ACTIVE`.
-- League head coach = the team's head coach (`isHeadCoach`, role `COACH`, `ACTIVE`) who has an `ACTIVE` league-roster row. Registering a team auto-adds its head coach to the roster; assigning/promoting a head coach at team level adds them to rosters of `REGISTRATION` leagues. A manager/admin can deactivate that row, after which the head coach loses league access.
-- Head coach may toggle COACH/PLAYER rows (in `REGISTRATION`, before the deadline) but never head-coach rows or their own (403 `headCoachRowManagerOnly`, or `ownRowLocked` for their own row via `lockReasonMessage`); cannot unregister the team. Regular coaches/players are view-only. Manager rules win when a user is both (policy in `leagues.policy.ts` is pure; the service loads the facts).
-- `GET /leagues/me` returns `{ league, myRoles, myTeamsCount }` (DB-paginated, no teams); per-league teams come from `GET /leagues/:leagueId/my-teams`.
-- Candidates are ordered selected → head coach → coaches → players (two-phase paging) and expose `leagueTeamMemberId`, `canToggle`, `toggleLock`, `eligible` and `ineligibility`; public members are ordered head coach → coaches → players → jersey. `toggleLock` and `ineligibility` are `Advisory` objects (`{code, severity, message, params}`) built by `lib/league.advisories.ts` from the internal policy/rule codes; `null` means "no specific reason" (e.g. a view-only role gets `canToggle: false` with `toggleLock: null`). Candidates list (`GET /leagues/:leagueId/teams/:leagueTeamId/members/candidates`) is viewable by any ACTIVE member of that league team (manager, head coach, coach, player); only outsiders (`rosterRole === null`) get 403 — regular coaches/players get `canToggle: false` rows.
-- Public roster (`GET /leagues/:leagueId/teams/:leagueTeamId/members`) is genuinely public (no ownership check) and exposes safe fields only; admin variants add phone + birth date.
-- League-team list and detail apply a FINISHED exception: non-FINISHED reads filter `team.status != DELETED`, while FINISHED reads include DELETED teams and surface `teamStatus` (list) / `team.status` (detail) plus the `group` field (`{ id, name } | null`) so the frontend can render deleted teams differently.
-- Roster candidates are paginated (`page`/`pageSize`/`total`).
+- Roster: PLAYER age rule (`birthDate >= cutoff.minBirthDate`), one-team-per-edition for players; manager edits in `REGISTRATION` + before deadline, admin in `REGISTRATION`/`ACTIVE`.
+- League head coach = the team's head coach (`isHeadCoach`, role `COACH`, `ACTIVE`) who has an `ACTIVE` league-roster row. Registering a team auto-adds its head coach to the roster; assigning/promoting a head coach at team level adds them to rosters of `REGISTRATION` editions. A manager/admin can deactivate that row, after which the head coach loses league access.
+- Head coach may toggle COACH/PLAYER rows (in `REGISTRATION`, before the deadline) but never head-coach rows or their own (403 `headCoachRowManagerOnly`, or `ownRowLocked` for their own row via `lockReasonMessage`); cannot unregister the team. Regular coaches/players are view-only. Manager rules win when a user is both (policy in `league-editions.policy.ts` is pure; the service loads the facts).
+- `GET /league-editions/me` returns `{ edition, myRoles, myTeamsCount }` with `edition` as `EditionSummary` (DB-paginated, no teams); per-edition teams come from `GET /league-editions/:editionId/my-teams`.
+- Candidates are ordered selected → head coach → coaches → players (two-phase paging) and expose `leagueTeamMemberId`, `canToggle`, `toggleLock`, `eligible` and `ineligibility`; public members are ordered head coach → coaches → players → jersey. `toggleLock` and `ineligibility` are `Advisory` objects built by `lib/league-edition.advisories.ts` from the internal policy/rule codes; `null` means "no specific reason". Candidates list is viewable by any ACTIVE member of that league team; only outsiders get 403.
+- Public roster is genuinely public (no ownership check) and exposes safe fields only; admin variants add phone + birth date.
+- League-team list and detail apply a FINISHED exception: non-FINISHED reads filter `team.status != DELETED`, while FINISHED reads include DELETED teams and surface `teamStatus` (list) / `team.status` (detail) plus the `group` field.
 
 ## Relationships with other modules
 
-- → age-categories: cutoff lock — a cutoff with leagues cannot be edited or deleted (409).
-- → seasons: via cutoff (`cutoff.season`); never a direct `seasonId` on League.
-- → teams: roster is a selection of `TeamSeasonMember`; team guards block remove/role-change in `ACTIVE`/`FINISHED` leagues. Reverse: `teams.service` imports `lib/league.head-coach-sync.ts` (same-transaction batch sync; one-directional, no cycle).
+- → age-categories: series belongs to a category (category delete blocked with 409 `hasSeries`); cutoff edit/delete is blocked while editions reference it (`inUse`).
+- → seasons: via cutoff (`cutoff.season`); never a direct `seasonId` on the edition.
+- → teams: roster is a selection of `TeamSeasonMember`; team guards block remove/role-change in `ACTIVE`/`FINISHED` editions. Reverse: `teams.service` imports `lib/league-edition.head-coach-sync.ts` (same-transaction batch sync; one-directional, no cycle).
 - → organizations: scoping via `managedOrgIds`.
-- ← games/groups: reference `LeagueTeam`; planned series and stats will reference `LeagueTeam`/`LeagueTeamMember`.
+- ← games/groups: reference `LeagueTeam`; planned stats will reference `LeagueTeam`/`LeagueTeamMember`.

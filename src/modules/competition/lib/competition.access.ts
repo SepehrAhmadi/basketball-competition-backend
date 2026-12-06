@@ -2,59 +2,47 @@ import prisma from "../../../config/db.config.ts";
 import AppError from "../../../utils/appError.ts";
 import { messages } from "../../../language/message.ts";
 import type { Actor } from "../../../authz/actor.ts";
-import type {
-  GroupRoundType,
-  LeagueFormat,
-  LeagueStatus,
-} from "../../../prisma/generated/prisma/enums.ts";
-import { activeLeagueTeamWhere } from "../../leagues/lib/league.mapper.ts";
+import type { Prisma } from "../../../prisma/generated/prisma/client.ts";
+import {
+  activeLeagueTeamWhere,
+  editionSummarySelect,
+} from "../../leagues/editions/lib/league-edition.mapper.ts";
+import { isEditionPubliclyVisible } from "../../leagues/editions/lib/league-edition.visibility.ts";
 
-export interface CompetitionLeague {
-  id: number;
-  status: LeagueStatus;
-  format: LeagueFormat | null;
-  groupRoundType: GroupRoundType | null;
-  defaultQualifiersPerGroup: number | null;
-  winPoints: number;
-  lossPoints: number;
-  startDate: Date | null;
-  endDate: Date | null;
-}
+export const competitionEditionSelect = {
+  ...editionSummarySelect,
+  startDate: true,
+  endDate: true,
+  series: { select: { id: true, name: true, logoUrl: true, status: true } },
+} satisfies Prisma.LeagueEditionSelect;
 
-export async function loadCompetitionLeague(
-  leagueId: number,
+export type CompetitionEdition = Prisma.LeagueEditionGetPayload<{
+  select: typeof competitionEditionSelect;
+}>;
+
+export async function loadCompetitionEdition(
+  leagueEditionId: number,
   options?: { hideInactiveFrom?: Actor },
-): Promise<CompetitionLeague> {
-  const league = await prisma.league.findUnique({
-    where: { id: leagueId },
-    select: {
-      id: true,
-      status: true,
-      format: true,
-      groupRoundType: true,
-      defaultQualifiersPerGroup: true,
-      winPoints: true,
-      lossPoints: true,
-      startDate: true,
-      endDate: true,
-    },
+): Promise<CompetitionEdition> {
+  const leagueEdition = await prisma.leagueEdition.findUnique({
+    where: { id: leagueEditionId },
+    select: competitionEditionSelect,
   });
-  if (!league) throw new AppError(404, messages.error.league.notFound);
+  if (!leagueEdition) throw new AppError(404, messages.error.leagueEdition.notFound);
   if (
     options?.hideInactiveFrom &&
-    league.status === "INACTIVE" &&
-    !options.hideInactiveFrom.isAdmin
+    !isEditionPubliclyVisible(leagueEdition, options.hideInactiveFrom)
   )
-    throw new AppError(404, messages.error.league.notFound);
-  return league;
+    throw new AppError(404, messages.error.leagueEdition.notFound);
+  return leagueEdition;
 }
 
 export async function loadActiveLeagueTeam(
-  leagueId: number,
+  leagueEditionId: number,
   leagueTeamId: number,
 ) {
   const leagueTeam = await prisma.leagueTeam.findFirst({
-    where: { id: leagueTeamId, ...activeLeagueTeamWhere(leagueId) },
+    where: { id: leagueTeamId, ...activeLeagueTeamWhere(leagueEditionId) },
   });
   if (!leagueTeam)
     throw new AppError(404, messages.error.leagueTeam.notFound);

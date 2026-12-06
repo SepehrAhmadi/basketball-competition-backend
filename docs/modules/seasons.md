@@ -10,10 +10,12 @@ Owns the season lifecycle and active-season resolution.
 
 ## Responsibilities
 
-- Public season list (paginated, `createdAt desc`) and detail; mutations require `verifyJWT` + `verifyAdminLevel(ADMIN, SUPER_ADMIN)` + `seasons.create|update|delete` permissions (no `seasons.view` gate on reads).
+- Public season list (paginated, `createdAt desc`) and detail hide inactive seasons. Admins with `seasons.view` may pass `includeInactive=true` on the list and can read inactive detail. Mutations require `verifyJWT` + `verifyAdminLevel(ADMIN, SUPER_ADMIN)` + `seasons.create|update|delete` permissions.
 - Create/update with Jalali date conversion and end ≥ start check (string compare pre-convert on create; resolved Jalali compare on update).
-- Hard `delete` (no soft-delete); Prisma `P2003` mapped to 409 (`hasDependents`) for any referencing row — rosters today, leagues/games later.
-- `deactivateExpiredSeasons()` helper exists but no cron schedules it yet.
+- A season is in use when any `AgeCategoryCutoff` or `TeamSeasonMember` references it, regardless of member status. In-use seasons cannot be deleted or deactivated; name/date edits and activation remain allowed. Admin responses include `inUse`, `deleteLock`, and `statusLock`.
+- Hard `delete` (no soft-delete); explicit in-use guard returns 409 `IN_USE`, with Prisma `P2003` mapped as a safety net.
+- `deactivateExpiredSeasons()` skips in-use seasons; no cron schedules it yet.
+- Public `GET /dropdown/seasons` returns active seasons only. Authenticated `/dropdowns/seasons` remains unfiltered for admin use.
 
 ## Relationships with other modules
 

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { messages } from "../../language/message.ts";
+import { advisorySchema } from "../../swagger/advisory.docs.ts";
 import { registry } from "../../swagger/registry.ts";
 import { errorResponseSchema, successResponseSchema } from "../../swagger/helpers.ts";
 import {
@@ -16,6 +17,9 @@ const seasonSchema = z
     startDate: z.string().nullable().openapi({ example: "2024-08-22" }),
     endDate: z.string().nullable().openapi({ example: "2025-05-21" }),
     isActive: z.boolean().openapi({ example: true }),
+    inUse: z.boolean().optional(),
+    deleteLock: z.union([advisorySchema, z.null()]).optional(),
+    statusLock: z.union([advisorySchema, z.null()]).optional(),
     createdAt: z.string(),
   })
   .openapi("Season");
@@ -35,6 +39,7 @@ registry.registerPath({
   path: "/seasons",
   tags: ["Season"],
   summary: "List seasons (paginated)",
+  description: "Public callers see active seasons only. `includeInactive=true` is honored only for admins with `seasons.view` and adds inUse/deleteLock/statusLock to items.",
   security: [],
   request: { query: seasonListQuerySchema },
   responses: {
@@ -143,6 +148,14 @@ registry.registerPath({
         },
       },
     },
+    "409": {
+      description: "Season in use cannot be deactivated",
+      content: {
+        "application/json": {
+          schema: errorResponseSchema(409, messages.error.season.inUse),
+        },
+      },
+    },
   },
 });
 
@@ -172,11 +185,10 @@ registry.registerPath({
       },
     },
     "409": {
-      description:
-        "Season still has dependent records (e.g. team rosters) and can't be deleted",
+      description: "Season is in use or still has dependent records and cannot be deleted",
       content: {
         "application/json": {
-          schema: errorResponseSchema(409, messages.error.season.hasDependents),
+          schema: errorResponseSchema(409, messages.error.season.inUse),
         },
       },
     },

@@ -7,12 +7,13 @@ import {
 } from "../../../../swagger/helpers.ts";
 import { advisorySchema } from "../../../../swagger/advisory.docs.ts";
 import { publicGameSchema } from "../games.docs.ts";
+import { editionSummarySchema } from "../../../../swagger/edition-summary.docs.ts";
 import {
   adminGamesListQuerySchema,
   createGameSchema,
   enterGameResultSchema,
   gameIdParamSchema,
-  leagueIdParamSchema,
+  editionIdParamSchema,
   updateGameScheduleSchema,
   updateGameStatusSchema,
 } from "./games.admin.validation.ts";
@@ -56,10 +57,7 @@ const adminGameSchema = publicGameSchema
 
 const adminGamesListSchema = z
   .object({
-    league: z.object({
-      id: z.number().openapi({ example: 1 }),
-      format: z.string().nullable().openapi({ example: "GROUPS_KNOCKOUT" }),
-    }),
+    edition: editionSummarySchema,
     lock: z.union([advisorySchema, z.null()]).openapi({
       example: null,
       description:
@@ -148,7 +146,7 @@ function gameErrors(options: {
 
 registry.registerPath({
   method: "get",
-  path: "/admin/leagues/{leagueId}/games",
+  path: "/admin/league-editions/{editionId}/games",
   tags: ["Admin - Games"],
   summary: "List games of a league (admin)",
   description:
@@ -156,7 +154,7 @@ registry.registerPath({
     "and `issues`; `summary` covers the whole league. Supports `search` " +
     "(home or away team name) and `resultPending` (admin only: open games " +
     "dated before today in Tehran).",
-  request: { params: leagueIdParamSchema, query: adminGamesListQuerySchema },
+  request: { params: editionIdParamSchema, query: adminGamesListQuerySchema },
   responses: {
     "200": {
       description: "Games fetched",
@@ -172,7 +170,7 @@ registry.registerPath({
       permission: "games.view",
       notFound: {
         description: "League not found",
-        message: messages.error.league.notFound,
+        message: messages.error.leagueEdition.notFound,
       },
     }),
   },
@@ -180,7 +178,7 @@ registry.registerPath({
 
 registry.registerPath({
   method: "get",
-  path: "/admin/leagues/{leagueId}/games/{gameId}",
+  path: "/admin/league-editions/{editionId}/games/{gameId}",
   tags: ["Admin - Games"],
   summary: "Get a game (admin)",
   description: "Full detail with lock fields and `issues`.",
@@ -208,13 +206,13 @@ registry.registerPath({
 
 registry.registerPath({
   method: "post",
-  path: "/admin/leagues/{leagueId}/games",
+  path: "/admin/league-editions/{editionId}/games",
   tags: ["Admin - Games"],
   summary: "Create a group-stage game",
   description:
     "Teams must share a group; pair quota and reschedule source are enforced.",
   request: {
-    params: leagueIdParamSchema,
+    params: editionIdParamSchema,
     body: { content: { "application/json": { schema: createGameSchema } } },
   },
   responses: {
@@ -252,7 +250,7 @@ registry.registerPath({
 
 registry.registerPath({
   method: "put",
-  path: "/admin/leagues/{leagueId}/games/{gameId}",
+  path: "/admin/league-editions/{editionId}/games/{gameId}",
   tags: ["Admin - Games"],
   summary: "Update game schedule",
   description: "Date and time must be set or cleared together.",
@@ -291,7 +289,7 @@ registry.registerPath({
 
 registry.registerPath({
   method: "patch",
-  path: "/admin/leagues/{leagueId}/games/{gameId}/status",
+  path: "/admin/league-editions/{editionId}/games/{gameId}/status",
   tags: ["Admin - Games"],
   summary: "Change game status",
   description:
@@ -335,7 +333,7 @@ registry.registerPath({
 
 registry.registerPath({
   method: "put",
-  path: "/admin/leagues/{leagueId}/games/{gameId}/result",
+  path: "/admin/league-editions/{editionId}/games/{gameId}/result",
   tags: ["Admin - Games"],
   summary: "Enter or edit game result",
   description:
@@ -377,7 +375,7 @@ registry.registerPath({
 
 registry.registerPath({
   method: "delete",
-  path: "/admin/leagues/{leagueId}/games/{gameId}/result",
+  path: "/admin/league-editions/{editionId}/games/{gameId}/result",
   tags: ["Admin - Games"],
   summary: "Clear a game result",
   description:
@@ -412,7 +410,7 @@ registry.registerPath({
 
 registry.registerPath({
   method: "delete",
-  path: "/admin/leagues/{leagueId}/games/{gameId}",
+  path: "/admin/league-editions/{editionId}/games/{gameId}",
   tags: ["Admin - Games"],
   summary: "Delete a game",
   description: "Only SCHEDULED or CANCELED games without a replacement.",

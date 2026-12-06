@@ -6,7 +6,7 @@ import groupsService from "./groups.service.ts";
 async function list(req: Request, res: Response, next: NextFunction) {
   try {
     const data = await groupsService.listPublicGroups(
-      Number(req.params.leagueId),
+      Number(req.params.editionId),
       req.actor!,
     );
     return apiResponse.sendResponse(

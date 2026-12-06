@@ -2,12 +2,12 @@ import prisma from "../../../../config/db.config.ts";
 import type { StandingsGame } from "./standings.rules.ts";
 
 export async function loadFinishedGroupGames(
-  leagueId: number,
+  leagueEditionId: number,
   groupIds?: number[],
 ): Promise<Map<number, StandingsGame[]>> {
   const rows = await prisma.game.findMany({
     where: {
-      leagueId,
+      leagueEditionId,
       status: "FINISHED",
       groupId: groupIds ? { in: groupIds } : { not: null },
     },

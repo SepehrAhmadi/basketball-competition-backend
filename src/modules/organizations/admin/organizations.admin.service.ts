@@ -2,6 +2,7 @@ import prisma from "../../../config/db.config.ts";
 import AppError from "../../../utils/appError.ts";
 import { messages } from "../../../language/message.ts";
 import { withPublicLogoUrl } from "../../../utils/files.ts";
+import type { Prisma } from "../../../prisma/generated/prisma/client.ts";
 
 export interface AdminCreateOrganizationInput {
   name: string;
@@ -42,7 +43,7 @@ async function assertActiveUser(userId: number) {
 }
 
 async function adminListOrganizations(query: AdminListOrganizationsQuery) {
-  const where: any = {};
+  const where: Prisma.OrganizationWhereInput = {};
 
   // Default: hide soft-deleted. Explicit status narrows; ALL removes the filter.
   if (!query.status || query.status === "ALL") {

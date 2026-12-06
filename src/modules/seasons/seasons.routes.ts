@@ -5,6 +5,7 @@ import seasonsController from "./season.controller.ts";
 import verifyJWT from "../../middleware/auth/verifyJWT.middleware.ts";
 import verifyAdminLevel from "../../middleware/auth/verifyAdminLevel.middleware.ts";
 import verifyPermission from "../../middleware/auth/verifyPermission.middleware.ts";
+import optionalJWT from "../../middleware/auth/optionalJWT.middleware.ts";
 
 const router = Router();
 
@@ -12,12 +13,14 @@ const router = Router();
 
 router.get(
   "/",
+  optionalJWT,
   validate(seasonValidation.seasonListQuerySchema, "query"),
   seasonsController.listSeasons,
 );
 
 router.get(
   "/:seasonId",
+  optionalJWT,
   validate(seasonValidation.seasonIdParamSchema, "params"),
   seasonsController.getSeason,
 );

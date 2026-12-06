@@ -1,18 +1,14 @@
 import "../../../swagger/zod-extend.ts";
 import { z } from "zod";
-import { optionalSearchSchema, paginationQuerySchema } from "../../../shared/schemas.validation.ts";
+import {
+  editionIdParamSchema,
+  optionalSearchSchema,
+  paginationQuerySchema,
+} from "../../../shared/schemas.validation.ts";
 import { jalaliToGregorian } from "../../../utils/date.util.ts";
-import { leagueIdParamSchema } from "../../leagues/leagues.validation.ts";
 import { GAME_STATUS_VALUES } from "./lib/games.rules.ts";
 
-export { leagueIdParamSchema };
-
-export const idField = (example: number) =>
-  z.coerce
-    .number({ invalid_type_error: "The value must be a number" })
-    .int()
-    .positive()
-    .openapi({ example });
+export { editionIdParamSchema };
 
 export const jalaliDateSchema = z
   .string()
@@ -33,8 +29,16 @@ export const jalaliDateSchema = z
   });
 
 export const gameIdParamSchema = z.object({
-  leagueId: idField(1),
-  gameId: idField(1),
+  editionId: z.coerce
+    .number({ invalid_type_error: "The value must be a number" })
+    .int()
+    .positive()
+    .openapi({ example: 1 }),
+  gameId: z.coerce
+    .number({ invalid_type_error: "The value must be a number" })
+    .int()
+    .positive()
+    .openapi({ example: 1 }),
 });
 
 export const gamesListQuerySchema = paginationQuerySchema.extend({
@@ -52,7 +56,7 @@ export const gamesListQuerySchema = paginationQuerySchema.extend({
 });
 
 export default {
-  leagueIdParamSchema,
+  editionIdParamSchema,
   gameIdParamSchema,
   gamesListQuerySchema,
 };

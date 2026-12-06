@@ -58,7 +58,7 @@ enum CoachDegree {
   NATIONAL
 }
 
-enum RefreeLevel {
+enum RefereeLevel {
   LEVEL_1
   LEVEL_2
   LEVEL_3
@@ -70,6 +70,11 @@ enum LeagueStatus {
   REGISTRATION
   ACTIVE
   FINISHED
+}
+
+enum LeagueSeriesStatus {
+  ACTIVE
+  INACTIVE
 }
 
 enum LeagueTeamStatus {
@@ -222,7 +227,7 @@ model Coach {
 model Referee {
   id           Int         @id @default(autoincrement())
   userId       Int         @unique @map("user_id")
-  licenseLevel RefreeLevel
+  licenseLevel RefereeLevel
   photoUrl     String?     @map("photo_url")
   createdAt    DateTime    @default(now()) @map("created_at")
 
@@ -267,7 +272,8 @@ model AgeCategory {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  cutoffs AgeCategoryCutoff[]
+  cutoffs      AgeCategoryCutoff[]
+  leagueSeries LeagueSeries[]
 
   @@map("age_categories")
 }
@@ -280,9 +286,9 @@ model AgeCategoryCutoff {
   createdAt     DateTime @default(now()) @map("created_at")
   updatedAt     DateTime @updatedAt @map("updated_at")
 
-  ageCategory AgeCategory @relation(fields: [ageCategoryId], references: [id])
-  season      Season      @relation(fields: [seasonId], references: [id])
-  leagues     League[]
+  ageCategory    AgeCategory     @relation(fields: [ageCategoryId], references: [id])
+  season         Season          @relation(fields: [seasonId], references: [id])
+  leagueEditions LeagueEdition[]
 
   @@unique([ageCategoryId, seasonId])
   @@index([seasonId])
@@ -313,9 +319,25 @@ model TeamSeasonMember {
   @@map("team_season_members")
 }
 
-model League {
+model LeagueSeries {
+  id            Int                @id @default(autoincrement())
+  name          String
+  ageCategoryId Int                @map("age_category_id")
+  logoUrl       String?            @map("logo_url")
+  status        LeagueSeriesStatus @default(ACTIVE) @map("status")
+  createdAt     DateTime           @default(now()) @map("created_at")
+  updatedAt     DateTime           @updatedAt @map("updated_at")
+
+  ageCategory AgeCategory     @relation(fields: [ageCategoryId], references: [id])
+  editions    LeagueEdition[]
+
+  @@unique([ageCategoryId, name])
+  @@map("league_series")
+}
+
+model LeagueEdition {
   id                        Int             @id @default(autoincrement())
-  name                      String
+  seriesId                  Int             @map("series_id")
   ageCategoryCutoffId       Int             @map("age_category_cutoff_id")
   status                    LeagueStatus    @default(INACTIVE)
   startDate                 DateTime?       @map("start_date") @db.Date
@@ -330,28 +352,30 @@ model League {
   createdAt                 DateTime        @default(now()) @map("created_at")
   updatedAt                 DateTime        @updatedAt @map("updated_at")
 
+  series            LeagueSeries      @relation(fields: [seriesId], references: [id])
   ageCategoryCutoff AgeCategoryCutoff @relation(fields: [ageCategoryCutoffId], references: [id])
   teams             LeagueTeam[]
   groups            Group[]
   games             Game[]
 
-  @@unique([ageCategoryCutoffId, name])
-  @@map("leagues")
+  @@unique([seriesId, ageCategoryCutoffId])
+  @@index([ageCategoryCutoffId])
+  @@map("league_editions")
 }
 
 model Group {
   id                 Int      @id @default(autoincrement())
-  leagueId           Int      @map("league_id")
+  leagueEditionId    Int      @map("league_edition_id")
   name               String
   qualifiersOverride Int?     @map("qualifiers_override")
   createdAt          DateTime @default(now()) @map("created_at")
   updatedAt          DateTime @updatedAt @map("updated_at")
 
-  league League      @relation(fields: [leagueId], references: [id])
-  teams  GroupTeam[]
-  games  Game[]
+  leagueEdition LeagueEdition @relation(fields: [leagueEditionId], references: [id])
+  teams         GroupTeam[]
+  games         Game[]
 
-  @@unique([leagueId, name])
+  @@unique([leagueEditionId, name])
   @@map("league_groups")
 }
 
@@ -369,21 +393,21 @@ model GroupTeam {
 }
 
 model LeagueTeam {
-  id        Int              @id @default(autoincrement())
-  leagueId  Int              @map("league_id")
-  teamId    Int              @map("team_id")
-  status    LeagueTeamStatus @default(ACTIVE)
-  createdAt DateTime         @default(now()) @map("created_at")
+  id              Int              @id @default(autoincrement())
+  leagueEditionId Int              @map("league_edition_id")
+  teamId          Int              @map("team_id")
+  status          LeagueTeamStatus @default(ACTIVE)
+  createdAt       DateTime         @default(now()) @map("created_at")
 
-  league    League             @relation(fields: [leagueId], references: [id])
-  team      Team               @relation(fields: [teamId], references: [id])
-  members   LeagueTeamMember[]
-  groupTeam GroupTeam?
-  homeGames    Game[] @relation("GameHome")
-  awayGames    Game[] @relation("GameAway")
-  forfeitGames Game[] @relation("GameForfeit")
+  leagueEdition LeagueEdition      @relation(fields: [leagueEditionId], references: [id])
+  team          Team               @relation(fields: [teamId], references: [id])
+  members       LeagueTeamMember[]
+  groupTeam     GroupTeam?
+  homeGames     Game[]             @relation("GameHome")
+  awayGames     Game[]             @relation("GameAway")
+  forfeitGames  Game[]             @relation("GameForfeit")
 
-  @@unique([leagueId, teamId])
+  @@unique([leagueEditionId, teamId])
   @@map("league_teams")
 }
 
@@ -404,7 +428,7 @@ model LeagueTeamMember {
 
 model Game {
   id                  Int             @id @default(autoincrement())
-  leagueId            Int             @map("league_id")
+  leagueEditionId     Int             @map("league_edition_id")
   groupId             Int?            @map("group_id")
   homeLeagueTeamId    Int             @map("home_league_team_id")
   awayLeagueTeamId    Int             @map("away_league_team_id")
@@ -421,15 +445,15 @@ model Game {
   createdAt           DateTime        @default(now()) @map("created_at")
   updatedAt           DateTime        @updatedAt @map("updated_at")
 
-  league      League     @relation(fields: [leagueId], references: [id])
-  group       Group?     @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  leagueEdition LeagueEdition @relation(fields: [leagueEditionId], references: [id])
+  group         Group?        @relation(fields: [groupId], references: [id], onDelete: Restrict)
   homeTeam    LeagueTeam @relation("GameHome", fields: [homeLeagueTeamId], references: [id])
   awayTeam    LeagueTeam @relation("GameAway", fields: [awayLeagueTeamId], references: [id])
   forfeitTeam LeagueTeam? @relation("GameForfeit", fields: [forfeitLeagueTeamId], references: [id], onDelete: Restrict)
   rescheduledFrom Game? @relation("Reschedule", fields: [rescheduledFromGameId], references: [id], onDelete: Restrict)
   rescheduledTo   Game? @relation("Reschedule")
 
-  @@index([leagueId])
+  @@index([leagueEditionId])
   @@index([groupId])
   @@index([homeLeagueTeamId])
   @@index([awayLeagueTeamId])

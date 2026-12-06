@@ -21,7 +21,7 @@ export type StandingRow<T extends { leagueTeamId: number }> = T &
 export async function buildGroupsStandings<
   T extends { leagueTeamId: number },
 >(input: {
-  league: {
+  edition: {
     id: number;
     winPoints: number;
     lossPoints: number;
@@ -35,7 +35,7 @@ export async function buildGroupsStandings<
   const gamesByGroup =
     groupIds.length === 0
       ? new Map<number, StandingsGame[]>()
-      : await loadFinishedGroupGames(input.league.id, groupIds);
+      : await loadFinishedGroupGames(input.edition.id, groupIds);
   const result = new Map<
     number,
     { standings: StandingRow<T>[]; tieIssues: Advisory<StandingsIssueCode>[] }
@@ -49,9 +49,8 @@ export async function buildGroupsStandings<
     const { rows, unresolvedTies, gamesCounted } = computeGroupStandings({
       teamIds,
       games: gamesByGroup.get(group.id) ?? [],
-      winPoints: input.league.winPoints,
-      lossPoints: input.league.lossPoints,
-    });
+      winPoints: input.edition.winPoints,
+      lossPoints: input.edition.lossPoints,    });
     const byId = new Map(rows.map((row) => [row.leagueTeamId, row]));
     const standings = group.teams.map((team) => {
       const row = byId.get(team.leagueTeamId);
@@ -72,7 +71,7 @@ export async function buildGroupsStandings<
     standings.sort((a, b) => a.rank - b.rank);
     const complete = isGroupComplete(
       group.teams.length,
-      input.league.groupRoundType,
+      input.edition.groupRoundType,
       gamesCounted,
     );
     const tieIssues = complete

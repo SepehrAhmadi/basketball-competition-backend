@@ -1,28 +1,24 @@
 import "../../../../swagger/zod-extend.ts";
 import { z } from "zod";
 import { messages } from "../../../../language/message.ts";
-import { paginationQuerySchema } from "../../../../shared/schemas.validation.ts";
-import { leagueIdParamSchema } from "../../../leagues/leagues.validation.ts";
+import {
+  editionIdParamSchema,
+  paginationQuerySchema,
+} from "../../../../shared/schemas.validation.ts";
+import { normalizePersianText } from "../../../../utils/persian.util.ts";
 
-export { leagueIdParamSchema };
+export { editionIdParamSchema };
 
-const idField = (example: number) =>
-  z.coerce
-    .number({ invalid_type_error: "The value must be a number" })
-    .int()
-    .positive()
-    .openapi({ example });
-
-function normalizeGroupName(value: string): string {
-  return value.trim().replace(/ي/g, "ی").replace(/ك/g, "ک");
-}
 
 const groupNameField = z
   .string({ required_error: messages.error.group.nameRequired })
-  .min(2, messages.error.group.nameRequired)
-  .max(100, messages.error.group.nameTooLong)
-  .transform(normalizeGroupName)
-  .refine((v) => v.length >= 2, messages.error.group.nameRequired)
+  .transform((value) => normalizePersianText(value))
+  .refine((value) => value.length >= 2, {
+    message: messages.error.group.nameRequired,
+  })
+  .refine((value) => value.length <= 100, {
+    message: messages.error.group.nameTooLong,
+  })
   .openapi({ example: "گروه الف" });
 
 const qualifiersField = z
@@ -35,14 +31,34 @@ const qualifiersField = z
   .openapi({ example: 2 });
 
 export const groupParamSchema = z.object({
-  leagueId: idField(1),
-  groupId: idField(1),
+  editionId: z.coerce
+    .number({ invalid_type_error: "The value must be a number" })
+    .int()
+    .positive()
+    .openapi({ example: 1 }),
+  groupId: z.coerce
+    .number({ invalid_type_error: "The value must be a number" })
+    .int()
+    .positive()
+    .openapi({ example: 1 }),
 });
 
 export const groupTeamParamSchema = z.object({
-  leagueId: idField(1),
-  groupId: idField(1),
-  leagueTeamId: idField(1),
+  editionId: z.coerce
+    .number({ invalid_type_error: "The value must be a number" })
+    .int()
+    .positive()
+    .openapi({ example: 1 }),
+  groupId: z.coerce
+    .number({ invalid_type_error: "The value must be a number" })
+    .int()
+    .positive()
+    .openapi({ example: 1 }),
+  leagueTeamId: z.coerce
+    .number({ invalid_type_error: "The value must be a number" })
+    .int()
+    .positive()
+    .openapi({ example: 1 }),
 });
 
 export const createGroupSchema = z
@@ -67,7 +83,7 @@ export const unassignedTeamsQuerySchema = paginationQuerySchema.extend({
 });
 
 export default {
-  leagueIdParamSchema,
+  editionIdParamSchema,
   groupParamSchema,
   groupTeamParamSchema,
   createGroupSchema,

@@ -6,12 +6,11 @@ import { jalaliPatchValue } from "../../utils/date.util.ts";
 import { removeFileIfExists, uploadUrlToPath } from "../../utils/files.ts";
 import type { Actor } from "../../authz/actor.ts";
 import { assertAllowed } from "../../authz/assert.ts";
+import type { Prisma } from "../../prisma/generated/prisma/client.ts";
 import { organizationPolicy } from "../organizations/organizations.policy.ts";
-import {
-  syncHeadCoachToRegistrationLeagues,
-  type TransactionClient,
-} from "../leagues/lib/league.head-coach-sync.ts";
-import { ROSTER_LOCKING_LEAGUE_STATUSES } from "../leagues/lib/league.rules.ts";
+import type { TransactionClient } from "../../shared/transaction.ts";
+import { syncHeadCoachToRegistrationLeagues } from "../leagues/editions/lib/league-edition.head-coach-sync.ts";
+import { ROSTER_LOCKING_LEAGUE_STATUSES } from "../leagues/editions/lib/league-edition.rules.ts";
 import {
   teamPolicy,
   rosterPolicy,
@@ -21,7 +20,8 @@ import {
 } from "./teams.policy.ts";
 import {
   assertTeamDeletable,
-  loadOpenLeagueTeamIds,
+  loadTeamDeleteDenial,
+  loadTeamDeleteDenials,
 } from "./lib/team.locks.ts";
 import { withTeamLock } from "./lib/team.access.ts";
 import { toPublicTeam } from "./lib/team.mapper.ts";
@@ -130,7 +130,7 @@ async function isLockedByLeague(memberId: number): Promise<boolean> {
       status: "ACTIVE",
       leagueTeam: {
         status: "ACTIVE",
-        league: { status: { in: [...ROSTER_LOCKING_LEAGUE_STATUSES] } },
+        leagueEdition: { status: { in: [...ROSTER_LOCKING_LEAGUE_STATUSES] } },
       },
     },
     select: { id: true },
@@ -145,7 +145,7 @@ async function listTeams(query: {
   pageSize: number;
   organizationId?: number;
 }, actor: Actor) {
-  const where: any = { status: { not: "DELETED" } };
+  const where: Prisma.TeamWhereInput = { status: { not: "DELETED" } };
   if (query.organizationId) {
     where.organizationId = query.organizationId;
   }
@@ -168,14 +168,14 @@ async function listTeams(query: {
     prisma.team.count({ where }),
   ]);
 
-  const lockedIds = await loadOpenLeagueTeamIds(items.map((i) => i.id));
+  const denials = await loadTeamDeleteDenials(items.map((i) => i.id));
   return {
     items: items.map((item) => {
       const policy = teamPolicy(actor, { organizationId: item.organizationId, teamId: item.id });
 
       return {
         ...toPublicTeam(item),
-        ...withTeamLock(policy, lockedIds.has(item.id)),
+        ...withTeamLock(policy, denials.get(item.id) ?? null),
       };
     }),
     total,
@@ -192,8 +192,8 @@ async function getTeamById(teamId: number, actor: Actor) {
   if (!team) throw new AppError(404, messages.error.team.notFound);
   const policy = teamPolicy(actor, { organizationId: team.organizationId, teamId });
   assertAllowed(policy.view, messages.error.team.notAuthorized);
-  const locked = (await loadOpenLeagueTeamIds([teamId])).has(teamId);
-  return { ...toPublicTeam(team), ...withTeamLock(policy, locked) };
+  const denial = await loadTeamDeleteDenial(teamId);
+  return { ...toPublicTeam(team), ...withTeamLock(policy, denial) };
 }
 
 // ─── Mutations (auth required) ────────────────────────────────────────────
@@ -225,7 +225,7 @@ async function createTeam(data: CreateTeamInput, actor: Actor, file?: Express.Mu
       ...toPublicTeam(team),
       ...withTeamLock(
         teamPolicy(actor, { organizationId: team.organizationId, teamId: team.id }),
-        false,
+        null,
       ),
     };
   } catch (err) {
@@ -305,9 +305,9 @@ async function updateTeam(
     if (oldPath && oldPath !== file?.path) removeFileIfExists(oldPath);
   }
 
-  const locked = (await loadOpenLeagueTeamIds([teamId])).has(teamId);
+  const denial = await loadTeamDeleteDenial(teamId);
   const policy = teamPolicy(actor, { organizationId: updated.organizationId, teamId: updated.id });
-  return { ...toPublicTeam(updated), ...withTeamLock(policy, locked) };
+  return { ...toPublicTeam(updated), ...withTeamLock(policy, denial) };
 }
 
 async function deleteTeam(teamId: number, actor: Actor) {
@@ -364,16 +364,16 @@ async function updateLogo(teamId: number, file: Express.Multer.File, actor: Acto
     if (oldPath && oldPath !== file.path) removeFileIfExists(oldPath);
   }
 
-  const locked = (await loadOpenLeagueTeamIds([teamId])).has(teamId);
+  const denial = await loadTeamDeleteDenial(teamId);
   const policy = teamPolicy(actor, { organizationId: updated.organizationId, teamId: updated.id });
-  return { ...toPublicTeam(updated), ...withTeamLock(policy, locked) };
+  return { ...toPublicTeam(updated), ...withTeamLock(policy, denial) };
 }
 
 // ─── Roster ────────────────────────────────────────────────────────────────
 
 async function getRoster(
   teamId: number,
-  query: { seasonId?: number; role?: string; page: number; pageSize: number },
+  query: { seasonId?: number; role?: "COACH" | "PLAYER"; page: number; pageSize: number },
   actor: Actor,
 ) {
   const team = await prisma.team.findFirst({
@@ -393,7 +393,7 @@ async function getRoster(
     seasonId: season.id,
   });
 
-  const where: any = {
+  const where: Prisma.TeamSeasonMemberWhereInput = {
     teamId,
     seasonId: season.id,
     status: "ACTIVE",

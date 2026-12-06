@@ -12,12 +12,6 @@ const adminStatusField = z
   .optional()
   .openapi({ example: "ACTIVE" });
 
-const managerIdField = z
-  .number({ invalid_type_error: "The value must be a number" })
-  .int()
-  .positive()
-  .openapi({ example: 5, description: "Id of an ACTIVE user who becomes the manager" });
-
 export const adminCreateOrganizationSchema = z
   .object({
     name: z
@@ -32,7 +26,11 @@ export const adminCreateOrganizationSchema = z
       .email(messages.error.auth.invalidEmail)
       .optional()
       .openapi({ example: "info@titans.ir" }),
-    managerId: managerIdField,
+    managerId: z.coerce
+      .number({ invalid_type_error: "The value must be a number" })
+      .int()
+      .positive()
+      .openapi({ example: 5, description: "Id of an ACTIVE user who becomes the manager" }),
     status: z
       .enum(["ACTIVE", "INACTIVE"])
       .default("ACTIVE")
@@ -55,7 +53,12 @@ export const adminUpdateOrganizationSchema = z
       .email(messages.error.auth.invalidEmail)
       .optional()
       .openapi({ example: "info@titans.ir" }),
-    managerId: managerIdField.optional(),
+    managerId: z.coerce
+      .number({ invalid_type_error: "The value must be a number" })
+      .int()
+      .positive()
+      .openapi({ example: 5, description: "Id of an ACTIVE user who becomes the manager" })
+      .optional(),
     status: adminStatusField,
   })
   .strict()

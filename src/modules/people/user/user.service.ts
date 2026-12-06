@@ -3,6 +3,7 @@ import bcrypt from "bcrypt";
 import prisma from "../../../config/db.config.ts";
 import { messages } from "../../../language/message.ts";
 import AppError from "../../../utils/appError.ts";
+import type { Prisma } from "../../../prisma/generated/prisma/client.ts";
 import type {
   UpdateProfileInput,
   UpdateUserByAdminInput,
@@ -280,15 +281,15 @@ async function deleteOwnAccount(userId: number): Promise<void> {
 interface SearchUsersQuery {
   page: number;
   pageSize: number;
-  role?: string;
+  role?: Role;
   query?: string;
 }
 
 async function searchUsers(searchQuery: SearchUsersQuery) {
-  const where: any = { status: "ACTIVE" };
+  const where: Prisma.UserWhereInput = { status: "ACTIVE" };
 
   if (searchQuery.role) {
-    where.roles = { some: { role: searchQuery.role as any } };
+    where.roles = { some: { role: searchQuery.role } };
   }
 
   if (searchQuery.query) {

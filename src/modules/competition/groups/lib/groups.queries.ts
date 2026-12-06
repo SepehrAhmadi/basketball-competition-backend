@@ -1,6 +1,6 @@
 import prisma from "../../../../config/db.config.ts";
 import type { Prisma } from "../../../../prisma/generated/prisma/client.ts";
-import { activeLeagueTeamWhere } from "../../../leagues/lib/league.mapper.ts";
+import { activeLeagueTeamWhere } from "../../../leagues/editions/lib/league-edition.mapper.ts";
 import { buildGroupIssues } from "./groups.advisories.ts";
 import { effectiveQualifiers } from "./groups.rules.ts";
 
@@ -32,20 +32,20 @@ export type GroupWithTeams = Prisma.GroupGetPayload<{
   include: typeof groupWithTeamsInclude;
 }>;
 
-export function countUnassigned(leagueId: number): Promise<number> {
+export function countUnassigned(leagueEditionId: number): Promise<number> {
   return prisma.leagueTeam.count({
-    where: { ...activeLeagueTeamWhere(leagueId), groupTeam: null },
+    where: { ...activeLeagueTeamWhere(leagueEditionId), groupTeam: null },
   });
 }
 
 export async function loadGroupGameCounts(
-  leagueId: number,
+  leagueEditionId: number,
   groupIds?: number[],
 ): Promise<Map<number, { gamesCount: number; finishedGamesCount: number }>> {
   const rows = await prisma.game.groupBy({
     by: ["groupId", "status"],
     where: {
-      leagueId,
+      leagueEditionId,
       groupId: groupIds ? { in: groupIds } : { not: null },
       status: { not: "CANCELED" },
     },
@@ -69,12 +69,12 @@ export async function loadGroupGameCounts(
  * FINISHED leagues, so deleted-team inclusion is not needed here.
  */
 export async function loadGroupSummaries(
-  leagueId: number,
+  leagueEditionId: number,
   groupIds: number[],
   leagueDefault: number | null,
 ) {
   const groups = await prisma.group.findMany({
-    where: { leagueId, id: { in: groupIds } },
+    where: { leagueEditionId, id: { in: groupIds } },
     orderBy: { id: "asc" },
     select: {
       id: true,

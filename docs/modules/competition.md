@@ -2,20 +2,20 @@
 
 ## Purpose
 
-Owns the competition structure and scoring rules of a league. Stage 1 stores the
-format as settings on the existing `League` row and exposes admin endpoints for
+Owns the competition structure and scoring rules of a league edition. Stage 1 stores the
+format as settings on the existing `LeagueEdition` row and exposes admin endpoints for
 reading and replacing it. Later stages add groups, games, standings, brackets and
 player stats under the same parent folder.
 
 ## Entities
 
-- `League.format`, `winPoints`, `lossPoints`, `groupRoundType` and
+- `LeagueEdition.format`, `winPoints`, `lossPoints`, `groupRoundType` and
   `defaultQualifiersPerGroup` hold the format settings.
-- `Group` (`league_groups`: `leagueId`, unique `leagueId`+`name`,
+- `Group` (`league_groups`: `leagueEditionId`, unique `leagueEditionId`+`name`,
   `qualifiersOverride`) and `GroupTeam` (`league_group_teams`: `groupId`,
   unique `leagueTeamId`). One group per league team; hard-deleted on
   unregister; group delete unassigns teams first.
-- `Game` (`games`: `leagueId`, nullable `groupId`, `homeLeagueTeamId`,
+- `Game` (`games`: `leagueEditionId`, nullable `groupId`, `homeLeagueTeamId`,
   `awayLeagueTeamId`, `status` `SCHEDULED`/`LIVE`/`FINISHED`/`CANCELED`,
   separate `scheduledDate` (`@db.Date`) and `scheduledTime` (`HH:mm`), scores,
   `resultType` `NORMAL`/`FORFEIT`, `forfeitLeagueTeamId`, `resultNote`,
@@ -27,7 +27,7 @@ player stats under the same parent folder.
 ## Sub-modules
 
 - `format/` — done.
-  - `format/admin/` — `GET` / `PUT` `/admin/leagues/:leagueId/format` (routes,
+  - `format/admin/` — `GET` / `PUT` `/admin/league-editions/:editionId/format` (routes,
     controller, service, validation, docs).
   - `format/lib/format.rules.ts` — pure constants, value lists, format
     normalization, `isGroupedFormat`, `getFormatLockReason`, value lists derived
@@ -36,7 +36,7 @@ player stats under the same parent folder.
 - `groups/` — done.
   - `groups/admin/` — admin grouping endpoints (list, unassigned list,
     create, update, delete, assign/move, remove) with `groups.*` permissions.
-  - `groups/groups.*` — public read `GET /leagues/:leagueId/groups`.
+  - `groups/groups.*` — public read `GET /league-editions/:editionId/groups`.
   - `groups/lib/` — pure `groups.rules.ts` (create/qualifier/issue rules,
     lock reason), `groups.advisories.ts` (issue/lock builders),
     `groups.access.ts` (league/group/team loaders; `loadAssignmentContext`
@@ -46,11 +46,11 @@ player stats under the same parent folder.
     (`toGroupItem`, `toGroupTeamItem`).
 - `games/` — done (Stage 3, group-stage games only).
   - `games/games.*` + `games.validation.ts` — public read
-    `GET /leagues/:leagueId/games[/:gameId]` (no `resultNote`/`cancelReason`;
-    `teamStatus` only in `FINISHED` leagues).
+    `GET /league-editions/:editionId/games[/:gameId]` (no `resultNote`/`cancelReason`;
+    `teamStatus` only in `FINISHED` editions).
   - `games/admin/` — `GET` (admin `adminGamesListQuerySchema`: shared filters plus `resultPending`), `GET /:gameId`, `POST`, `PUT /:gameId` (schedule),
     `PATCH /:gameId/status`, `PUT` and `DELETE /:gameId/result`,
-    `DELETE /:gameId` under `/admin/leagues/:leagueId/games`. Permissions:
+    `DELETE /:gameId` under `/admin/league-editions/:editionId/games`. Permissions:
     `games.view`, `games.create`, `games.update` (schedule, status),
     `games.result` (enter, edit, clear), `games.delete`.
   - `games/lib/` — `games.rules.ts` (pure: `evaluateGameActions`,
@@ -81,6 +81,8 @@ player stats under the same parent folder.
 
 ## Responsibilities
 
+- Format responses return `{ edition, lock }`. Group and game list responses (admin and public) return `edition` as `EditionSummary`, not `format` or `league`.
+
 - `PUT` replaces the whole format object. `groupRoundType` and
   `defaultQualifiersPerGroup` are required for group formats and ignored
   (stored as `null`) for `KNOCKOUT_ONLY`. `winPoints` and `lossPoints` are
@@ -89,8 +91,7 @@ player stats under the same parent folder.
 - `format = null` means "not configured yet"; a league is created without a
   format because its team count is unknown at creation time.
 - Format editing is allowed in `INACTIVE`, `REGISTRATION` and `ACTIVE` while no
-  game exists. `FINISHED` is always locked (reopening stays a `SUPER_ADMIN`
-  status action).
+  game exists. `FINISHED` is always locked for format changes.
 - Admin responses expose `lock` (an `Advisory` with `code`, `severity`,
   `message`, `params`; `null` when editable) so the UI can show why editing is
   blocked; the admin format response has no `can` flag. Codes: `FINISHED`
@@ -114,14 +115,19 @@ player stats under the same parent folder.
   editable, but assign, move, remove and delete return 409 `group.hasGames`.
   Re-assigning a team to the group it already belongs to is idempotent and is
   not blocked by the group lock.
-- Row locks: `assignTeam` and `createGame` run in a default-isolation
-  transaction and first lock the affected `league_groups` rows with
-  `lockGroups` (`lib/competition.locks.ts`, `SELECT ... FOR UPDATE`, ids sorted).
-  `assignTeam` locks the target and current group, re-reads the membership, then
-  checks `hasGames` and upserts. `createGame` locks the home team's group,
-  re-reads both memberships (409 `teamAssignConflict` if a team moved), then
-  checks the pair quota and inserts. A move and a game creation in the same group
-  therefore serialize. `Serializable` is not used.
+- Row locks: competition writes use `runReadCommittedTransaction` (`src/shared/transaction.ts`) at `READ
+  COMMITTED`; the global lock order is `league_teams` → `league_groups`.
+  `assignTeam` first locks the league-team row with `lockLeagueTeams` (`leagues/editions/lib/league-edition.locks.ts`), verifies
+  it is still ACTIVE, reads the current membership, then locks the union of the
+  target and current groups with `lockGroups` (`competition/lib/competition.locks.ts`, ids sorted), re-reads membership,
+  and if the team moved in between throws 409 `teamAssignConflict` (the client
+  retries with fresh state); otherwise it checks `hasGames` and upserts.
+  `createGame` first locks both league-team rows and verifies they remain ACTIVE,
+  then locks the shared group, re-reads both memberships (409
+  `teamAssignConflict` if a team moved), and checks the pair quota before insert.
+  `removeTeam` also locks its league-team row before its group row. These locks
+  serialize team moves, game creation, unregister and removal. `Serializable`
+  is not used.
   Admin group items carry `lock` (`HAS_GAMES` or `null`) plus `gamesCount` (non-`CANCELED` games) and `finishedGamesCount` (status `FINISHED`), from one `game.groupBy` query (`loadGroupGameCounts`); the lock still counts all games including canceled.
 - Games exist only in `ACTIVE` leagues with a group format. One pure function
   (`evaluateGameActions`) decides `schedule`, `start`, `cancel`, `result` and
@@ -144,14 +150,16 @@ player stats under the same parent folder.
   `SCHEDULED`/`LIVE` games dated before today in Tehran, via
   `resultPendingWhere`, shared with the summary count).
 - A league with games can only move between `ACTIVE` and `FINISHED` (409
-  `league.hasGames` otherwise) and cannot be deleted.
+  `leagueEdition.hasGames` otherwise) and cannot be deleted.
 
 ## Relationships with other modules
 
-- → `leagues`: one-way dependency. `competition` imports `leagues` helpers
-  (e.g. `leagueIdParamSchema`) and reads/writes the `League` row. `leagues`
-  never imports `competition`; it only exposes the new columns in its own
-  response through its own mapper.
+- → `leagues`: one-way dependency. `competition` imports `leagues/editions/lib/*`
+  helpers (`league-edition.locks.ts`, `league-edition.mapper.ts`, `league-edition.rules.ts`),
+  shared param schemas from `src/shared/schemas.validation.ts` (`editionIdParamSchema`),
+  and shared OpenAPI schemas from `src/swagger/edition-summary.docs.ts`, and reads/writes
+  the `LeagueEdition` row. `leagues` never imports `competition`; it only exposes the
+  competition columns in its own response through its own mapper.
 - Chain (one-way): `format ← groups ← games ← standings ← brackets`.
   Game/group-existence checks use direct Prisma queries so `format` never
   imports from `games` or `groups`; `groups` imports format rules and league

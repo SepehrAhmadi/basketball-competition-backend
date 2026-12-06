@@ -1,21 +1,22 @@
 import prisma from "../../../config/db.config.ts";
 import type { Actor } from "../../../authz/actor.ts";
 import { isGroupedFormat } from "../format/lib/format.rules.ts";
-import { isLeagueFinished } from "../../leagues/lib/league.rules.ts";
+import { isLeagueFinished } from "../../leagues/editions/lib/league-edition.rules.ts";
 import { effectiveQualifiers } from "./lib/groups.rules.ts";
-import { loadGroupsLeague } from "./lib/groups.access.ts";
+import { loadGroupsEdition } from "./lib/groups.access.ts";
 import { groupWithTeamsInclude } from "./lib/groups.queries.ts";
 import { toGroupTeamItem } from "./lib/groups.mapper.ts";
 import { buildGroupsStandings } from "../standings/lib/standings.build.ts";
+import { toEditionSummary } from "../../leagues/editions/lib/league-edition.mapper.ts";
 
-async function listPublicGroups(leagueId: number, actor: Actor) {
-  const league = await loadGroupsLeague(leagueId, { hideInactiveFrom: actor });
-  if (!isGroupedFormat(league.format)) {
-    return { format: league.format, groups: [] };
+async function listPublicGroups(leagueEditionId: number, actor: Actor) {
+  const leagueEdition = await loadGroupsEdition(leagueEditionId, { hideInactiveFrom: actor });
+  if (!isGroupedFormat(leagueEdition.format)) {
+    return { edition: toEditionSummary(leagueEdition), groups: [] };
   }
-  const includeDeleted = isLeagueFinished(league.status);
+  const includeDeleted = isLeagueFinished(leagueEdition.status);
   const groups = await prisma.group.findMany({
-    where: { leagueId },
+    where: { leagueEditionId },
     orderBy: { id: "asc" },
     include: groupWithTeamsInclude,
   });
@@ -24,7 +25,7 @@ async function listPublicGroups(leagueId: number, actor: Actor) {
     name: g.name,
     qualifiers: effectiveQualifiers(
       g.qualifiersOverride,
-      league.defaultQualifiersPerGroup,
+      leagueEdition.defaultQualifiersPerGroup,
     ),
     teams: g.teams
       .map((t) => t.leagueTeam)
@@ -32,16 +33,16 @@ async function listPublicGroups(leagueId: number, actor: Actor) {
       .map((lt) => toGroupTeamItem(lt, { includeStatus: includeDeleted })),
   }));
   const standingsByGroup = await buildGroupsStandings({
-    league: {
-      id: league.id,
-      winPoints: league.winPoints,
-      lossPoints: league.lossPoints,
-      groupRoundType: league.groupRoundType,
+    edition: {
+      id: leagueEdition.id,
+      winPoints: leagueEdition.winPoints,
+      lossPoints: leagueEdition.lossPoints,
+      groupRoundType: leagueEdition.groupRoundType,
     },
     groups: prepared,
   });
   return {
-    format: league.format,
+    edition: toEditionSummary(leagueEdition),
     groups: prepared.map((g) => ({
       ...g,
       standings: standingsByGroup.get(g.id)?.standings ?? [],

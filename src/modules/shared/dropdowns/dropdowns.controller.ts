@@ -7,17 +7,19 @@ function sendDropdown(res: Response, data: unknown) {
   return apiResponse.sendResponse(res, 200, messages.success.dropdown.fetched, data);
 }
 
-function getOrganizationStatuses(_req: Request, res: Response, next: NextFunction) {
+function getOrganizationStatuses(req: Request, res: Response, next: NextFunction) {
   try {
-    return sendDropdown(res, { items: dropdownsService.getOrganizationStatuses() });
+    const includeAll = req.query.includeAll === "true";
+    return sendDropdown(res, { items: dropdownsService.getOrganizationStatuses(includeAll) });
   } catch (err) {
     next(err);
   }
 }
 
-function getTeamStatuses(_req: Request, res: Response, next: NextFunction) {
+function getTeamStatuses(req: Request, res: Response, next: NextFunction) {
   try {
-    return sendDropdown(res, { items: dropdownsService.getTeamStatuses() });
+    const includeAll = req.query.includeAll === "true";
+    return sendDropdown(res, { items: dropdownsService.getTeamStatuses(includeAll) });
   } catch (err) {
     next(err);
   }
@@ -26,6 +28,30 @@ function getTeamStatuses(_req: Request, res: Response, next: NextFunction) {
 function getTeamMemberRoles(_req: Request, res: Response, next: NextFunction) {
   try {
     return sendDropdown(res, { items: dropdownsService.getTeamMemberRoles() });
+  } catch (err) {
+    next(err);
+  }
+}
+
+function getUserStatuses(_req: Request, res: Response, next: NextFunction) {
+  try {
+    return sendDropdown(res, { items: dropdownsService.getUserStatuses() });
+  } catch (err) {
+    next(err);
+  }
+}
+
+function getSeasonStatuses(_req: Request, res: Response, next: NextFunction) {
+  try {
+    return sendDropdown(res, { items: dropdownsService.getSeasonStatuses() });
+  } catch (err) {
+    next(err);
+  }
+}
+
+function getLeagueSeriesStatuses(_req: Request, res: Response, next: NextFunction) {
+  try {
+    return sendDropdown(res, { items: dropdownsService.getLeagueSeriesStatuses() });
   } catch (err) {
     next(err);
   }
@@ -74,6 +100,20 @@ async function getSeasons(req: Request, res: Response, next: NextFunction) {
   }
 }
 
+async function getPublicSeasons(req: Request, res: Response, next: NextFunction) {
+  try {
+    const query = (req.validatedQuery ?? req.query) as {
+      search?: string;
+      page: number;
+      pageSize: number;
+    };
+    const result = await dropdownsService.getPublicSeasonsDropdown(query);
+    return sendDropdown(res, result);
+  } catch (err) {
+    next(err);
+  }
+}
+
 async function getUsers(req: Request, res: Response, next: NextFunction) {
   try {
     const query = (req.validatedQuery ?? req.query) as {
@@ -103,17 +143,34 @@ async function getAgeCategories(req: Request, res: Response, next: NextFunction)
   }
 }
 
-async function getLeagues(req: Request, res: Response, next: NextFunction) {
+async function getLeagueEditions(req: Request, res: Response, next: NextFunction) {
   try {
     const query = (req.validatedQuery ?? req.query) as {
       search?: string;
       seasonId?: number;
       ageCategoryId?: number;
+      seriesId?: number;
       status?: "INACTIVE" | "REGISTRATION" | "ACTIVE" | "FINISHED";
       page: number;
       pageSize: number;
     };
-    const result = await dropdownsService.getLeaguesDropdown(query);
+    const result = await dropdownsService.getLeagueEditionsDropdown(query);
+    return sendDropdown(res, result);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function getLeagueSeries(req: Request, res: Response, next: NextFunction) {
+  try {
+    const query = (req.validatedQuery ?? req.query) as {
+      search?: string;
+      ageCategoryId?: number;
+      status?: "ACTIVE" | "INACTIVE";
+      page: number;
+      pageSize: number;
+    };
+    const result = await dropdownsService.getLeagueSeriesDropdown(query);
     return sendDropdown(res, result);
   } catch (err) {
     next(err);
@@ -123,7 +180,7 @@ async function getLeagues(req: Request, res: Response, next: NextFunction) {
 async function getLeagueGroups(req: Request, res: Response, next: NextFunction) {
   try {
     const query = (req.validatedQuery ?? req.query) as {
-      leagueId: number;
+      leagueEditionId: number;
       search?: string;
       page: number;
       pageSize: number;
@@ -138,7 +195,7 @@ async function getLeagueGroups(req: Request, res: Response, next: NextFunction) 
 async function getLeagueTeams(req: Request, res: Response, next: NextFunction) {
   try {
     const query = (req.validatedQuery ?? req.query) as {
-      leagueId: number;
+      leagueEditionId: number;
       groupId?: number;
       search?: string;
       page: number;
@@ -155,12 +212,17 @@ export default {
   getOrganizationStatuses,
   getTeamStatuses,
   getTeamMemberRoles,
+  getUserStatuses,
+  getSeasonStatuses,
+  getLeagueSeriesStatuses,
   getOrganizations,
   getTeams,
   getSeasons,
+  getPublicSeasons,
   getUsers,
   getAgeCategories,
-  getLeagues,
+  getLeagueEditions,
+  getLeagueSeries,
   getLeagueGroups,
   getLeagueTeams,
 };

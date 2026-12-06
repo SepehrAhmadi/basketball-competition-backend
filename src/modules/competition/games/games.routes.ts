@@ -11,7 +11,7 @@ router.get(
   "/",
   optionalJWT,
   optionalActor,
-  validate(gamesValidation.leagueIdParamSchema, "params"),
+  validate(gamesValidation.editionIdParamSchema, "params"),
   validate(gamesValidation.gamesListQuerySchema, "query"),
   gamesController.list,
 );

@@ -8,7 +8,7 @@ async function list(req: Request, res: Response, next: NextFunction) {
   try {
     const query = req.validatedQuery as GamesListQuery;
     const data = await gamesService.listPublicGames(
-      Number(req.params.leagueId),
+      Number(req.params.editionId),
       query,
       req.actor!,
     );
@@ -21,7 +21,7 @@ async function list(req: Request, res: Response, next: NextFunction) {
 async function get(req: Request, res: Response, next: NextFunction) {
   try {
     const data = await gamesService.getPublicGame(
-      Number(req.params.leagueId),
+      Number(req.params.editionId),
       Number(req.params.gameId),
       req.actor!,
     );

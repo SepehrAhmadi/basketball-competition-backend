@@ -1,7 +1,9 @@
 import prisma from "../../../../config/db.config.ts";
 import AppError from "../../../../utils/appError.ts";
 import { messages } from "../../../../language/message.ts";
+import { makeAdvisory, type Advisory } from "../../../../shared/advisory.ts";
 import { jalaliToGregorian, gregorianToJalali } from "../../../../utils/date.util.ts";
+import type { Prisma } from "../../../../prisma/generated/prisma/client.ts";
 
 type CutoffRow = {
   id: number;
@@ -12,9 +14,14 @@ type CutoffRow = {
   updatedAt: Date;
   ageCategory: { id: number; name: string };
   season: { id: number; name: string };
+  _count: { leagueEditions: number };
 };
 
 function toCutoffResponse(row: CutoffRow) {
+  const lock: Advisory<"IN_USE"> | null =
+    row._count.leagueEditions > 0
+      ? makeAdvisory("IN_USE", "BLOCKER", messages.error.ageCategoryCutoff.inUse)
+      : null;
   return {
     id: row.id,
     ageCategoryId: row.ageCategoryId,
@@ -22,6 +29,7 @@ function toCutoffResponse(row: CutoffRow) {
     minBirthDate: gregorianToJalali(row.minBirthDate),
     ageCategory: row.ageCategory,
     season: row.season,
+    lock,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -30,10 +38,11 @@ function toCutoffResponse(row: CutoffRow) {
 const cutoffInclude = {
   ageCategory: { select: { id: true, name: true } },
   season: { select: { id: true, name: true } },
+  _count: { select: { leagueEditions: true } },
 } as const;
 
 async function assertCutoffEditable(cutoffId: number) {
-  const used = await prisma.league.count({
+  const used = await prisma.leagueEdition.count({
     where: { ageCategoryCutoffId: cutoffId },
   });
   if (used > 0)
@@ -48,7 +57,7 @@ interface ListCutoffsQuery {
 }
 
 async function listCutoffs(query: ListCutoffsQuery) {
-  const where: any = {};
+  const where: Prisma.AgeCategoryCutoffWhereInput = {};
   if (query.ageCategoryId) where.ageCategoryId = query.ageCategoryId;
   if (query.seasonId) where.seasonId = query.seasonId;
 

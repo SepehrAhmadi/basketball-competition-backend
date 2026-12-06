@@ -4,7 +4,7 @@ import {
   LeagueFormat,
   type LeagueStatus,
 } from "../../../../prisma/generated/prisma/enums.ts";
-import { isLeagueFinished } from "../../../leagues/lib/league.rules.ts";
+import { isLeagueFinished } from "../../../leagues/editions/lib/league-edition.rules.ts";
 
 export const LEAGUE_FORMAT_VALUES = Object.values(LeagueFormat) as [
   LeagueFormat,
@@ -16,7 +16,7 @@ export type LeagueFormatValue = LeagueFormat;
 export const GROUP_ROUND_TYPE_VALUES = Object.values(GroupRoundType) as [
   GroupRoundType,
   ...GroupRoundType[],
-];
+]; 
 
 export type GroupRoundTypeValue = GroupRoundType;
 

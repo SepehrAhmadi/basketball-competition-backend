@@ -9,22 +9,26 @@ src/
 ├── middleware/             # see 05-middleware.md (auth/*, validate, errorHandler, upload/*)
 ├── authz/                  # Actor loader types + assertAllowed (see 09-authorization.md)
 ├── utils/                  # see 06-utilities.md
-├── shared/                 # PERMISSION_CATALOG + id/pagination schemas + Advisory
+├── shared/                 # PERMISSION_CATALOG, shared Zod schemas (id/editionId/pagination/search), Advisory, transaction.ts
 ├── types/express/          # Request augmentation (userId, roles, adminLevel, permissions, actor, validated*)
 ├── language/message.ts     # central Persian messages
-├── swagger/                # registry, helpers, zod-extend, doc aggregation
+├── swagger/                # registry, helpers, zod-extend, shared docs (advisory, edition-summary), doc aggregation
 ├── prisma/schema.prisma    # 20 models, enums (see 04-data-model.md)
 └── modules/
     ├── age-categories/admin/age-categories|age-category-cutoffs/  # admin-only category + cutoff CRUD
     ├── competition/         # competition structure (see modules/competition.md)
-    │   ├── format/          # league format settings on League (admin/ + lib/)
-    │   ├── groups/          # league grouping (admin/ + lib/ + public read)
+    │   ├── format/          # format settings on LeagueEdition (admin/ + lib/)
+    │   ├── groups/          # edition grouping (admin/ + lib/ + public read)
     │   ├── games/           # group-stage games (admin/ + lib/ + public read)
     │   └── standings/       # computed group tables (lib/ only, no routes)
-    ├── leagues/              # league CRUD, registration, roster (see modules/leagues.md)
-    │   ├── services/         # 3+ services live here (leagues, league-teams, league-roster)
-    │   ├── lib/              # module-private logic (rules, access, mapper, lifecycle)
-    │   └── admin/            # nested admin folders: league/ and league-team/
+    ├── leagues/              # league identity + editions (see modules/leagues.md, league-series.md)
+    │   ├── series/           # LeagueSeries identity + admin CRUD (/league-series, /admin/league-series)
+    │   │   ├── lib/          # league-series.rules|advisories|mapper (+ rules test)
+    │   │   └── admin/        # league-series.admin.*
+    │   └── editions/         # one season of a series (/league-editions, /admin/league-editions)
+    │       ├── services/     # league-editions, league-teams, league-roster
+    │       ├── lib/          # league-edition.{access,advisories,candidates,head-coach-sync,lifecycle,locks,mapper,my-aggregate,my-scope,players,roster-writes,rules,types,visibility} (+ rules test)
+    │       └── admin/        # nested admin folders: edition/ and league-team/ (incl. league-teams.admin.service.ts)
     ├── organizations/      # org CRUD + logos + managers + admin/ (restore, status filter)
     ├── people/auth|user (with user/admin)|players|coaches|referees/
     ├── seasons/            # season lifecycle

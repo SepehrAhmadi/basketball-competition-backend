@@ -45,7 +45,6 @@ interface RegisterInput {
   phone: string;
   email: string;
   password: string;
-  avatarUrl?: string;
   birthDate?: string | null;
   nationalId?: string | null;
   roles: Role[];
@@ -69,7 +68,6 @@ async function register(input: RegisterInput) {
       phone: input.phone,
       email: input.email,
       passwordHash,
-      avatarUrl: input.avatarUrl,
       birthDate:
         input.birthDate == null || input.birthDate === ""
           ? null

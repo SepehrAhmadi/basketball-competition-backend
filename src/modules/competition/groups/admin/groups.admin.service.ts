@@ -2,8 +2,8 @@ import prisma from "../../../../config/db.config.ts";
 import AppError from "../../../../utils/appError.ts";
 import { messages } from "../../../../language/message.ts";
 import { isGroupedFormat } from "../../format/lib/format.rules.ts";
-import { activeLeagueTeamWhere } from "../../../leagues/lib/league.mapper.ts";
-import { isLeagueFinished } from "../../../leagues/lib/league.rules.ts";
+import { activeLeagueTeamWhere } from "../../../leagues/editions/lib/league-edition.mapper.ts";
+import { isLeagueFinished } from "../../../leagues/editions/lib/league-edition.rules.ts";
 import {
   effectiveQualifiers,
   evaluateCreateGroup,
@@ -17,12 +17,17 @@ import {
   assertGroupsEditable,
   loadAssignmentContext,
   loadGroup,
-  loadGroupsLeague,
+  loadGroupsEdition,
   loadRemovalContext,
 } from "../lib/groups.access.ts";
-import type { CompetitionTransactionClient } from "../../lib/competition.tx.ts";
+import {
+  runReadCommittedTransaction,
+  type TransactionClient,
+} from "../../../../shared/transaction.ts";
 import { lockGroups } from "../../lib/competition.locks.ts";
+import { lockLeagueTeams } from "../../../leagues/editions/lib/league-edition.locks.ts";
 import { toGroupItem, toGroupTeamItem } from "../lib/groups.mapper.ts";
+import { toEditionSummary } from "../../../leagues/editions/lib/league-edition.mapper.ts";
 import { buildGroupsStandings } from "../../standings/lib/standings.build.ts";
 import {
   countUnassigned,
@@ -32,18 +37,14 @@ import {
   loadGroupSummaries,
 } from "../lib/groups.queries.ts";
 
-async function listGroups(leagueId: number) {
-  const league = await loadGroupsLeague(leagueId);
-  const includeDeleted = isLeagueFinished(league.status);
-  const lock = buildGroupsLock(getGroupsLockReason(league.status));
+async function listGroups(leagueEditionId: number) {
+  const leagueEdition = await loadGroupsEdition(leagueEditionId);
+  const includeDeleted = isLeagueFinished(leagueEdition.status);
+  const lock = buildGroupsLock(getGroupsLockReason(leagueEdition.status));
 
-  if (!isGroupedFormat(league.format)) {
+  if (!isGroupedFormat(leagueEdition.format)) {
     return {
-      league: {
-        id: league.id,
-        format: league.format,
-        defaultQualifiersPerGroup: league.defaultQualifiersPerGroup,
-      },
+      edition: toEditionSummary(leagueEdition),
       lock,
       groups: [],
       unassignedCount: 0,
@@ -53,12 +54,12 @@ async function listGroups(leagueId: number) {
 
   const [groups, unassignedCount, gameCounts] = await Promise.all([
     prisma.group.findMany({
-      where: { leagueId },
+      where: { leagueEditionId },
       orderBy: { id: "asc" },
       include: groupWithTeamsInclude,
     }),
-    countUnassigned(leagueId),
-    loadGroupGameCounts(leagueId),
+    countUnassigned(leagueEditionId),
+    loadGroupGameCounts(leagueEditionId),
   ]);
   const prepared = groups.map((g) => {
     const teams = g.teams
@@ -70,16 +71,16 @@ async function listGroups(leagueId: number) {
       teams,
       qualifiers: effectiveQualifiers(
         g.qualifiersOverride,
-        league.defaultQualifiersPerGroup,
+        leagueEdition.defaultQualifiersPerGroup,
       ),
     };
   });
   const standingsByGroup = await buildGroupsStandings({
-    league: {
-      id: league.id,
-      winPoints: league.winPoints,
-      lossPoints: league.lossPoints,
-      groupRoundType: league.groupRoundType,
+    edition: {
+      id: leagueEdition.id,
+      winPoints: leagueEdition.winPoints,
+      lossPoints: leagueEdition.lossPoints,
+      groupRoundType: leagueEdition.groupRoundType,
     },
     groups: prepared.map((p) => ({
       id: p.group.id,
@@ -90,7 +91,7 @@ async function listGroups(leagueId: number) {
   });
   const items = prepared.map((p) => {
     const entry = standingsByGroup.get(p.group.id);
-    return toGroupItem(p.group, league.defaultQualifiersPerGroup, {
+    return toGroupItem(p.group, leagueEdition.defaultQualifiersPerGroup, {
       includeDeleted,
       gameCounts: gameCounts.get(p.group.id),
       standings: entry?.standings ?? [],
@@ -99,11 +100,7 @@ async function listGroups(leagueId: number) {
   });
 
   return {
-    league: {
-      id: league.id,
-      format: league.format,
-      defaultQualifiersPerGroup: league.defaultQualifiersPerGroup,
-    },
+    edition: toEditionSummary(leagueEdition),
     lock,
     groups: items,
     unassignedCount,
@@ -113,13 +110,13 @@ async function listGroups(leagueId: number) {
 
 // A read: allowed in every league status (the groups list carries the lock).
 async function listUnassignedTeams(
-  leagueId: number,
+  leagueEditionId: number,
   query: { page: number; pageSize: number; search?: string },
 ) {
-  await loadGroupsLeague(leagueId);
+  await loadGroupsEdition(leagueEditionId);
   const search = query.search?.trim();
   const where = {
-    ...activeLeagueTeamWhere(leagueId),
+    ...activeLeagueTeamWhere(leagueEditionId),
     groupTeam: null,
     ...(search ? { team: { status: { not: "DELETED" as const }, name: { contains: search } } } : {}),
   };
@@ -142,13 +139,13 @@ async function listUnassignedTeams(
 }
 
 async function createGroup(
-  leagueId: number,
+  leagueEditionId: number,
   input: { name: string; qualifiersOverride?: number | null },
 ) {
-  const league = await loadGroupsLeague(leagueId);
-  assertGroupsEditable(league);
-  const groupCount = await prisma.group.count({ where: { leagueId } });
-  const check = evaluateCreateGroup(league.format, groupCount);
+  const leagueEdition = await loadGroupsEdition(leagueEditionId);
+  assertGroupsEditable(leagueEdition);
+  const groupCount = await prisma.group.count({ where: { leagueEditionId } });
+  const check = evaluateCreateGroup(leagueEdition.format, groupCount);
   if (!check.allowed)
     throw new AppError(
       409,
@@ -159,7 +156,7 @@ async function createGroup(
   try {
     const created = await prisma.group.create({
       data: {
-        leagueId,
+        leagueEditionId,
         name: input.name,
         qualifiersOverride: input.qualifiersOverride ?? null,
       },
@@ -167,7 +164,7 @@ async function createGroup(
     // A new group has no teams yet.
     return toGroupItem(
       { ...created, teams: [], _count: { games: 0 } },
-      league.defaultQualifiersPerGroup,
+      leagueEdition.defaultQualifiersPerGroup,
       { gameCounts: { gamesCount: 0, finishedGamesCount: 0 } },
     );
   } catch (err: unknown) {
@@ -179,7 +176,7 @@ async function createGroup(
 
 async function assertGroupHasNoGames(
   groupId: number,
-  client: typeof prisma | CompetitionTransactionClient = prisma,
+  client: typeof prisma | TransactionClient = prisma,
 ): Promise<void> {
   const gameCount = await client.game.count({ where: { groupId } });
   if (gameCount > 0)
@@ -187,13 +184,13 @@ async function assertGroupHasNoGames(
 }
 
 async function updateGroup(
-  leagueId: number,
+  leagueEditionId: number,
   groupId: number,
   input: { name?: string; qualifiersOverride?: number | null },
 ) {
-  const league = await loadGroupsLeague(leagueId);
-  assertGroupsEditable(league);
-  await loadGroup(leagueId, groupId);
+  const leagueEdition = await loadGroupsEdition(leagueEditionId);
+  assertGroupsEditable(leagueEdition);
+  await loadGroup(leagueEditionId, groupId);
   const data: { name?: string; qualifiersOverride?: number | null } = {};
   if (input.name !== undefined) data.name = input.name;
   if (input.qualifiersOverride !== undefined)
@@ -205,20 +202,20 @@ async function updateGroup(
         data,
         include: groupWithTeamsInclude,
       }),
-      loadGroupGameCounts(leagueId, [groupId]),
+      loadGroupGameCounts(leagueEditionId, [groupId]),
     ]);
-    const includeDeleted = isLeagueFinished(league.status);
+    const includeDeleted = isLeagueFinished(leagueEdition.status);
     const teams = updated.teams
       .map((t) => t.leagueTeam)
       .filter((lt) => includeDeleted || lt.team.status !== "DELETED")
       .map((lt) => toGroupTeamItem(lt, { includeStatus: includeDeleted }));
     const entry = (
       await buildGroupsStandings({
-        league: {
-          id: league.id,
-          winPoints: league.winPoints,
-          lossPoints: league.lossPoints,
-          groupRoundType: league.groupRoundType,
+        edition: {
+          id: leagueEdition.id,
+          winPoints: leagueEdition.winPoints,
+          lossPoints: leagueEdition.lossPoints,
+          groupRoundType: leagueEdition.groupRoundType,
         },
         groups: [
           {
@@ -226,14 +223,14 @@ async function updateGroup(
             name: updated.name,
             qualifiers: effectiveQualifiers(
               updated.qualifiersOverride,
-              league.defaultQualifiersPerGroup,
+              leagueEdition.defaultQualifiersPerGroup,
             ),
             teams,
           },
         ],
       })
     ).get(updated.id);
-    return toGroupItem(updated, league.defaultQualifiersPerGroup, {
+    return toGroupItem(updated, leagueEdition.defaultQualifiersPerGroup, {
       includeDeleted,
       gameCounts: gameCounts.get(groupId),
       standings: entry?.standings ?? [],
@@ -249,10 +246,10 @@ async function updateGroup(
   }
 }
 
-async function deleteGroup(leagueId: number, groupId: number) {
-  const league = await loadGroupsLeague(leagueId);
-  assertGroupsEditable(league);
-  await loadGroup(leagueId, groupId);
+async function deleteGroup(leagueEditionId: number, groupId: number) {
+  const leagueEdition = await loadGroupsEdition(leagueEditionId);
+  assertGroupsEditable(leagueEdition);
+  await loadGroup(leagueEditionId, groupId);
   await assertGroupHasNoGames(groupId);
   try {
     await prisma.$transaction([
@@ -265,18 +262,18 @@ async function deleteGroup(leagueId: number, groupId: number) {
       throw new AppError(409, messages.error.group.hasGames);
     throw err;
   }
-  const unassignedCount = await countUnassigned(leagueId);
+  const unassignedCount = await countUnassigned(leagueEditionId);
   return { unassignedCount, issues: buildUnassignedIssue(unassignedCount) };
 }
 
 async function buildPlacementResult(
-  leagueId: number,
+  leagueEditionId: number,
   groupIds: number[],
   leagueDefault: number | null,
 ) {
   const [affectedGroups, unassignedCount] = await Promise.all([
-    loadGroupSummaries(leagueId, groupIds, leagueDefault),
-    countUnassigned(leagueId),
+    loadGroupSummaries(leagueEditionId, groupIds, leagueDefault),
+    countUnassigned(leagueEditionId),
   ]);
   return {
     affectedGroups,
@@ -286,31 +283,48 @@ async function buildPlacementResult(
 }
 
 async function assignTeam(
-  leagueId: number,
+  leagueEditionId: number,
   groupId: number,
   leagueTeamId: number,
 ) {
-  const { league } = await loadAssignmentContext(leagueId, groupId, leagueTeamId);
+  const { leagueEdition } = await loadAssignmentContext(leagueEditionId, groupId, leagueTeamId);
   let assignment: { changed: boolean; previousGroupId: number | null };
   try {
-    assignment = await prisma.$transaction(async (tx) => {
-      const preLock = await tx.groupTeam.findUnique({
+    assignment = await runReadCommittedTransaction(async (tx) => {
+      await lockLeagueTeams(tx, [leagueTeamId]);
+      const activeCount = await tx.leagueTeam.count({
+        where: { id: leagueTeamId, leagueEditionId, status: "ACTIVE" },
+      });
+      if (activeCount === 0)
+        throw new AppError(404, messages.error.leagueTeam.notFound);
+
+      // 1. Unlocked read: find the group the team is in right now.
+      const before = await tx.groupTeam.findUnique({
         where: { leagueTeamId },
       });
-      await lockGroups(
-        tx,
-        preLock ? [groupId, preLock.groupId] : [groupId],
-      );
-      // Re-read: the team may have moved while waiting for the lock.
+
+      // 2. Lock the target group and the current group, once, in sorted order.
+      const groupIdsToLock =
+        before && before.groupId !== groupId
+          ? [groupId, before.groupId]
+          : [groupId];
+      await lockGroups(tx, groupIdsToLock);
+
+      // 3. Re-read after acquiring locks: the team may have moved meanwhile.
       const existing = await tx.groupTeam.findUnique({
         where: { leagueTeamId },
       });
 
-      if (existing && existing.groupId !== preLock?.groupId)
-        await lockGroups(tx, [existing.groupId]);
+      if (existing?.groupId !== before?.groupId) {
+        // Moved between the unlocked read and the lock: report a conflict
+        // instead of retrying inside the transaction; the client retries
+        // with fresh state.
+        throw new AppError(409, messages.error.group.teamAssignConflict);
+      }
 
-      if (existing && existing.groupId === groupId)
+      if (existing && existing.groupId === groupId) {
         return { changed: false, previousGroupId: existing.groupId };
+      }
 
       await assertGroupHasNoGames(groupId, tx);
       if (existing) await assertGroupHasNoGames(existing.groupId, tx);
@@ -331,34 +345,38 @@ async function assignTeam(
 
   // Re-assigning to the same group is a no-op: idempotent, not blocked by the group lock.
   if (!assignment.changed) {
-    return buildPlacementResult(leagueId, [groupId], league.defaultQualifiersPerGroup);
+    return buildPlacementResult(leagueEditionId, [groupId], leagueEdition.defaultQualifiersPerGroup);
   }
 
   return buildPlacementResult(
-    leagueId,
+    leagueEditionId,
     assignment.previousGroupId !== null
       ? [groupId, assignment.previousGroupId]
       : [groupId],
-    league.defaultQualifiersPerGroup,
+    leagueEdition.defaultQualifiersPerGroup,
   );
 }
 
 async function removeTeam(
-  leagueId: number,
+  leagueEditionId: number,
   groupId: number,
   leagueTeamId: number,
 ) {
-  const { league } = await loadRemovalContext(leagueId, groupId);
-  await assertGroupHasNoGames(groupId);
-  const row = await prisma.groupTeam.findFirst({
-    where: { leagueTeamId, groupId },
+  const { leagueEdition } = await loadRemovalContext(leagueEditionId, groupId);
+  await runReadCommittedTransaction(async (tx) => {
+    await lockLeagueTeams(tx, [leagueTeamId]);
+    await lockGroups(tx, [groupId]);
+    await assertGroupHasNoGames(groupId, tx);
+    const row = await tx.groupTeam.findFirst({
+      where: { leagueTeamId, groupId },
+    });
+    if (!row) throw new AppError(404, messages.error.group.teamNotInGroup);
+    await tx.groupTeam.delete({ where: { id: row.id } });
   });
-  if (!row) throw new AppError(404, messages.error.group.teamNotInGroup);
-  await prisma.groupTeam.delete({ where: { id: row.id } });
   return buildPlacementResult(
-    leagueId,
+    leagueEditionId,
     [groupId],
-    league.defaultQualifiersPerGroup,
+    leagueEdition.defaultQualifiersPerGroup,
   );
 }
 

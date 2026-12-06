@@ -61,12 +61,21 @@ export const PERMISSION_CATALOG = [
     ],
   },
   {
-    title: "لیگ‌ها",
+    title: "لیگ‌ها (سری)",
     permissions: [
-      { code: "leagues.view", label: "مشاهده لیگ‌ها" },
-      { code: "leagues.create", label: "ایجاد لیگ" },
-      { code: "leagues.update", label: "ویرایش لیگ" },
-      { code: "leagues.delete", label: "حذف لیگ" },
+      { code: "league-series.view", label: "مشاهده لیگ‌ها" },
+      { code: "league-series.create", label: "ایجاد لیگ" },
+      { code: "league-series.update", label: "ویرایش لیگ" },
+      { code: "league-series.delete", label: "حذف لیگ" },
+    ],
+  },
+  {
+    title: "دوره‌های لیگ",
+    permissions: [
+      { code: "leagues.view", label: "مشاهده دوره‌های لیگ" },
+      { code: "leagues.create", label: "ایجاد دوره‌ی لیگ" },
+      { code: "leagues.update", label: "ویرایش دوره‌ی لیگ" },
+      { code: "leagues.delete", label: "حذف دوره‌ی لیگ" },
     ],
   },
   {

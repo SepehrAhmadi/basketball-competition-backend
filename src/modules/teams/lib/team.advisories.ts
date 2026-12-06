@@ -8,5 +8,9 @@ export function buildTeamLock(
   reason: TeamLockCode | null,
 ): Advisory<TeamLockCode> | null {
   if (reason === null) return null;
-  return makeAdvisory(reason, "BLOCKER", messages.advisory.team.inOpenLeague, {});
+  const message =
+    reason === "HAS_GAMES"
+      ? messages.advisory.team.hasGames
+      : messages.advisory.team.inOpenLeague;
+  return makeAdvisory(reason, "BLOCKER", message);
 }
