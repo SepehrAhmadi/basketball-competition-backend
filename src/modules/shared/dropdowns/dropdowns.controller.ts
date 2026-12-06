@@ -74,6 +74,20 @@ async function getSeasons(req: Request, res: Response, next: NextFunction) {
   }
 }
 
+async function getPublicSeasons(req: Request, res: Response, next: NextFunction) {
+  try {
+    const query = (req.validatedQuery ?? req.query) as {
+      search?: string;
+      page: number;
+      pageSize: number;
+    };
+    const result = await dropdownsService.getPublicSeasonsDropdown(query);
+    return sendDropdown(res, result);
+  } catch (err) {
+    next(err);
+  }
+}
+
 async function getUsers(req: Request, res: Response, next: NextFunction) {
   try {
     const query = (req.validatedQuery ?? req.query) as {
@@ -174,6 +188,7 @@ export default {
   getOrganizations,
   getTeams,
   getSeasons,
+  getPublicSeasons,
   getUsers,
   getAgeCategories,
   getLeagueEditions,

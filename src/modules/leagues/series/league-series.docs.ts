@@ -24,16 +24,33 @@ export const leagueSeriesSummarySchema = z
   })
   .openapi("LeagueSeriesSummary");
 
-const latestEditionSchema = z
+const seasonSchema = z.object({
+  id: z.number(),
+  name: z.string(),
+});
+
+const latestSeasonEditionSchema = z
   .object({
     id: z.number().openapi({ example: 4 }),
     status: z.string().openapi({ example: "ACTIVE" }),
-    season: z.object({
-      id: z.number().openapi({ example: 2 }),
-      name: z.string().openapi({ example: "فصل ۱۴۰۴" }),
-    }),
+    teamsCount: z.number(),
+    rosterDeadline: z.string().nullable(),
+    startDate: z.string().nullable(),
+    endDate: z.string().nullable(),
   })
   .nullable();
+
+const seasonEditionSchema = z.object({
+  id: z.number(),
+  status: z.string(),
+  teamsCount: z.number(),
+}).nullable();
+
+const defaultEditionSchema = z.object({
+  id: z.number(),
+  status: z.string(),
+  season: seasonSchema,
+}).nullable();
 
 const publicSeriesSchema = z
   .object({
@@ -48,12 +65,14 @@ const publicSeriesSchema = z
       name: z.string().openapi({ example: "نوجوانان" }),
     }),
     editionsCount: z.number().openapi({ example: 2 }),
-    latestEdition: latestEditionSchema,
+    latestSeason: seasonSchema.nullable(),
+    latestSeasonEdition: latestSeasonEditionSchema,
+    defaultEdition: defaultEditionSchema,
   })
   .openapi("LeagueSeries");
 
 const publicNote =
-  "Public endpoint. A Bearer token is optional; for non-admins INACTIVE editions are not counted and may leave `latestEdition` null.";
+  "Public endpoint. A Bearer token is optional; non-admins only see active series and non-INACTIVE editions.";
 
 registry.registerPath({
   method: "get",
@@ -61,8 +80,8 @@ registry.registerPath({
   tags: ["League Series"],
   summary: "List public league series",
   description:
-    "Returns series with at least one visible edition, ordered by series name then id. " +
-    "An optional seasonId limits both the series and latestEdition to that season. " +
+    "Returns all visible series ordered by name then id, including series with no editions. " +
+    "latestSeason is the newest active season; latestSeasonEdition is null when that series has no visible edition in it. " +
     publicNote,
   security: [],
   request: { query: publicSeriesListQuerySchema },
@@ -93,7 +112,7 @@ registry.registerPath({
   method: "get",
   path: "/league-series/{seriesId}",
   tags: ["League Series"],
-  summary: "Get a league series with its latest edition",
+  summary: "Get a league series with all active seasons",
   description: publicNote,
   security: [],
   request: { params: seriesIdParamSchema },
@@ -102,7 +121,16 @@ registry.registerPath({
       description: "League series found",
       content: {
         "application/json": {
-          schema: successResponseSchema(publicSeriesSchema, {
+          schema: successResponseSchema(publicSeriesSchema.extend({
+            seasons: z.array(z.object({
+              season: z.object({
+                id: z.number(),
+                name: z.string(),
+                startDate: z.string(),
+              }),
+              edition: seasonEditionSchema,
+            })),
+          }), {
             messageExample: messages.success.leagueSeries.found,
           }),
         },

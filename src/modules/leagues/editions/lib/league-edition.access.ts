@@ -14,6 +14,7 @@ import type {
   MyRosterRow,
 } from "./league-edition.types.ts";
 import { LEAGUE_ROLE_ORDER } from "./league-edition.types.ts";
+import { isEditionPubliclyVisible } from "./league-edition.visibility.ts";
 
 export type { LeagueEditionContext, LeagueRole, LeagueTeamAccess, MyRosterRow };
 export { LEAGUE_ROLE_ORDER };
@@ -33,11 +34,16 @@ export async function loadLeagueEditionContext(
           minBirthDate: true,
         },
       },
+      series: {
+        select: {
+          ...editionSummarySelect.series.select,
+          status: true,
+        },
+      },
     },
   });
   if (!row) throw new AppError(404, messages.error.leagueEdition.notFound);
-  // Reads use the stored status; promotion is owned by the background job.
-  if (row.status === "INACTIVE" && !actor.isAdmin)
+  if (!isEditionPubliclyVisible(row, actor))
     throw new AppError(404, messages.error.leagueEdition.notFound);
   return {
     id: row.id,

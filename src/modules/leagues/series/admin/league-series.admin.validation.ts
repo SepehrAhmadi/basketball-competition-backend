@@ -70,8 +70,15 @@ export const updateLeagueSeriesSchema = z
   })
   .strict();
 
+export const updateLeagueSeriesStatusSchema = z
+  .object({
+    status: z.enum(["ACTIVE", "INACTIVE"]),
+  })
+  .strict();
+
 export default {
   adminLeagueSeriesListQuerySchema,
   createLeagueSeriesSchema,
   updateLeagueSeriesSchema,
+  updateLeagueSeriesStatusSchema,
 };

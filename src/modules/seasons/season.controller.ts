@@ -2,15 +2,34 @@ import type { Request, Response, NextFunction } from "express";
 import { messages } from "../../language/message.ts";
 import apiResponse from "../../utils/apiResponse.ts";
 import seasonsService from "./season.service.ts";
+import { expandPermissions } from "../../shared/permissions.ts";
+
+function isAdmin(req: Request): boolean {
+  return req.adminLevel != null;
+}
+
+function canIncludeInactive(req: Request): boolean {
+  return (
+    req.adminLevel === "SUPER_ADMIN" ||
+    (req.adminLevel === "ADMIN" &&
+      expandPermissions(req.permissions ?? []).includes("seasons.view"))
+  );
+}
 
 async function listSeasons(req: Request, res: Response, next: NextFunction) {
   try {
     const query = (req.validatedQuery ?? req.query) as {
       page: number;
       pageSize: number;
+      includeInactive?: boolean;
     };
 
-    const result = await seasonsService.listSeasons(query);
+    const adminCanView = canIncludeInactive(req);
+    const result = await seasonsService.listSeasons({
+      ...query,
+      includeInactive: query.includeInactive === true && adminCanView,
+      isAdmin: adminCanView,
+    });
     return apiResponse.sendResponse(
       res,
       200,
@@ -26,6 +45,7 @@ async function getSeason(req: Request, res: Response, next: NextFunction) {
   try {
     const season = await seasonsService.getSeasonById(
       Number(req.params.seasonId),
+      isAdmin(req),
     );
     return apiResponse.sendResponse(
       res,

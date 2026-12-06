@@ -5,5 +5,5 @@
 - Games: series and referee assignment endpoints remain.
 - Stats: add atomic per-player-per-game table plus report aggregations.
 - Media: decide dedicated module vs current inline uploader + URL-string approach.
-- Seasons: schedule `deactivateExpiredSeasons()` via cron.
+- Seasons: `deactivateExpiredSeasons()` skips in-use seasons; scheduling it via cron remains outstanding.
 - Permissions: `leagues.*`, `league-teams.*`, `league-roster.*`, `competition.*`, `groups.*`, `games.*` added; expand further as games/stats land.

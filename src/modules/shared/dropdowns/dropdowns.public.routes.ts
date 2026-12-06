@@ -10,7 +10,7 @@ const router = Router();
 router.get(
   "/seasons",
   validate(dropdownsValidation.dropdownSearchQuerySchema, "query"),
-  dropdownsController.getSeasons,
+  dropdownsController.getPublicSeasons,
 );
 
 router.get(

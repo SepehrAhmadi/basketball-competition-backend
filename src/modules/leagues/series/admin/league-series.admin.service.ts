@@ -7,8 +7,8 @@ import {
   uploadUrlToPath,
 } from "../../../../utils/files.ts";
 import { toAdminSeriesItem } from "../lib/league-series.mapper.ts";
-import { buildSeriesDeleteLock } from "../lib/league-series.advisories.ts";
-import { evaluateSeriesDelete } from "../lib/league-series.rules.ts";
+import { buildSeriesDeleteLock, buildSeriesStatusLock } from "../lib/league-series.advisories.ts";
+import { evaluateSeriesDelete, evaluateSeriesStatusChange } from "../lib/league-series.rules.ts";
 
 interface AdminLeagueSeriesListQuery {
   page: number;
@@ -28,10 +28,22 @@ function seriesLogoUrlToPath(logoUrl: string | null | undefined): string | null 
   return uploadUrlToPath(logoUrl, SERIES_LOGO_URL_PREFIX, "league-series");
 }
 
-function mapSeries(row: Parameters<typeof toAdminSeriesItem>[0]) {
+function mapSeries(
+  row: Parameters<typeof toAdminSeriesItem>[0],
+  openEditionCount: number,
+) {
   const decision = evaluateSeriesDelete(row._count.editions);
   const lock = decision.allowed ? null : buildSeriesDeleteLock(decision.reason);
-  return toAdminSeriesItem(row, lock);
+  const statusDecision = row.status === "INACTIVE"
+    ? { allowed: true as const }
+    : evaluateSeriesStatusChange({
+        to: "INACTIVE",
+        openEditionCount,
+      });
+  const statusLock = statusDecision.allowed
+    ? null
+    : buildSeriesStatusLock(statusDecision.reason);
+  return toAdminSeriesItem(row, lock, statusLock);
 }
 
 async function listSeries(query: AdminLeagueSeriesListQuery) {
@@ -51,8 +63,22 @@ async function listSeries(query: AdminLeagueSeriesListQuery) {
     prisma.leagueSeries.count({ where }),
   ]);
 
+  const openEditionCounts = items.length
+    ? await prisma.leagueEdition.groupBy({
+        by: ["seriesId"],
+        where: {
+          seriesId: { in: items.map((item) => item.id) },
+          status: { in: ["REGISTRATION", "ACTIVE"] },
+        },
+        _count: { _all: true },
+      })
+    : [];
+  const openCountBySeries = new Map(
+    openEditionCounts.map((row) => [row.seriesId, row._count._all]),
+  );
+
   return {
-    items: items.map(mapSeries),
+    items: items.map((item) => mapSeries(item, openCountBySeries.get(item.id) ?? 0)),
     total,
     page: query.page,
     pageSize: query.pageSize,
@@ -65,7 +91,10 @@ async function getSeriesById(seriesId: number) {
     include: seriesAdminInclude,
   });
   if (!leagueSeries) throw new AppError(404, messages.error.leagueSeries.notFound);
-  return mapSeries(leagueSeries);
+  const openEditionCount = await prisma.leagueEdition.count({
+    where: { seriesId, status: { in: ["REGISTRATION", "ACTIVE"] } },
+  });
+  return mapSeries(leagueSeries, openEditionCount);
 }
 
 async function createSeries(
@@ -104,7 +133,7 @@ async function createSeries(
         : { name: input.name, ageCategoryId: input.ageCategoryId },
       include: seriesAdminInclude,
     });
-    return mapSeries(created);
+    return mapSeries(created, 0);
   } catch (err: any) {
     if (file) removeFileIfExists(file.path);
     if (err?.code === "P2002")
@@ -139,7 +168,12 @@ async function updateSeries(
 
   if (safeData.name !== undefined && safeData.name === existing.name) {
     const nameOnly = Object.keys(safeData).length === 1;
-    if (nameOnly && !file && removeLogo !== true) return mapSeries(existing);
+    if (nameOnly && !file && removeLogo !== true) {
+      const openEditionCount = await prisma.leagueEdition.count({
+        where: { seriesId, status: { in: ["REGISTRATION", "ACTIVE"] } },
+      });
+      return mapSeries(existing, openEditionCount);
+    }
   }
 
   if (safeData.name !== undefined) {
@@ -186,7 +220,10 @@ async function updateSeries(
     if (oldPath && oldPath !== file?.path) removeFileIfExists(oldPath);
   }
 
-  return mapSeries(updated);
+  const openEditionCount = await prisma.leagueEdition.count({
+    where: { seriesId, status: { in: ["REGISTRATION", "ACTIVE"] } },
+  });
+  return mapSeries(updated, openEditionCount);
 }
 
 async function deleteSeries(seriesId: number) {
@@ -216,10 +253,37 @@ async function deleteSeries(seriesId: number) {
   removeFileIfExists(seriesLogoUrlToPath(existing.logoUrl));
 }
 
+async function updateSeriesStatus(seriesId: number, status: "ACTIVE" | "INACTIVE") {
+  const existing = await prisma.leagueSeries.findUnique({
+    where: { id: seriesId },
+    include: seriesAdminInclude,
+  });
+  if (!existing) throw new AppError(404, messages.error.leagueSeries.notFound);
+  const openEditionCount = await prisma.leagueEdition.count({
+    where: { seriesId, status: { in: ["REGISTRATION", "ACTIVE"] } },
+  });
+  if (existing.status === status) return mapSeries(existing, openEditionCount);
+
+  const decision = evaluateSeriesStatusChange({
+    to: status,
+    openEditionCount,
+  });
+  if (!decision.allowed)
+    throw new AppError(409, messages.error.leagueSeries.hasOpenEdition);
+
+  const updated = await prisma.leagueSeries.update({
+    where: { id: seriesId },
+    data: { status },
+    include: seriesAdminInclude,
+  });
+  return mapSeries(updated, openEditionCount);
+}
+
 export default {
   listSeries,
   getSeriesById,
   createSeries,
   updateSeries,
   deleteSeries,
+  updateSeriesStatus,
 };

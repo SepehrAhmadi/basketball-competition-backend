@@ -23,6 +23,7 @@ import {
 } from "../lib/league-edition.my-scope.ts";
 import { aggregateMyEditions } from "../lib/league-edition.my-aggregate.ts";
 import { leagueEditionPolicy, leagueTeamPolicy } from "../league-editions.policy.ts";
+import { isEditionPubliclyVisible, publicEditionWhere } from "../lib/league-edition.visibility.ts";
 
 interface PublicLeagueEditionListQuery {
   page: number;
@@ -40,7 +41,8 @@ async function listPublicLeagueEditions(
 ) {
   // Reads use the stored status; promotion is owned by the background job.
   const where: Prisma.LeagueEditionWhereInput = {
-    status: query.status ?? { not: "INACTIVE" },
+    ...publicEditionWhere(actor),
+    ...(query.status ? { status: query.status } : {}),
   };
   if (query.seriesId) where.seriesId = query.seriesId;
   if (query.seasonId || query.ageCategoryId) {
@@ -50,7 +52,12 @@ async function listPublicLeagueEditions(
     };
   }
   const search = query.search?.trim();
-  if (search) where.series = { name: { contains: search } };
+  if (search) {
+    where.series = {
+      ...(actor.isAdmin ? {} : { status: "ACTIVE" }),
+      name: { contains: search },
+    };
+  }
 
   const [items, total] = await prisma.$transaction([
     prisma.leagueEdition.findMany({
@@ -83,13 +90,13 @@ async function listPublicLeagueEditions(
 async function getPublicLeagueEdition(editionId: number, actor: Actor) {
   const leagueEdition = await prisma.leagueEdition.findUnique({
     where: { id: editionId },
-    include: leagueEditionInclude,
+    include: {
+      ...leagueEditionInclude,
+      series: { select: { id: true, name: true, logoUrl: true, status: true } },
+    },
   });
   if (!leagueEdition) throw new AppError(404, messages.error.leagueEdition.notFound);
-  // Matches loadLeagueEditionContext + leagueEditionPolicy.view: INACTIVE is
-  // hidden from everyone except admins (admins normally use /admin, this is
-  // just consistency).
-  if (leagueEdition.status === "INACTIVE" && !actor.isAdmin)
+  if (!isEditionPubliclyVisible(leagueEdition, actor))
     throw new AppError(404, messages.error.leagueEdition.notFound);
   return {
     ...toLeagueEditionResponse(leagueEdition),
@@ -116,6 +123,7 @@ async function listMyLeagueEditions(
     status: query.status,
     seriesId: query.seriesId,
   });
+  where.series = { status: "ACTIVE" };
 
   const [editions, total] = await prisma.$transaction([
     prisma.leagueEdition.findMany({

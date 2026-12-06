@@ -7,11 +7,13 @@ import {
   activeLeagueTeamWhere,
   editionSummarySelect,
 } from "../../leagues/editions/lib/league-edition.mapper.ts";
+import { isEditionPubliclyVisible } from "../../leagues/editions/lib/league-edition.visibility.ts";
 
 export const competitionEditionSelect = {
   ...editionSummarySelect,
   startDate: true,
   endDate: true,
+  series: { select: { id: true, name: true, logoUrl: true, status: true } },
 } satisfies Prisma.LeagueEditionSelect;
 
 export type CompetitionEdition = Prisma.LeagueEditionGetPayload<{
@@ -29,8 +31,7 @@ export async function loadCompetitionEdition(
   if (!leagueEdition) throw new AppError(404, messages.error.leagueEdition.notFound);
   if (
     options?.hideInactiveFrom &&
-    leagueEdition.status === "INACTIVE" &&
-    !options.hideInactiveFrom.isAdmin
+    !isEditionPubliclyVisible(leagueEdition, options.hideInactiveFrom)
   )
     throw new AppError(404, messages.error.leagueEdition.notFound);
   return leagueEdition;

@@ -50,6 +50,14 @@ router.put(
   leagueSeriesAdminController.update,
 );
 
+router.patch(
+  "/:seriesId/status",
+  verifyPermission("league-series.update"),
+  validate(seriesIdParamSchema, "params"),
+  validate(leagueSeriesAdminValidation.updateLeagueSeriesStatusSchema),
+  leagueSeriesAdminController.updateStatus,
+);
+
 router.delete(
   "/:seriesId",
   verifyPermission("league-series.delete"),

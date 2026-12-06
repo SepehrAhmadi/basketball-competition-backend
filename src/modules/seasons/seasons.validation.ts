@@ -57,7 +57,12 @@ export const updateSeasonSchema = z
     path: dateOrderRefine.path,
   });
 
-export const seasonListQuerySchema = paginationQuerySchema.extend({});
+export const seasonListQuerySchema = paginationQuerySchema.extend({
+  includeInactive: z.enum(["true", "false"])
+    .transform((value) => value === "true")
+    .optional()
+    .openapi({ example: "true" }),
+});
 
 export const seasonIdParamSchema = z.object({
   seasonId: z.coerce

@@ -12,7 +12,6 @@ export const publicSeriesListQuerySchema = paginationQuerySchema.extend({
       "Series name contains. Arabic ي/ك are normalized to Persian ی/ک.",
   }),
   ageCategoryId: z.coerce.number().int().positive().optional().openapi({ example: 1 }),
-  seasonId: z.coerce.number().int().positive().optional().openapi({ example: 1 }),
 });
 
 export const mySeriesListQuerySchema = paginationQuerySchema.extend({});

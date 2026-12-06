@@ -30,6 +30,7 @@ One season of one series: team registration by organization managers or admins, 
 ### Entities
 
 - `LeagueEdition` (`league_editions`) — `seriesId`, `ageCategoryCutoffId` (season + `minBirthDate` derived), status (`INACTIVE`/`REGISTRATION`/`ACTIVE`/`FINISHED`), dates, `rosterDeadline`, format settings. Unique `[seriesId, ageCategoryCutoffId]`. No `name` (it lives on the series).
+- Public edition access also requires `series.status = ACTIVE`; editions of inactive series are hidden from non-admins with the same 404 as a missing edition. This rule is shared by edition, team, roster, group, game, and standings reads.
 - `LeagueTeam` — registration of a team in an edition (soft-delete via `DELETED`).
   `Group` / `GroupTeam` live in `competition/groups` (see `competition.md`): one group per league team; unregister hard-deletes the `GroupTeam` row (re-registration starts unassigned); deleting a group unassigns its teams; deleting an edition deletes groups first.
     `Game` (`competition/games`) references `LeagueTeam` (home, away, forfeit) and `Group` with `Restrict` FKs.

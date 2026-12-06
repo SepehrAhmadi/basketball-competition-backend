@@ -5,7 +5,6 @@ import type { Actor } from "../../../authz/actor.ts";
 import { myEditionsWhere } from "../editions/lib/league-edition.my-scope.ts";
 import { aggregateMyEditions } from "../editions/lib/league-edition.my-aggregate.ts";
 import {
-  mapLatestEdition,
   toPublicSeriesItem,
   toMySeriesItem,
 } from "./lib/league-series.mapper.ts";
@@ -13,49 +12,88 @@ import {
   buildMySeriesEntries,
   type MyEditionRow,
 } from "./lib/league-series.my-list.ts";
+import { publicEditionWhere } from "../editions/lib/league-edition.visibility.ts";
+import { publicSeriesWhere } from "./lib/league-series.visibility.ts";
+import { gregorianToJalali } from "../../../utils/date.util.ts";
 
-function visibleEditionsWhere(actor: Actor) {
-  return actor.isAdmin ? {} : { status: { not: "INACTIVE" as const } };
-}
-
-/**
- * Public "open the latest/running edition by default" endpoint.
- * INACTIVE editions are hidden from non-admins, so the count and
- * `latestEdition` follow that visibility.
- */
+/** Loads a series with active-season summaries and its newest visible edition. */
 async function getPublicSeries(
   seriesId: number,
   actor: Actor,
 ) {
-  const leagueSeries = await prisma.leagueSeries.findUnique({
-    where: { id: seriesId },
+  const leagueSeries = await prisma.leagueSeries.findFirst({
+    where: { id: seriesId, ...publicSeriesWhere(actor) },
     include: { ageCategory: { select: { id: true, name: true } } },
   });
   if (!leagueSeries) throw new AppError(404, messages.error.leagueSeries.notFound);
-
-  const visibleWhere = { seriesId, ...visibleEditionsWhere(actor) };
-
-  const [editionsCount, latest] = await Promise.all([
-    prisma.leagueEdition.count({ where: visibleWhere }),
-    prisma.leagueEdition.findFirst({
-      where: visibleWhere,
+  const [seasons, editions] = await Promise.all([
+    prisma.season.findMany({
+      where: { isActive: true },
+      orderBy: [{ startDate: "desc" }, { id: "desc" }],
+      select: { id: true, name: true, startDate: true },
+    }),
+    prisma.leagueEdition.findMany({
+      where: { seriesId, ...publicEditionWhere(actor) },
       orderBy: [
         { ageCategoryCutoff: { season: { startDate: "desc" } } },
         { id: "desc" },
       ],
-      select: {
-        id: true,
-        status: true,
-        ageCategoryCutoff: {
-          select: { season: { select: { id: true, name: true } } },
+      include: {
+        ageCategoryCutoff: { select: { season: { select: { id: true, name: true } } } },
+        _count: {
+          select: {
+            teams: { where: { status: "ACTIVE", team: { status: { not: "DELETED" } } } },
+          },
         },
       },
     }),
   ]);
+  const latestSeason = seasons[0]
+    ? { id: seasons[0].id, name: seasons[0].name }
+    : null;
+  const latestSeasonEdition = editions.find(
+    (edition) => edition.ageCategoryCutoff.season.id === latestSeason?.id,
+  ) ?? null;
+  const defaultEdition = editions[0] ?? null;
 
   return toPublicSeriesItem(leagueSeries, {
-    editionsCount,
-    latestEdition: mapLatestEdition(latest),
+    editionsCount: editions.length,
+    latestSeason,
+    latestSeasonEdition: latestSeasonEdition
+      ? {
+          id: latestSeasonEdition.id,
+          status: latestSeasonEdition.status,
+          teamsCount: latestSeasonEdition._count.teams,
+          rosterDeadline: gregorianToJalali(latestSeasonEdition.rosterDeadline),
+          startDate: gregorianToJalali(latestSeasonEdition.startDate),
+          endDate: gregorianToJalali(latestSeasonEdition.endDate),
+        }
+      : null,
+    defaultEdition: defaultEdition
+      ? {
+          id: defaultEdition.id,
+          status: defaultEdition.status,
+          season: defaultEdition.ageCategoryCutoff.season,
+        }
+      : null,
+    seasons: seasons.map((season) => {
+      const edition = editions.find(
+        (row) => row.ageCategoryCutoff.season.id === season.id,
+      );
+      return {
+        season: {
+          ...season,
+          startDate: gregorianToJalali(season.startDate)!,
+        },
+        edition: edition
+          ? {
+              id: edition.id,
+              status: edition.status,
+              teamsCount: edition._count.teams,
+            }
+          : null,
+      };
+    }),
   });
 }
 
@@ -65,22 +103,17 @@ async function listPublicSeries(
     pageSize: number;
     search?: string;
     ageCategoryId?: number;
-    seasonId?: number;
   },
   actor: Actor,
 ) {
-  const visibleWhere = visibleEditionsWhere(actor);
-  const visibleInSeasonWhere = query.seasonId
-    ? { ...visibleWhere, ageCategoryCutoff: { seasonId: query.seasonId } }
-    : visibleWhere;
   const where = {
+    ...publicSeriesWhere(actor),
     ...(query.search ? { name: { contains: query.search } } : {}),
     ...(query.ageCategoryId ? { ageCategoryId: query.ageCategoryId } : {}),
-    editions: { some: visibleInSeasonWhere },
   };
   const skip = (query.page - 1) * query.pageSize;
 
-  const [series, total] = await Promise.all([
+  const [series, total, seasons] = await Promise.all([
     prisma.leagueSeries.findMany({
       where,
       orderBy: [{ name: "asc" }, { id: "asc" }],
@@ -94,6 +127,11 @@ async function listPublicSeries(
       },
     }),
     prisma.leagueSeries.count({ where }),
+    prisma.season.findMany({
+      where: { isActive: true },
+      orderBy: [{ startDate: "desc" }, { id: "desc" }],
+      select: { id: true, name: true },
+    }),
   ]);
 
   const seriesIds = series.map((item) => item.id);
@@ -102,7 +140,7 @@ async function listPublicSeries(
         prisma.leagueEdition.findMany({
           where: {
             seriesId: { in: seriesIds },
-            ...visibleInSeasonWhere,
+            ...publicEditionWhere(actor),
           },
           orderBy: [
             { ageCategoryCutoff: { season: { startDate: "desc" } } },
@@ -112,6 +150,14 @@ async function listPublicSeries(
             id: true,
             seriesId: true,
             status: true,
+            rosterDeadline: true,
+            startDate: true,
+            endDate: true,
+            _count: {
+              select: {
+                teams: { where: { status: "ACTIVE", team: { status: { not: "DELETED" } } } },
+              },
+            },
             ageCategoryCutoff: {
               select: { season: { select: { id: true, name: true } } },
             },
@@ -119,17 +165,18 @@ async function listPublicSeries(
         }),
         prisma.leagueEdition.groupBy({
           by: ["seriesId"],
-          where: { seriesId: { in: seriesIds }, ...visibleWhere },
+          where: { seriesId: { in: seriesIds }, ...publicEditionWhere(actor) },
           _count: { _all: true },
         }),
       ])
     : [[], []];
 
-  const latestBySeries = new Map<number, (typeof editions)[number]>();
+  const latestSeason = seasons[0] ?? null;
+  const editionsBySeries = new Map<number, (typeof editions)[number][]>();
   for (const edition of editions) {
-    if (!latestBySeries.has(edition.seriesId)) {
-      latestBySeries.set(edition.seriesId, edition);
-    }
+    const rows = editionsBySeries.get(edition.seriesId) ?? [];
+    rows.push(edition);
+    editionsBySeries.set(edition.seriesId, rows);
   }
   const countBySeries = new Map(
     editionCounts.map((row) => [row.seriesId, row._count._all]),
@@ -139,7 +186,31 @@ async function listPublicSeries(
     items: series.map((item) =>
       toPublicSeriesItem(item, {
         editionsCount: countBySeries.get(item.id) ?? 0,
-        latestEdition: mapLatestEdition(latestBySeries.get(item.id) ?? null),
+        latestSeason,
+        latestSeasonEdition: latestSeason
+          ? (() => {
+              const edition = editionsBySeries
+                .get(item.id)
+                ?.find((row) => row.ageCategoryCutoff.season.id === latestSeason.id);
+              return edition
+                ? {
+                    id: edition.id,
+                    status: edition.status,
+                    teamsCount: edition._count.teams,
+                    rosterDeadline: gregorianToJalali(edition.rosterDeadline),
+                    startDate: gregorianToJalali(edition.startDate),
+                    endDate: gregorianToJalali(edition.endDate),
+                  }
+                : null;
+            })()
+          : null,
+        defaultEdition: editionsBySeries.get(item.id)?.[0]
+          ? {
+              id: editionsBySeries.get(item.id)![0]!.id,
+              status: editionsBySeries.get(item.id)![0]!.status,
+              season: editionsBySeries.get(item.id)![0]!.ageCategoryCutoff.season,
+            }
+          : null,
       }),
     ),
     total,

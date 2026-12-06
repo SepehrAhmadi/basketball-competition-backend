@@ -82,6 +82,8 @@ export const messages = {
       nameRequired: "نام لیگ الزامی است",
       nameExists: "لیگ دیگری با این نام در همین رده سنی ثبت شده است",
       hasEditions: "این لیگ دارای دوره است و قابل حذف نیست",
+      hasOpenEdition: "این لیگ دارای دوره‌ی در حال ثبت‌نام یا فعال است و قابل غیرفعال‌سازی نیست",
+      inactive: "ایجاد دوره برای لیگ غیرفعال امکان‌پذیر نیست",
     },
     leagueFormat: {
       winPointsRequired: "امتیاز برد الزامی است",
@@ -130,6 +132,7 @@ export const messages = {
     season: {
       nameRequired: "نام فصل الزامی است",
       notFound: "فصل یافت نشد",
+      inUse: "فصل دارای حدنصاب سنی یا عضویت تیم است و قابل حذف یا غیرفعال‌سازی نیست",
       hasDependents:
         "این فصل هنوز رکوردهای وابسته (مانند لیست تیم‌ها) دارد و قابل حذف نیست.",
       endDateBeforeStartDate: "تاریخ پایان نمی‌تواند قبل از تاریخ شروع باشد.",
@@ -385,6 +388,10 @@ export const messages = {
     },
     leagueSeries: {
       hasEditions: "این لیگ دارای دوره است و قابل حذف نیست",
+      hasOpenEdition: "دوره‌ی ثبت‌نام یا فعال دارد",
+    },
+    season: {
+      inUse: "این فصل دارای اطلاعات وابسته است",
     },
     groups: {
       groupTooSmall:

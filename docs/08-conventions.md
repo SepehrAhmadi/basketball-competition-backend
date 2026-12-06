@@ -58,6 +58,7 @@ Severity describes the effect on the action of the current endpoint: group issue
 - Uploaded file URLs generated server-side (`/uploads/<dest>/...`), never trusted from client; deletes guarded by `basename` + prefix check; orphan uploads removed when the DB write fails.
 - Competition write transactions use `competitionTransaction` (`READ COMMITTED`) and lock rows in the global order `league_teams` → `league_groups`; lock helpers live in `competition/lib/competition.locks.ts` and use `SELECT ... FOR UPDATE`. Re-read and check after acquiring locks. Do not use `Serializable` isolation (the database rejects it).
 - Jalali dates accepted as `YYYY/MM/DD`, stored as UTC-noon Gregorian `Date`.
+- Public league visibility uses `league-edition.visibility.ts`: non-admins see only non-INACTIVE editions of ACTIVE series; hidden resources use the same 404 behavior as missing resources. A season is in use if any cutoff or team-season membership references it (all statuses count), so it cannot be deleted or deactivated.
 
 ## Edition reference and edition locks
 

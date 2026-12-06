@@ -10,6 +10,7 @@ import {
   adminLeagueSeriesListQuerySchema,
 } from "./league-series.admin.validation.ts";
 import { seriesIdParamSchema } from "../league-series.validation.ts";
+import { updateLeagueSeriesStatusSchema } from "./league-series.admin.validation.ts";
 
 const seriesLogoField = z.string().openapi({
   description: "League series logo image (JPEG/PNG/WEBP, max 2MB)",
@@ -59,7 +60,9 @@ const adminSeriesSchema = z
       name: z.string().openapi({ example: "نوجوانان" }),
     }),
     editionsCount: z.number().openapi({ example: 2 }),
+    status: z.enum(["ACTIVE", "INACTIVE"]),
     deleteLock: z.union([advisorySchema, z.null()]),
+    statusLock: z.union([advisorySchema, z.null()]),
     createdAt: z.date().openapi({ example: "2026-01-01T10:00:00.000Z" }),
     updatedAt: z.date().openapi({ example: "2026-01-01T10:00:00.000Z" }),
   })
@@ -208,6 +211,37 @@ registry.registerPath({
     "409": {
       description: "Duplicate name within the age category",
       content: { "application/json": { schema: conflictError } },
+    },
+  },
+});
+
+registry.registerPath({
+  method: "patch",
+  path: "/admin/league-series/{seriesId}/status",
+  tags: ["Admin - League Series"],
+  summary: "Activate or deactivate a league series",
+  request: {
+    params: seriesIdParamSchema,
+    body: { content: { "application/json": { schema: updateLeagueSeriesStatusSchema } } },
+  },
+  responses: {
+    "200": {
+      description: "League series status updated",
+      content: {
+        "application/json": {
+          schema: successResponseSchema(adminSeriesSchema, {
+            messageExample: messages.success.leagueSeries.updated,
+          }),
+        },
+      },
+    },
+    "404": {
+      description: "League series not found",
+      content: { "application/json": { schema: errorResponseSchema(404, messages.error.leagueSeries.notFound) } },
+    },
+    "409": {
+      description: "Series has open editions",
+      content: { "application/json": { schema: errorResponseSchema(409, messages.error.leagueSeries.hasOpenEdition) } },
     },
   },
 });

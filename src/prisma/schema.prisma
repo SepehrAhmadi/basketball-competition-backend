@@ -72,6 +72,11 @@ enum LeagueStatus {
   FINISHED
 }
 
+enum LeagueSeriesStatus {
+  ACTIVE
+  INACTIVE
+}
+
 enum LeagueTeamStatus {
   ACTIVE
   DELETED
@@ -315,12 +320,13 @@ model TeamSeasonMember {
 }
 
 model LeagueSeries {
-  id            Int      @id @default(autoincrement())
+  id            Int                @id @default(autoincrement())
   name          String
-  ageCategoryId Int      @map("age_category_id")
-  logoUrl       String?  @map("logo_url")
-  createdAt     DateTime @default(now()) @map("created_at")
-  updatedAt     DateTime @updatedAt @map("updated_at")
+  ageCategoryId Int                @map("age_category_id")
+  logoUrl       String?            @map("logo_url")
+  status        LeagueSeriesStatus @default(ACTIVE) @map("status")
+  createdAt     DateTime           @default(now()) @map("created_at")
+  updatedAt     DateTime           @updatedAt @map("updated_at")
 
   ageCategory AgeCategory     @relation(fields: [ageCategoryId], references: [id])
   editions    LeagueEdition[]

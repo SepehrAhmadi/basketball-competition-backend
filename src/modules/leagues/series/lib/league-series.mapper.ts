@@ -1,7 +1,7 @@
 import type { Advisory } from "../../../../shared/advisory.ts";
 import type { LeagueStatus } from "../../../../prisma/generated/prisma/enums.ts";
 import getPublicFileUrl from "../../../../utils/getFileUrl.ts";
-import type { SeriesLockCode } from "./league-series.rules.ts";
+import type { SeriesLockCode, SeriesStatusLockCode } from "./league-series.rules.ts";
 import type { MySeriesEntry } from "./league-series.my-list.ts";
 
 type SeriesRow = {
@@ -11,6 +11,7 @@ type SeriesRow = {
   ageCategoryId: number;
   createdAt: Date;
   updatedAt: Date;
+  status: "ACTIVE" | "INACTIVE";
   ageCategory: { id: number; name: string };
   _count: { editions: number };
 };
@@ -19,6 +20,7 @@ type SeriesRow = {
 export function toAdminSeriesItem(
   row: SeriesRow,
   deleteLock: Advisory<SeriesLockCode> | null,
+  statusLock: Advisory<SeriesStatusLockCode> | null,
 ) {
   return {
     id: row.id,
@@ -26,7 +28,9 @@ export function toAdminSeriesItem(
     logoUrl: getPublicFileUrl(row.logoUrl, process.env.BASE_URL),
     ageCategory: row.ageCategory,
     editionsCount: row._count.editions,
+    status: row.status,
     deleteLock,
+    statusLock,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -44,11 +48,28 @@ export function toPublicSeriesItem(
   row: PublicSeriesRow,
   extras: {
     editionsCount: number;
-    latestEdition: {
+    latestSeason: { id: number; name: string } | null;
+    latestSeasonEdition: {
+      id: number;
+      status: LeagueStatus;
+      teamsCount: number;
+      rosterDeadline: string | null;
+      startDate: string | null;
+      endDate: string | null;
+    } | null;
+    defaultEdition: {
       id: number;
       status: LeagueStatus;
       season: { id: number; name: string };
     } | null;
+    seasons?: {
+      season: { id: number; name: string; startDate: string };
+      edition: {
+        id: number;
+        status: LeagueStatus;
+        teamsCount: number;
+      } | null;
+    }[];
   },
 ) {
   return {
@@ -57,22 +78,10 @@ export function toPublicSeriesItem(
     logoUrl: getPublicFileUrl(row.logoUrl, process.env.BASE_URL),
     ageCategory: row.ageCategory,
     editionsCount: extras.editionsCount,
-    latestEdition: extras.latestEdition,
-  };
-}
-
-export function mapLatestEdition(
-  leagueEdition: {
-    id: number;
-    status: LeagueStatus;
-    ageCategoryCutoff: { season: { id: number; name: string } };
-  } | null,
-) {
-  if (!leagueEdition) return null;
-  return {
-    id: leagueEdition.id,
-    status: leagueEdition.status,
-    season: leagueEdition.ageCategoryCutoff.season,
+    latestSeason: extras.latestSeason,
+    latestSeasonEdition: extras.latestSeasonEdition,
+    defaultEdition: extras.defaultEdition,
+    ...(extras.seasons ? { seasons: extras.seasons } : {}),
   };
 }
 

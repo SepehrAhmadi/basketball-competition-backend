@@ -132,6 +132,27 @@ async function getSeasonsDropdown(query: SearchQuery) {
   };
 }
 
+async function getPublicSeasonsDropdown(query: SearchQuery) {
+  const where: Prisma.SeasonWhereInput = { isActive: true };
+  if (query.search?.trim()) where.name = { contains: query.search.trim() };
+  const [items, total] = await prisma.$transaction([
+    prisma.season.findMany({
+      where,
+      orderBy: [{ startDate: "desc" }, { id: "desc" }],
+      skip: (query.page - 1) * query.pageSize,
+      take: query.pageSize,
+      select: { id: true, name: true, isActive: true },
+    }),
+    prisma.season.count({ where }),
+  ]);
+  return {
+    items: items.map((season) => ({ value: season.id, label: season.name, isActive: season.isActive })),
+    total,
+    page: query.page,
+    pageSize: query.pageSize,
+  };
+}
+
 // General user options: ACTIVE users, optionally filtered by domain role.
 // Omit role to return users with any role.
 async function getUsersDropdown(query: SearchQuery) {
@@ -384,6 +405,7 @@ export default {
   getOrganizationsDropdown,
   getTeamsDropdown,
   getSeasonsDropdown,
+  getPublicSeasonsDropdown,
   getUsersDropdown,
   getAgeCategoriesDropdown,
   getLeagueEditionsDropdown,

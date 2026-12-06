@@ -3,7 +3,7 @@
 | Module | Backend Status | Frontend Status |
 |---|---|---|
 | organizations | ✅ Done (+ `admin/` restore + status filter) | Out of scope |
-| seasons | ✅ Done | Out of scope |
+| seasons | ✅ Done (active-only public visibility, inactive admin listing, in-use delete/deactivation guards and advisories) | Out of scope |
 | teams | ✅ Done (+ `admin/` restore + roster manage) | Out of scope |
 | age-categories | ✅ Done (`admin/age-categories` CRUD) | Out of scope |
 | age-category-cutoffs | ✅ Done (`admin/age-category-cutoffs` CRUD) | Out of scope |
@@ -17,7 +17,7 @@
 | coach-degrees | ✅ Done | Out of scope |
 | referee-levels | ✅ Done | Out of scope |
 | dropdowns | ✅ Done (JWT-required reference lookups + admin league-editions/league-series selectors at `/dropdowns/admin/league-editions`, `/dropdowns/admin/league-series`) | Out of scope |
-| league-series | ✅ Done (LeagueSeries identity + admin CRUD + public `GET /league-series/:seriesId`; permissions `league-series.*`; `GET /league-series/me` (caller's series)) | Out of scope |
+| league-series | ✅ Done (status + guarded admin update, shared public visibility, season-aware public list/detail; permissions `league-series.*`; `GET /league-series/me`) | Out of scope |
 | league-editions | ✅ Done (LeagueEdition per series+season; editions + league-teams + league-roster; app side rebuilt: head-coach roster access, `my-teams`, team detail) | Out of scope |
 | league-statuses | ✅ Done | Out of scope |
 | league-formats | ✅ Done | Out of scope |

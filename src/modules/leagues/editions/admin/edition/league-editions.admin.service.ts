@@ -159,9 +159,11 @@ async function resolveCutoffForSeriesSeason(
 async function createLeagueEdition(input: CreateLeagueEditionInput) {
   const leagueSeries = await prisma.leagueSeries.findUnique({
     where: { id: input.seriesId },
-    select: { id: true, ageCategoryId: true },
+    select: { id: true, ageCategoryId: true, status: true },
   });
   if (!leagueSeries) throw new AppError(404, messages.error.leagueSeries.notFound);
+  if (leagueSeries.status === "INACTIVE")
+    throw new AppError(409, messages.error.leagueSeries.inactive);
 
   const season = await prisma.season.findUnique({
     where: { id: input.seasonId },

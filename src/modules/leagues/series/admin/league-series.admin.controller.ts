@@ -97,4 +97,24 @@ async function remove(req: Request, res: Response, next: NextFunction) {
   }
 }
 
-export default { list, getById, create, update, remove };
+async function updateStatus(req: Request, res: Response, next: NextFunction) {
+  try {
+    const input = (req.validatedBody ?? req.body) as {
+      status: "ACTIVE" | "INACTIVE";
+    };
+    const leagueSeries = await leagueSeriesAdminService.updateSeriesStatus(
+      Number(req.params.seriesId),
+      input.status,
+    );
+    return apiResponse.sendResponse(
+      res,
+      200,
+      messages.success.leagueSeries.updated,
+      leagueSeries,
+    );
+  } catch (error) {
+    next(error);
+  }
+}
+
+export default { list, getById, create, update, remove, updateStatus };

@@ -6,24 +6,25 @@ Owns the stable identity of a league: a name bound to an age category, independe
 
 ## Entities
 
-- `LeagueSeries` (`league_series`) — `name`, `ageCategoryId`, `logoUrl` (nullable, `/uploads/league-series/`); unique `[ageCategoryId, name]`. The age category is immutable after creation; a different category is a different series.
+- `LeagueSeries` (`league_series`) — `name`, `ageCategoryId`, `logoUrl` (nullable, `/uploads/league-series/`), `status` (`ACTIVE`/`INACTIVE`, default `ACTIVE`); unique `[ageCategoryId, name]`. The age category is immutable after creation; a different category is a different series.
 
 ## Endpoints
 
 Admin (`/admin/league-series`, `verifyJWT` + `verifyAdminLevel(ADMIN, SUPER_ADMIN)`):
 
-- `GET /` — paginated list; filters `search` (normalized name contains) and `ageCategoryId`. Items carry `logoUrl` (absolute URL), `ageCategory`, `editionsCount`, `deleteLock`.
+- `GET /` — paginated list; filters `search` (normalized name contains) and `ageCategoryId`. Items carry `logoUrl` (absolute URL), `ageCategory`, `editionsCount`, `status`, `deleteLock`, and `statusLock`.
 - `GET /:seriesId` — single series, including `logoUrl`.
 - `POST /` — multipart/form-data `{ name, ageCategoryId, logo?, removeLogo? }` (strict); unknown age category → 404, duplicate name within category → 409. If no logo is sent, `logoUrl` stays null.
 - `PUT /:seriesId` — multipart/form-data `{ name?, logo?, removeLogo? }` (strict); sending `ageCategoryId` → 400. New logo takes precedence over `removeLogo`; `removeLogo="true"` with no logo clears the logo; otherwise the existing logo is kept.
+- `PATCH /:seriesId/status` — strict `{ status: "ACTIVE" | "INACTIVE" }`; deactivation returns 409 while any edition is `REGISTRATION` or `ACTIVE`. Creating editions in inactive series returns 409.
 - `DELETE /:seriesId` — allowed only with zero editions; otherwise 409. The logo file is removed from disk.
 
 Public (optional token):
 
-- `GET /league-series` — paginated list of series with at least one visible edition; filters `search` (Persian-normalized name contains), `ageCategoryId`, and `seasonId`. Ordered by series name then id. `seasonId`, when supplied, limits series qualification and `latestEdition` to that season. Non-admins do not see `INACTIVE` editions; admins do. `editionsCount` counts all visible editions for the series. `pageSize` is limited to 100.
-- `GET /league-series/:seriesId` — single series details.
+- `GET /league-series` — paginated list of all visible series, including those without editions; filters `search` (Persian-normalized name contains) and `ageCategoryId`. Ordered by series name then id. Items include `latestSeason`, `latestSeasonEdition`, and `defaultEdition`; latest season is the newest active season. `pageSize` is limited to 100.
+- `GET /league-series/:seriesId` — series detail with `defaultEdition`, `editionsCount`, and `seasons`, listing each active season with a visible edition or `null`.
 
-Both endpoints return `{ id, name, logoUrl, ageCategory, editionsCount, latestEdition }`. The public list excludes series with no visible edition. `latestEdition` is the newest visible edition by season start date (tie: id desc); without a `seasonId` filter, this is the "open the latest/running edition by default" summary. The full history is `GET /league-editions?seriesId=`.
+Non-admins only see `ACTIVE` series and editions whose status is not `INACTIVE`. Admins see all. The public list item shape is `{ id, name, logoUrl, ageCategory, editionsCount, latestSeason, latestSeasonEdition, defaultEdition }`; detail also includes all active `seasons`. The full history is `GET /league-editions?seriesId=`.
 
 Authenticated (`verifyJWT` + `attachActor`, no permission required):
 
@@ -38,6 +39,8 @@ Authenticated (`verifyJWT` + `attachActor`, no permission required):
 ## Delete rule
 
 `evaluateSeriesDelete(editionsCount)` (pure) allows deletion only at zero editions and otherwise returns `HAS_EDITIONS`. The admin item's `deleteLock` advisory (`BLOCKER`, `leagueSeries.hasEditions`) is derived from that same decision.
+
+`evaluateSeriesStatusChange` blocks deactivation while an edition is in `REGISTRATION` or `ACTIVE`. The admin item's `statusLock` is null when already inactive or deactivation is allowed.
 
 ## Relationships with other modules
 
