@@ -62,11 +62,13 @@ player stats under the same parent folder.
 - `standings/` — done (Stage 4, leaf library, no routes of its own).
   - `standings/lib/standings.rules.ts` — pure `computeGroupStandings`
     (zeroed stats per team, only `FINISHED` group games, forfeits count as
-    0/20, ties impossible so equal scores are ignored), fixed five-step
-    tiebreak (table points, head-to-head points, head-to-head difference,
-    overall difference, `pointsFor`, then lower `leagueTeamId`),
-    single-level head-to-head over the whole tied block, gapless ranks,
-    `TiedRun` detection, plus `expectedGroupGames` and `isGroupComplete`.
+    0/20, ties impossible so equal scores are ignored), FIBA Appendix D
+    recursive tiebreak (table points, then over each tied block: head-to-head
+    points, head-to-head difference, head-to-head `pointsFor`, overall
+    difference, overall `pointsFor` — restarting from head-to-head on any
+    still-tied subgroup whenever a step separates teams, then lower
+    `leagueTeamId` fallback), gapless ranks, `TiedRun` detection, plus
+    `expectedGroupGames` and `isGroupComplete`.
   - `standings/lib/standings.queries.ts` — one `loadFinishedGroupGames`
     query grouped in memory by `groupId`.
   - `standings/lib/standings.advisories.ts` — `UNRESOLVED_TIE` (`WARNING`)
