@@ -1,11 +1,13 @@
 import prisma from "../../../../config/db.config.ts";
+import type { TransactionClient } from "../../../../shared/transaction.ts";
 import type { StandingsGame } from "./standings.rules.ts";
 
 export async function loadFinishedGroupGames(
   leagueEditionId: number,
   groupIds?: number[],
+  client: typeof prisma | TransactionClient = prisma,
 ): Promise<Map<number, StandingsGame[]>> {
-  const rows = await prisma.game.findMany({
+  const rows = await client.game.findMany({
     where: {
       leagueEditionId,
       status: "FINISHED",

@@ -119,6 +119,15 @@ export const PERMISSION_CATALOG = [
       { code: "games.delete", label: "حذف بازی" },
     ],
   },
+  {
+    title: "براکت",
+    permissions: [
+      { code: "brackets.view", label: "مشاهده براکت" },
+      { code: "brackets.create", label: "ایجاد براکت" },
+      { code: "brackets.update", label: "ویرایش براکت" },
+      { code: "brackets.delete", label: "حذف براکت" },
+    ],
+  },
 ] as const;
 
 // Union of the exact code literals — derived from the catalog itself (NOT from
@@ -151,6 +160,7 @@ const CROSS_RESOURCE_DEPENDENCIES: Readonly<Record<string, readonly Permission[]
   "competition.view": ["leagues.view"],
   "groups.view": ["competition.view", "leagues.view", "league-teams.view"],
   "games.view": ["competition.view", "leagues.view", "league-teams.view", "groups.view"],
+  "brackets.view": ["competition.view", "leagues.view", "league-teams.view", "groups.view"],
 };
 
 const PERMISSION_SET: ReadonlySet<string> = new Set(PERMISSION_CODES);

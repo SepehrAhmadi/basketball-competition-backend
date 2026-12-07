@@ -79,6 +79,7 @@ const GROUPS_LOCK_MESSAGES: Record<GroupsLockCode, string> = {
 };
 
 export type GroupLockCode = "HAS_GAMES";
+export type GroupQualifiersLockCode = "BRACKET_EXISTS";
 
 export function buildGroupLock(
   hasGames: boolean,
@@ -88,6 +89,18 @@ export function buildGroupLock(
     "HAS_GAMES",
     "BLOCKER",
     messages.advisory.groups.hasGames,
+    {},
+  );
+}
+
+export function buildGroupQualifiersLock(
+  hasBracket: boolean,
+): Advisory<GroupQualifiersLockCode> | null {
+  if (!hasBracket) return null;
+  return makeAdvisory(
+    "BRACKET_EXISTS",
+    "BLOCKER",
+    messages.advisory.groups.bracketExists,
     {},
   );
 }

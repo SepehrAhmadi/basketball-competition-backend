@@ -14,7 +14,7 @@ export async function loadEditionLockFacts(
   if (editionIds.length === 0) return facts;
   for (const id of editionIds) facts.set(id, emptyEditionLockFacts());
 
-  const [teams, games] = await Promise.all([
+  const [teams, games, brackets] = await Promise.all([
     prisma.leagueTeam.findMany({
       where: {
         ...activeLeagueTeamWhere(),
@@ -39,6 +39,10 @@ export async function loadEditionLockFacts(
       where: { leagueEditionId: { in: editionIds } },
       _count: { _all: true },
     }),
+    prisma.bracket.findMany({
+      where: { leagueEditionId: { in: editionIds } },
+      select: { leagueEditionId: true },
+    }),
   ]);
 
   for (const team of teams) {
@@ -48,6 +52,8 @@ export async function loadEditionLockFacts(
   }
   for (const game of games)
     facts.get(game.leagueEditionId)!.gameCount = game._count._all;
+  for (const bracket of brackets)
+    facts.get(bracket.leagueEditionId)!.hasBracket = true;
   return facts;
 }
 

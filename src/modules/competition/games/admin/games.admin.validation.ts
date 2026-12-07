@@ -32,6 +32,13 @@ function dateTimeTogether(
 
 export const createGameSchema = z
   .object({
+    bracketSeriesId: z.coerce
+      .number({ invalid_type_error: "The value must be a number" })
+      .int()
+      .positive()
+      .openapi({ example: 4 })
+      .nullable()
+      .optional(),
     homeLeagueTeamId: z.coerce
       .number({ invalid_type_error: "The value must be a number" })
       .int()

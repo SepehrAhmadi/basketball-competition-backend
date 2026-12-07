@@ -41,6 +41,13 @@ export interface PublicGameItem {
   status: string;
   resultType: string | null;
   group: { id: number; name: string } | null;
+  bracketSeries: {
+    id: number;
+    roundNumber: number;
+    slot: number;
+    bestOf: number;
+    gameNumberInSeries: number | null;
+  } | null;
   homeTeam: GameTeamItem;
   awayTeam: GameTeamItem;
   scheduledDate: string | null;
@@ -71,6 +78,15 @@ export function toPublicGameItem(
     status: row.status,
     resultType: row.resultType,
     group: row.group ? { id: row.group.id, name: row.group.name } : null,
+    bracketSeries: row.bracketSeries
+      ? {
+          id: row.bracketSeries.id,
+          roundNumber: row.bracketSeries.roundNumber,
+          slot: row.bracketSeries.slot,
+          bestOf: row.bracketSeries.round.bestOf,
+          gameNumberInSeries: row.gameNumberInSeries,
+        }
+      : null,
     homeTeam: toGameTeamItem(row.homeTeam, options),
     awayTeam: toGameTeamItem(row.awayTeam, options),
     scheduledDate: gregorianToJalali(row.scheduledDate),
@@ -89,6 +105,8 @@ export interface AdminGameContext {
   leagueStartDate: Date | null;
   leagueEndDate: Date | null;
   notSwappedIds: ReadonlySet<number>;
+  hasBracket: boolean;
+  dependentSeriesIds: ReadonlySet<number>;
 }
 
 export function toAdminGameItem(row: GameRow, ctx: AdminGameContext) {
@@ -96,6 +114,10 @@ export function toAdminGameItem(row: GameRow, ctx: AdminGameContext) {
     status: row.status as GameStatus,
     leagueStatus: ctx.leagueStatus,
     hasReplacement: row.rescheduledTo !== null,
+    bracketExists: row.group !== null && ctx.hasBracket,
+    dependentStarted:
+      row.bracketSeries !== null &&
+      ctx.dependentSeriesIds.has(row.bracketSeries.id),
   });
   return {
     ...toPublicGameItem(row, {

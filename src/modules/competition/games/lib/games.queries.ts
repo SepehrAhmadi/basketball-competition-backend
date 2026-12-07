@@ -25,6 +25,14 @@ export type GameTeamRow = Prisma.LeagueTeamGetPayload<{
 
 export const gameInclude = {
   group: { select: { id: true, name: true } },
+  bracketSeries: {
+    select: {
+      id: true,
+      roundNumber: true,
+      slot: true,
+      round: { select: { bestOf: true } },
+    },
+  },
   homeTeam: { include: gameTeamInclude },
   awayTeam: { include: gameTeamInclude },
   rescheduledFrom: { select: { id: true, status: true } },
@@ -37,7 +45,9 @@ export interface GamesListQuery {
   page: number;
   pageSize: number;
   status?: GameStatus;
+  stage?: "GROUP" | "BRACKET";
   groupId?: number;
+  bracketSeriesId?: number;
   leagueTeamId?: number;
   search?: string;
   resultPending?: boolean;
@@ -67,7 +77,10 @@ export function buildGamesWhere(
   return {
     leagueEditionId,
     ...(query.status ? { status: query.status } : {}),
+    ...(query.stage === "GROUP" ? { groupId: { not: null } } : {}),
+    ...(query.stage === "BRACKET" ? { bracketSeriesId: { not: null } } : {}),
     ...(query.groupId ? { groupId: query.groupId } : {}),
+    ...(query.bracketSeriesId ? { bracketSeriesId: query.bracketSeriesId } : {}),
     ...(query.dateFrom || query.dateTo
       ? {
           scheduledDate: {
@@ -112,6 +125,7 @@ export function loadPairGames(
   return client.game.findMany({
     where: {
       leagueEditionId,
+      groupId: { not: null },
       status: { not: "CANCELED" },
       homeLeagueTeamId: { in: ids },
       awayLeagueTeamId: { in: ids },
@@ -119,6 +133,51 @@ export function loadPairGames(
     select: pairGameSelect,
     orderBy: { id: "asc" },
   });
+}
+
+export async function loadDependentSeriesIds(
+  leagueEditionId: number,
+  seriesIds: number[],
+): Promise<Set<number>> {
+  const uniqueIds = [...new Set(seriesIds)];
+  if (uniqueIds.length === 0) return new Set();
+  const series = await prisma.bracketSeries.findMany({
+    where: {
+      id: { in: uniqueIds },
+      bracket: { leagueEditionId },
+      nextSeriesId: { not: null },
+    },
+    select: { id: true, nextSeriesId: true },
+  });
+  const nextIds = [
+    ...new Set(
+      series
+        .map((s) => s.nextSeriesId)
+        .filter((id): id is number => id !== null),
+    ),
+  ];
+  if (nextIds.length === 0) return new Set();
+  const counts = await prisma.game.groupBy({
+    by: ["bracketSeriesId"],
+    where: {
+      leagueEditionId,
+      bracketSeriesId: { in: nextIds },
+      status: { not: "CANCELED" },
+    },
+    _count: { _all: true },
+  });
+  const startedNextIds = new Set(
+    counts
+      .map((c) => c.bracketSeriesId)
+      .filter((id): id is number => id !== null),
+  );
+  const dependent = new Set<number>();
+  for (const s of series) {
+    if (s.nextSeriesId !== null && startedNextIds.has(s.nextSeriesId)) {
+      dependent.add(s.id);
+    }
+  }
+  return dependent;
 }
 
 export function countGamesByStatus(leagueEditionId: number) {

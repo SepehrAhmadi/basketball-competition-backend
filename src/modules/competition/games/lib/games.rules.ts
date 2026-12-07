@@ -6,7 +6,6 @@ import {
   type LeagueFormat,
   type LeagueStatus,
 } from "../../../../prisma/generated/prisma/enums.ts";
-import { isGroupedFormat } from "../../format/lib/format.rules.ts";
 import { todayInTehran } from "../../../../utils/date.util.ts";
 
 export const GAME_STATUS_VALUES = Object.values(GameStatus) as [
@@ -28,7 +27,6 @@ export type GamesLockReason =
   | "FINISHED"
   | "LEAGUE_NOT_ACTIVE"
   | "FORMAT_NOT_SET"
-  | "FORMAT_NOT_GROUPED"
   | null;
 
 export function getGamesLockReason(input: {
@@ -38,7 +36,6 @@ export function getGamesLockReason(input: {
   if (input.status === "FINISHED") return "FINISHED";
   if (input.status !== "ACTIVE") return "LEAGUE_NOT_ACTIVE";
   if (input.format === null) return "FORMAT_NOT_SET";
-  if (!isGroupedFormat(input.format)) return "FORMAT_NOT_GROUPED";
   return null;
 }
 
@@ -58,7 +55,8 @@ export type GameActionDenial =
   | "LEAGUE_NOT_ACTIVE"
   | "STATUS_LOCKED"
   | "HAS_REPLACEMENT"
-  | "DEPENDENT_STARTED"; // reserved for Stage 5, never emitted now
+  | "BRACKET_EXISTS"
+  | "DEPENDENT_STARTED";
 
 export type GameAction = "schedule" | "start" | "cancel" | "result" | "delete";
 
@@ -69,8 +67,16 @@ export function evaluateGameActions(input: {
   status: GameStatusValue;
   leagueStatus: LeagueStatus;
   hasReplacement: boolean;
+  bracketExists?: boolean;
+  dependentStarted?: boolean;
 }): GameActions {
-  const { status, leagueStatus, hasReplacement } = input;
+  const {
+    status,
+    leagueStatus,
+    hasReplacement,
+    bracketExists = false,
+    dependentStarted = false,
+  } = input;
   const leagueDenial: GameActionDenial | null =
     leagueStatus === "FINISHED"
       ? "FINISHED"
@@ -86,14 +92,20 @@ export function evaluateGameActions(input: {
     return extra;
   };
   const open = status === "SCHEDULED" || status === "LIVE";
+  const dependencyLock: GameActionDenial | null = bracketExists
+    ? "BRACKET_EXISTS"
+    : dependentStarted
+      ? "DEPENDENT_STARTED"
+      : null;
+
   return {
-    schedule: gate(open),
-    start: gate(status === "SCHEDULED"),
-    cancel: gate(open),
-    result: gate(status !== "CANCELED"),
+    schedule: gate(open, dependencyLock),
+    start: gate(status === "SCHEDULED", dependencyLock),
+    cancel: gate(open, dependencyLock),
+    result: gate(status !== "CANCELED", dependencyLock),
     delete: gate(
       status === "SCHEDULED" || status === "CANCELED",
-      hasReplacement ? "HAS_REPLACEMENT" : null,
+      hasReplacement ? "HAS_REPLACEMENT" : dependencyLock,
     ),
   };
 }

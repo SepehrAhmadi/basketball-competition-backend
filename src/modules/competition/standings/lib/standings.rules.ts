@@ -31,7 +31,10 @@ export interface TiedRun {
 interface HeadToHead {
   points: number;
   difference: number;
+  pointsFor: number;
 }
+
+type StandingEntry = [number, StandingStats];
 
 function zeroStats(): StandingStats {
   return {
@@ -94,37 +97,21 @@ export function computeGroupStandings(input: {
     scored.push(game);
   }
 
-  const byPoints = [...table.entries()].sort(
-    ([aId, a], [bId, b]) => b.points - a.points || aId - bId,
+  const byPoints = partitionDesc(
+    [...table.entries()],
+    ([, stats]) => stats.points,
   );
-
   const rows: RankedStanding[] = [];
   const unresolvedTies: TiedRun[] = [];
-  let rank = 1;
-  let index = 0;
-  while (index < byPoints.length) {
-    const blockStart = index;
-    while (
-      index + 1 < byPoints.length &&
-      byPoints[index + 1][1].points === byPoints[blockStart][1].points
-    ) {
-      index += 1;
-    }
-    const block = byPoints.slice(blockStart, index + 1);
-    const blockIds = new Set(block.map(([id]) => id));
-    const h2h = headToHeadFor(
-      blockIds,
+  for (const block of byPoints) {
+    resolveTiedBlock(
+      block,
       scored,
       input.winPoints,
       input.lossPoints,
+      rows,
+      unresolvedTies,
     );
-    const ordered = block.length === 1 ? block : orderTiedBlock(block, h2h);
-    for (const [leagueTeamId, stats] of ordered) {
-      rows.push({ leagueTeamId, rank, ...stats });
-      rank += 1;
-    }
-    collectUnresolvedTies(ordered, h2h, rank - ordered.length, unresolvedTies);
-    index += 1;
   }
 
   return { rows, unresolvedTies, gamesCounted: scored.length };
@@ -137,7 +124,9 @@ function headToHeadFor(
   lossPoints: number,
 ): Map<number, HeadToHead> {
   const result = new Map<number, HeadToHead>();
-  for (const id of blockIds) result.set(id, { points: 0, difference: 0 });
+  for (const id of blockIds) {
+    result.set(id, { points: 0, difference: 0, pointsFor: 0 });
+  }
   for (const game of games) {
     if (!blockIds.has(game.homeLeagueTeamId)) continue;
     if (!blockIds.has(game.awayLeagueTeamId)) continue;
@@ -150,66 +139,93 @@ function headToHeadFor(
     away.points += homeWon ? lossPoints : winPoints;
     home.difference += game.homeScore - game.awayScore;
     away.difference += game.awayScore - game.homeScore;
+    home.pointsFor += game.homeScore;
+    away.pointsFor += game.awayScore;
   }
   return result;
 }
 
-function orderTiedBlock(
-  block: [number, StandingStats][],
-  h2h: Map<number, HeadToHead>,
-): [number, StandingStats][] {
-  return [...block].sort(([aId, a], [bId, b]) => {
-    const ha = h2h.get(aId) ?? { points: 0, difference: 0 };
-    const hb = h2h.get(bId) ?? { points: 0, difference: 0 };
-    return (
-      hb.points - ha.points ||
-      hb.difference - ha.difference ||
-      b.difference - a.difference ||
-      b.pointsFor - a.pointsFor ||
-      aId - bId
-    );
-  });
+function partitionDesc(
+  block: StandingEntry[],
+  metric: (entry: StandingEntry) => number,
+): StandingEntry[][] {
+  if (block.length === 0) return [];
+  const keyed = block
+    .map((entry) => ({ entry, value: metric(entry) }))
+    .sort((a, b) => b.value - a.value);
+  const buckets: StandingEntry[][] = [];
+  let currentValue = keyed[0].value;
+  let currentBucket: StandingEntry[] = [keyed[0].entry];
+  for (let i = 1; i < keyed.length; i += 1) {
+    if (keyed[i].value === currentValue) {
+      currentBucket.push(keyed[i].entry);
+    } else {
+      buckets.push(currentBucket);
+      currentValue = keyed[i].value;
+      currentBucket = [keyed[i].entry];
+    }
+  }
+  buckets.push(currentBucket);
+  return buckets;
 }
 
-function tieKey(
-  id: number,
-  stats: StandingStats,
-  h2h: Map<number, HeadToHead>,
-): string {
-  const h = h2h.get(id) ?? { points: 0, difference: 0 };
-  return `${h.points}|${h.difference}|${stats.difference}|${stats.pointsFor}`;
-}
-
-function collectUnresolvedTies(
-  ordered: [number, StandingStats][],
-  h2h: Map<number, HeadToHead>,
-  runStart: number,
-  out: TiedRun[],
+// FIBA Appendix D.1.3 & D.1.4: apply head-to-head and overall criteria in order;
+// whenever a criterion splits a block, restart from step 1 on each remaining sub-block.
+function resolveTiedBlock(
+  block: StandingEntry[],
+  games: StandingsGame[],
+  winPoints: number,
+  lossPoints: number,
+  rows: RankedStanding[],
+  unresolvedTies: TiedRun[],
 ): void {
-  let start = 0;
-  while (start < ordered.length) {
-    let end = start;
-    while (
-      end + 1 < ordered.length &&
-      tieKey(ordered[end + 1][0], ordered[end + 1][1], h2h) ===
-        tieKey(ordered[start][0], ordered[start][1], h2h)
-    ) {
-      end += 1;
-    }
-    if (end > start) {
-      const runIds = ordered.slice(start, end + 1).map(([id]) => id);
-      const anyPlayed = runIds.some(
-        (id) => (ordered.find(([oId]) => oId === id)?.[1].played ?? 0) > 0,
-      );
-      if (anyPlayed) {
-        out.push({
-          leagueTeamIds: runIds,
-          fromRank: runStart + start,
-          toRank: runStart + end,
-        });
+  if (block.length === 0) return;
+  if (block.length === 1) {
+    const [leagueTeamId, stats] = block[0];
+    rows.push({ leagueTeamId, rank: rows.length + 1, ...stats });
+    return;
+  }
+
+  const blockIds = new Set(block.map(([id]) => id));
+  const h2h = headToHeadFor(blockIds, games, winPoints, lossPoints);
+  const zeroH2h: HeadToHead = { points: 0, difference: 0, pointsFor: 0 };
+
+  const criteria: ((entry: StandingEntry) => number)[] = [
+    ([id]) => (h2h.get(id) ?? zeroH2h).points,
+    ([id]) => (h2h.get(id) ?? zeroH2h).difference,
+    ([id]) => (h2h.get(id) ?? zeroH2h).pointsFor,
+    ([, stats]) => stats.difference,
+    ([, stats]) => stats.pointsFor,
+  ];
+
+  for (const criterion of criteria) {
+    const buckets = partitionDesc(block, criterion);
+    if (buckets.length > 1) {
+      for (const subBlock of buckets) {
+        resolveTiedBlock(
+          subBlock,
+          games,
+          winPoints,
+          lossPoints,
+          rows,
+          unresolvedTies,
+        );
       }
+      return;
     }
-    start = end + 1;
+  }
+
+  const ordered = [...block].sort(([aId], [bId]) => aId - bId);
+  const fromRank = rows.length + 1;
+  for (const [leagueTeamId, stats] of ordered) {
+    rows.push({ leagueTeamId, rank: rows.length + 1, ...stats });
+  }
+  if (ordered.some(([, stats]) => stats.played > 0)) {
+    unresolvedTies.push({
+      leagueTeamIds: ordered.map(([id]) => id),
+      fromRank,
+      toRank: rows.length,
+    });
   }
 }
 

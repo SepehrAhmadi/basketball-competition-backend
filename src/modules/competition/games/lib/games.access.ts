@@ -30,8 +30,6 @@ export function assertGamesCreatable(leagueEdition: CompetitionEdition): void {
       throw new AppError(409, messages.error.game.leagueNotActive);
     case "FORMAT_NOT_SET":
       throw new AppError(409, messages.error.game.formatRequired);
-    case "FORMAT_NOT_GROUPED":
-      throw new AppError(409, messages.error.game.formatNotGrouped);
   }
 }
 
@@ -53,8 +51,10 @@ export function throwGameDenial(
       if (action === "delete")
         throw new AppError(409, messages.error.game.deleteNotAllowed);
       throw new AppError(409, messages.error.game.statusLocked);
+    case "BRACKET_EXISTS":
+      throw new AppError(409, messages.error.game.bracketExists);
     case "DEPENDENT_STARTED":
-      throw new AppError(409, messages.error.game.statusLocked);
+      throw new AppError(409, messages.error.game.dependentStarted);
   }
 }
 
@@ -79,6 +79,9 @@ export async function loadRescheduleSource(
     select: {
       id: true,
       leagueEditionId: true,
+      groupId: true,
+      bracketSeriesId: true,
+      gameNumberInSeries: true,
       status: true,
       homeLeagueTeamId: true,
       awayLeagueTeamId: true,

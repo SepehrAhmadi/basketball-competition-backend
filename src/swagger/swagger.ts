@@ -24,6 +24,8 @@ import "../modules/competition/groups/groups.docs.ts";
 import "../modules/competition/groups/admin/groups.admin.docs.ts";
 import "../modules/competition/games/games.docs.ts";
 import "../modules/competition/games/admin/games.admin.docs.ts";
+import "../modules/competition/brackets/brackets.docs.ts";
+import "../modules/competition/brackets/admin/brackets.admin.docs.ts";
 import "../modules/shared/dropdowns/dropdowns.docs.ts";
 import "../modules/shared/dropdowns/static/roles/roles.docs.ts";
 import "../modules/shared/dropdowns/static/coach-degrees/coach-degrees.docs.ts";
