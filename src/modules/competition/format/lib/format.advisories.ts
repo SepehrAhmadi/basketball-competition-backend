@@ -7,6 +7,7 @@ export type FormatLockCode = Exclude<FormatLockReason, null>;
 const FORMAT_LOCK_MESSAGES: Record<FormatLockCode, string> = {
   FINISHED: messages.advisory.leagueFinished,
   HAS_GAMES: messages.advisory.format.hasGames,
+  HAS_BRACKET: messages.advisory.format.hasBracket,
 };
 
 /**

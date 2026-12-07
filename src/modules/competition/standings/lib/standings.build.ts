@@ -1,4 +1,6 @@
 import type { Advisory } from "../../../../shared/advisory.ts";
+import type prisma from "../../../../config/db.config.ts";
+import type { TransactionClient } from "../../../../shared/transaction.ts";
 import type { GroupRoundType } from "../../../../prisma/generated/prisma/enums.ts";
 import {
   computeGroupStandings,
@@ -28,6 +30,7 @@ export async function buildGroupsStandings<
     groupRoundType: GroupRoundType | null;
   };
   groups: { id: number; name: string; qualifiers: number | null; teams: T[] }[];
+  client?: typeof prisma | TransactionClient;
 }): Promise<
   Map<number, { standings: StandingRow<T>[]; tieIssues: Advisory<StandingsIssueCode>[] }>
 > {
@@ -35,7 +38,7 @@ export async function buildGroupsStandings<
   const gamesByGroup =
     groupIds.length === 0
       ? new Map<number, StandingsGame[]>()
-      : await loadFinishedGroupGames(input.edition.id, groupIds);
+      : await loadFinishedGroupGames(input.edition.id, groupIds, input.client);
   const result = new Map<
     number,
     { standings: StandingRow<T>[]; tieIssues: Advisory<StandingsIssueCode>[] }

@@ -3,8 +3,10 @@ import type { Advisory } from "../../../../shared/advisory.ts";
 import {
   buildGroupIssues,
   buildGroupLock,
+  buildGroupQualifiersLock,
   type GroupIssueAdvisory,
   type GroupLockCode,
+  type GroupQualifiersLockCode,
 } from "./groups.advisories.ts";
 import type { StandingsIssueAdvisory } from "../../standings/lib/standings.advisories.ts";
 import type { StandingRow } from "../../standings/lib/standings.build.ts";
@@ -28,6 +30,7 @@ export interface GroupItem {
   finishedGamesCount: number;
   issues: (GroupIssueAdvisory | StandingsIssueAdvisory)[];
   lock: Advisory<GroupLockCode> | null;
+  qualifiersLock: Advisory<GroupQualifiersLockCode> | null;
   teams: GroupTeamItem[];
   standings: StandingRow<GroupTeamItem>[];
 }
@@ -53,6 +56,7 @@ export function toGroupItem(
   leagueDefault: number | null,
   options?: {
     includeDeleted?: boolean;
+    hasBracket?: boolean;
     gameCounts?: { gamesCount: number; finishedGamesCount: number };
     standings?: StandingRow<GroupTeamItem>[];
     tieIssues?: StandingsIssueAdvisory[];
@@ -87,6 +91,7 @@ export function toGroupItem(
       ...(options?.tieIssues ?? []),
     ],
     lock: buildGroupLock(group._count.games > 0),
+    qualifiersLock: buildGroupQualifiersLock(options?.hasBracket ?? false),
     teams,
     standings: options?.standings ?? [],
   };

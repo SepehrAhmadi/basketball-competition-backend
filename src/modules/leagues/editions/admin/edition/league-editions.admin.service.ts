@@ -62,12 +62,15 @@ const DELETE_DENIAL_MESSAGES: Record<EditionDeleteDenial, string> = {
   STATUS_NOT_DELETABLE: messages.error.leagueEdition.deleteNotAllowed,
   HAS_TEAMS: messages.error.leagueEdition.hasTeams,
   HAS_GAMES: messages.error.leagueEdition.hasGames,
+  HAS_BRACKET: messages.error.leagueEdition.hasBracket,
 };
 
 function throwStatusDenial(reason: EditionStatusDenial): never {
   switch (reason) {
     case "HAS_GAMES":
       throw new AppError(409, messages.error.leagueEdition.hasGames);
+    case "HAS_BRACKET":
+      throw new AppError(409, messages.error.leagueEdition.hasBracket);
     case "DEADLINE_REQUIRED":
       throw new AppError(
         409,
@@ -310,6 +313,7 @@ async function deleteLeagueEdition(editionId: number) {
     status: existing.status,
     activeTeams: facts.activeTeams,
     gameCount: facts.gameCount,
+    hasBracket: facts.hasBracket,
   });
   if (!decision.allowed)
     throw new AppError(409, DELETE_DENIAL_MESSAGES[decision.reason]);
@@ -352,6 +356,7 @@ async function updateLeagueEditionStatus(
     from: existing.status,
     to: status,
     gameCount: facts.gameCount,
+    hasBracket: facts.hasBracket,
     rosterDeadline: existing.rosterDeadline,
     activeRequirement: evaluateActiveRequirements(facts.playerCountsPerTeam),
   });

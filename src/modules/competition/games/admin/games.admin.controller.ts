@@ -33,6 +33,7 @@ async function get(req: Request, res: Response, next: NextFunction) {
 async function create(req: Request, res: Response, next: NextFunction) {
   try {
     const input = (req.validatedBody ?? req.body) as {
+      bracketSeriesId?: number | null;
       homeLeagueTeamId: number;
       awayLeagueTeamId: number;
       scheduledDate?: string | null;

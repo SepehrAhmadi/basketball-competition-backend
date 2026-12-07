@@ -14,10 +14,14 @@ import {
 } from "../lib/format.rules.ts";
 import { buildFormatLock } from "../lib/format.advisories.ts";
 
-function toFormatResponse(row: EditionSummaryRow, hasGames: boolean) {
+function toFormatResponse(
+  row: EditionSummaryRow,
+  hasGames: boolean,
+  hasBracket: boolean,
+) {
   return {
     edition: toEditionSummary(row),
-    lock: buildFormatLock(getFormatLockReason(row.status, hasGames)),
+    lock: buildFormatLock(getFormatLockReason(row.status, hasGames, hasBracket)),
   };
 }
 
@@ -27,8 +31,11 @@ async function getFormat(leagueEditionId: number) {
     select: editionSummarySelect,
   });
   if (!leagueEdition) throw new AppError(404, messages.error.leagueEdition.notFound);
-  const gameCount = await prisma.game.count({ where: { leagueEditionId } });
-  return toFormatResponse(leagueEdition, gameCount > 0);
+  const [gameCount, bracketCount] = await Promise.all([
+    prisma.game.count({ where: { leagueEditionId } }),
+    prisma.bracket.count({ where: { leagueEditionId } }),
+  ]);
+  return toFormatResponse(leagueEdition, gameCount > 0, bracketCount > 0);
 }
 
 async function updateFormat(leagueEditionId: number, input: FormatInput) {
@@ -37,12 +44,21 @@ async function updateFormat(leagueEditionId: number, input: FormatInput) {
     select: editionSummarySelect,
   });
   if (!existing) throw new AppError(404, messages.error.leagueEdition.notFound);
-  const gameCount = await prisma.game.count({ where: { leagueEditionId } });
-  const lockReason = getFormatLockReason(existing.status, gameCount > 0);
+  const [gameCount, bracketCount] = await Promise.all([
+    prisma.game.count({ where: { leagueEditionId } }),
+    prisma.bracket.count({ where: { leagueEditionId } }),
+  ]);
+  const lockReason = getFormatLockReason(
+    existing.status,
+    gameCount > 0,
+    bracketCount > 0,
+  );
   if (lockReason === "FINISHED")
     throw new AppError(409, messages.error.leagueEdition.finishedLocked);
   if (lockReason === "HAS_GAMES")
     throw new AppError(409, messages.error.leagueFormat.locked);
+  if (lockReason === "HAS_BRACKET")
+    throw new AppError(409, messages.error.leagueFormat.hasBracket);
 
   const groupCount = await prisma.group.count({ where: { leagueEditionId } });
   const groupCheck = evaluateFormatChange(input.format, groupCount);
@@ -62,7 +78,7 @@ async function updateFormat(leagueEditionId: number, input: FormatInput) {
       data,
       select: editionSummarySelect,
     });
-    return toFormatResponse(updated, false);
+    return toFormatResponse(updated, false, false);
   } catch (err: any) {
     if (err?.code === "P2025")
       throw new AppError(404, messages.error.leagueEdition.notFound);

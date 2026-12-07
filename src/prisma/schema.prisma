@@ -110,6 +110,16 @@ enum GameResultType {
   FORFEIT
 }
 
+enum BracketStatus {
+  DRAFT
+  PUBLISHED
+}
+
+enum BracketSlot {
+  A
+  B
+}
+
 model User {
   id           Int        @id @default(autoincrement())
   fullName     String     @map("full_name")
@@ -357,6 +367,7 @@ model LeagueEdition {
   teams             LeagueTeam[]
   groups            Group[]
   games             Game[]
+  bracket           Bracket?
 
   @@unique([seriesId, ageCategoryCutoffId])
   @@index([ageCategoryCutoffId])
@@ -403,9 +414,12 @@ model LeagueTeam {
   team          Team               @relation(fields: [teamId], references: [id])
   members       LeagueTeamMember[]
   groupTeam     GroupTeam?
-  homeGames     Game[]             @relation("GameHome")
-  awayGames     Game[]             @relation("GameAway")
-  forfeitGames  Game[]             @relation("GameForfeit")
+  homeGames            Game[]             @relation("GameHome")
+  awayGames            Game[]             @relation("GameAway")
+  forfeitGames         Game[]             @relation("GameForfeit")
+  bracketSeriesAsTeamA BracketSeries[]    @relation("BracketSeriesTeamA")
+  bracketSeriesAsTeamB BracketSeries[]    @relation("BracketSeriesTeamB")
+  bracketSeriesWon     BracketSeries[]    @relation("BracketSeriesWinner")
 
   @@unique([leagueEditionId, teamId])
   @@map("league_teams")
@@ -426,10 +440,77 @@ model LeagueTeamMember {
   @@map("league_team_members")
 }
 
+model Bracket {
+  id              Int           @id @default(autoincrement())
+  leagueEditionId Int           @unique @map("league_edition_id")
+  status          BracketStatus @default(DRAFT)
+  size            Int
+  totalRounds     Int           @map("total_rounds")
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  leagueEdition LeagueEdition   @relation(fields: [leagueEditionId], references: [id])
+  rounds        BracketRound[]
+  series        BracketSeries[]
+
+  @@map("league_brackets")
+}
+
+model BracketRound {
+  id          Int      @id @default(autoincrement())
+  bracketId   Int      @map("bracket_id")
+  roundNumber Int      @map("round_number")
+  bestOf      Int      @default(1) @map("best_of")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  bracket Bracket         @relation(fields: [bracketId], references: [id])
+  series  BracketSeries[]
+
+  @@unique([bracketId, roundNumber])
+  @@map("bracket_rounds")
+}
+
+model BracketSeries {
+  id                 Int          @id @default(autoincrement())
+  bracketId          Int          @map("bracket_id")
+  roundId            Int          @map("round_id")
+  roundNumber        Int          @map("round_number")
+  slot               Int
+  teamALeagueTeamId  Int?         @map("team_a_league_team_id")
+  teamBLeagueTeamId  Int?         @map("team_b_league_team_id")
+  teamASeed          Int?         @map("team_a_seed")
+  teamBSeed          Int?         @map("team_b_seed")
+  winnerLeagueTeamId Int?         @map("winner_league_team_id")
+  nextSeriesId       Int?         @map("next_series_id")
+  feedsIntoSlot      BracketSlot? @map("feeds_into_slot")
+  createdAt          DateTime     @default(now()) @map("created_at")
+  updatedAt          DateTime     @updatedAt @map("updated_at")
+
+  bracket        Bracket         @relation(fields: [bracketId], references: [id])
+  round          BracketRound    @relation(fields: [roundId], references: [id])
+  teamA          LeagueTeam?     @relation("BracketSeriesTeamA", fields: [teamALeagueTeamId], references: [id], onDelete: Restrict)
+  teamB          LeagueTeam?     @relation("BracketSeriesTeamB", fields: [teamBLeagueTeamId], references: [id], onDelete: Restrict)
+  winner         LeagueTeam?     @relation("BracketSeriesWinner", fields: [winnerLeagueTeamId], references: [id], onDelete: Restrict)
+  nextSeries     BracketSeries?  @relation("BracketProgression", fields: [nextSeriesId], references: [id], onDelete: Restrict)
+  previousSeries BracketSeries[] @relation("BracketProgression")
+  games          Game[]
+
+  @@unique([bracketId, roundNumber, slot])
+  @@index([roundId])
+  @@index([nextSeriesId])
+  @@index([teamALeagueTeamId])
+  @@index([teamBLeagueTeamId])
+  @@index([winnerLeagueTeamId])
+  @@map("bracket_series")
+}
+
 model Game {
   id                  Int             @id @default(autoincrement())
   leagueEditionId     Int             @map("league_edition_id")
   groupId             Int?            @map("group_id")
+  bracketSeriesId     Int?            @map("bracket_series_id")
+  gameNumberInSeries  Int?            @map("game_number_in_series")
   homeLeagueTeamId    Int             @map("home_league_team_id")
   awayLeagueTeamId    Int             @map("away_league_team_id")
   status              GameStatus      @default(SCHEDULED)
@@ -445,8 +526,9 @@ model Game {
   createdAt           DateTime        @default(now()) @map("created_at")
   updatedAt           DateTime        @updatedAt @map("updated_at")
 
-  leagueEdition LeagueEdition @relation(fields: [leagueEditionId], references: [id])
-  group         Group?        @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  leagueEdition LeagueEdition  @relation(fields: [leagueEditionId], references: [id])
+  group         Group?         @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  bracketSeries BracketSeries? @relation(fields: [bracketSeriesId], references: [id], onDelete: Restrict)
   homeTeam    LeagueTeam @relation("GameHome", fields: [homeLeagueTeamId], references: [id])
   awayTeam    LeagueTeam @relation("GameAway", fields: [awayLeagueTeamId], references: [id])
   forfeitTeam LeagueTeam? @relation("GameForfeit", fields: [forfeitLeagueTeamId], references: [id], onDelete: Restrict)
@@ -455,6 +537,7 @@ model Game {
 
   @@index([leagueEditionId])
   @@index([groupId])
+  @@index([bracketSeriesId])
   @@index([homeLeagueTeamId])
   @@index([awayLeagueTeamId])
   @@map("games")

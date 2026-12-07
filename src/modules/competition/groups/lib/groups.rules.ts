@@ -11,6 +11,16 @@ export function getGroupsLockReason(status: LeagueStatus): GroupsLockReason {
   return isLeagueFinished(status) ? "FINISHED" : null;
 }
 
+export type GroupQualifiersLockReason = "BRACKET_EXISTS" | null;
+
+export function getGroupQualifiersLockReason(
+  status: LeagueStatus,
+  hasBracket: boolean,
+): GroupQualifiersLockReason {
+  if (isLeagueFinished(status)) return hasBracket ? "BRACKET_EXISTS" : null;
+  return hasBracket ? "BRACKET_EXISTS" : null;
+}
+
 export type CreateGroupDenial = "FORMAT_NOT_GROUPED" | "SINGLE_GROUP_ONLY";
 
 export function evaluateCreateGroup(

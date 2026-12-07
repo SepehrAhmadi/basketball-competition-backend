@@ -43,7 +43,9 @@ export const gameIdParamSchema = z.object({
 
 export const gamesListQuerySchema = paginationQuerySchema.extend({
   status: z.enum(GAME_STATUS_VALUES).optional(),
+  stage: z.enum(["GROUP", "BRACKET"]).optional().openapi({ example: "BRACKET" }),
   groupId: z.coerce.number().int().positive().optional().openapi({ example: 3 }),
+  bracketSeriesId: z.coerce.number().int().positive().optional().openapi({ example: 4 }),
   leagueTeamId: z.coerce
     .number()
     .int()
