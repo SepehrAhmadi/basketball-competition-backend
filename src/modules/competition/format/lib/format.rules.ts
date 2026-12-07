@@ -65,14 +65,16 @@ export function normalizeFormatInput(input: FormatInput): FormatData {
   };
 }
 
-export type FormatLockReason = "FINISHED" | "HAS_GAMES" | null;
+export type FormatLockReason = "FINISHED" | "HAS_GAMES" | "HAS_BRACKET" | null;
 
 export function getFormatLockReason(
   status: LeagueStatus,
   hasGames = false,
+  hasBracket = false,
 ): FormatLockReason {
   if (isLeagueFinished(status)) return "FINISHED";
   if (hasGames) return "HAS_GAMES";
+  if (hasBracket) return "HAS_BRACKET";
   return null;
 }
 

@@ -52,7 +52,7 @@ async function listGroups(leagueEditionId: number) {
     };
   }
 
-  const [groups, unassignedCount, gameCounts] = await Promise.all([
+  const [groups, unassignedCount, gameCounts, bracketCount] = await Promise.all([
     prisma.group.findMany({
       where: { leagueEditionId },
       orderBy: { id: "asc" },
@@ -60,7 +60,9 @@ async function listGroups(leagueEditionId: number) {
     }),
     countUnassigned(leagueEditionId),
     loadGroupGameCounts(leagueEditionId),
+    prisma.bracket.count({ where: { leagueEditionId } }),
   ]);
+  const hasBracket = bracketCount > 0;
   const prepared = groups.map((g) => {
     const teams = g.teams
       .map((t) => t.leagueTeam)
@@ -93,6 +95,7 @@ async function listGroups(leagueEditionId: number) {
     const entry = standingsByGroup.get(p.group.id);
     return toGroupItem(p.group, leagueEdition.defaultQualifiersPerGroup, {
       includeDeleted,
+      hasBracket,
       gameCounts: gameCounts.get(p.group.id),
       standings: entry?.standings ?? [],
       tieIssues: entry?.tieIssues ?? [],
@@ -138,12 +141,24 @@ async function listUnassignedTeams(
   };
 }
 
+async function assertNoBracket(
+  leagueEditionId: number,
+  client: typeof prisma | TransactionClient = prisma,
+): Promise<void> {
+  const bracketCount = await client.bracket.count({
+    where: { leagueEditionId },
+  });
+  if (bracketCount > 0)
+    throw new AppError(409, messages.error.group.bracketExists);
+}
+
 async function createGroup(
   leagueEditionId: number,
   input: { name: string; qualifiersOverride?: number | null },
 ) {
   const leagueEdition = await loadGroupsEdition(leagueEditionId);
   assertGroupsEditable(leagueEdition);
+  await assertNoBracket(leagueEditionId);
   const groupCount = await prisma.group.count({ where: { leagueEditionId } });
   const check = evaluateCreateGroup(leagueEdition.format, groupCount);
   if (!check.allowed)
@@ -190,7 +205,18 @@ async function updateGroup(
 ) {
   const leagueEdition = await loadGroupsEdition(leagueEditionId);
   assertGroupsEditable(leagueEdition);
-  await loadGroup(leagueEditionId, groupId);
+  const group = await loadGroup(leagueEditionId, groupId);
+  const bracketCount = await prisma.bracket.count({
+    where: { leagueEditionId },
+  });
+  const hasBracket = bracketCount > 0;
+  if (
+    hasBracket &&
+    input.qualifiersOverride !== undefined &&
+    input.qualifiersOverride !== group.qualifiersOverride
+  ) {
+    throw new AppError(409, messages.error.group.bracketExists);
+  }
   const data: { name?: string; qualifiersOverride?: number | null } = {};
   if (input.name !== undefined) data.name = input.name;
   if (input.qualifiersOverride !== undefined)
@@ -232,6 +258,7 @@ async function updateGroup(
     ).get(updated.id);
     return toGroupItem(updated, leagueEdition.defaultQualifiersPerGroup, {
       includeDeleted,
+      hasBracket,
       gameCounts: gameCounts.get(groupId),
       standings: entry?.standings ?? [],
       tieIssues: entry?.tieIssues ?? [],
@@ -250,6 +277,7 @@ async function deleteGroup(leagueEditionId: number, groupId: number) {
   const leagueEdition = await loadGroupsEdition(leagueEditionId);
   assertGroupsEditable(leagueEdition);
   await loadGroup(leagueEditionId, groupId);
+  await assertNoBracket(leagueEditionId);
   await assertGroupHasNoGames(groupId);
   try {
     await prisma.$transaction([
@@ -288,6 +316,7 @@ async function assignTeam(
   leagueTeamId: number,
 ) {
   const { leagueEdition } = await loadAssignmentContext(leagueEditionId, groupId, leagueTeamId);
+  await assertNoBracket(leagueEditionId);
   let assignment: { changed: boolean; previousGroupId: number | null };
   try {
     assignment = await runReadCommittedTransaction(async (tx) => {
@@ -326,6 +355,7 @@ async function assignTeam(
         return { changed: false, previousGroupId: existing.groupId };
       }
 
+      await assertNoBracket(leagueEditionId, tx);
       await assertGroupHasNoGames(groupId, tx);
       if (existing) await assertGroupHasNoGames(existing.groupId, tx);
 
@@ -363,9 +393,11 @@ async function removeTeam(
   leagueTeamId: number,
 ) {
   const { leagueEdition } = await loadRemovalContext(leagueEditionId, groupId);
+  await assertNoBracket(leagueEditionId);
   await runReadCommittedTransaction(async (tx) => {
     await lockLeagueTeams(tx, [leagueTeamId]);
     await lockGroups(tx, [groupId]);
+    await assertNoBracket(leagueEditionId, tx);
     await assertGroupHasNoGames(groupId, tx);
     const row = await tx.groupTeam.findFirst({
       where: { leagueTeamId, groupId },

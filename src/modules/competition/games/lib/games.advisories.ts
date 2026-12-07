@@ -25,6 +25,7 @@ const GAME_ACTION_LOCK_MESSAGES: Record<GameActionLockCode, string> = {
   LEAGUE_NOT_ACTIVE: messages.advisory.games.leagueNotActive,
   STATUS_LOCKED: messages.advisory.games.statusLocked,
   HAS_REPLACEMENT: messages.advisory.games.hasReplacement,
+  BRACKET_EXISTS: messages.advisory.games.bracketExists,
   DEPENDENT_STARTED: messages.advisory.games.dependentStarted,
 };
 
@@ -54,7 +55,6 @@ const GAMES_LOCK_MESSAGES: Record<GamesLockCode, string> = {
   FINISHED: messages.advisory.leagueFinished,
   LEAGUE_NOT_ACTIVE: messages.advisory.games.leagueNotActive,
   FORMAT_NOT_SET: messages.advisory.games.formatNotSet,
-  FORMAT_NOT_GROUPED: messages.advisory.games.formatNotGrouped,
 };
 
 export function buildGamesLock(

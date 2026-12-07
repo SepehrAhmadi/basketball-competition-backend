@@ -21,7 +21,8 @@ const leagueFormatSchema = z
         example: null,
         description:
           "Null when the format is editable. Codes: `FINISHED` (league is " +
-          "finished) and `HAS_GAMES` (the league already has games).",
+          "finished), `HAS_GAMES` (the league already has games), and `HAS_BRACKET` " +
+          "(a bracket exists).",
       }),
   })
   .openapi("LeagueFormat");

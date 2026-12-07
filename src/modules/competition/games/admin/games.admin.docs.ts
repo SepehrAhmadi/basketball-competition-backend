@@ -27,24 +27,29 @@ const adminGameSchema = publicGameSchema
     cancelReason: z.string().nullable().openapi({ example: null }),
     scheduleLock: lockField(
       "Null when the schedule can be edited. Codes: `FINISHED`, " +
-        "`LEAGUE_NOT_ACTIVE`, `STATUS_LOCKED`.",
+        "`LEAGUE_NOT_ACTIVE`, `STATUS_LOCKED`, `BRACKET_EXISTS`, " +
+        "`DEPENDENT_STARTED`.",
     ),
     startLock: lockField(
       "Null when the game can be started (status LIVE). Codes: `FINISHED`, " +
-        "`LEAGUE_NOT_ACTIVE`, `STATUS_LOCKED`.",
+        "`LEAGUE_NOT_ACTIVE`, `STATUS_LOCKED`, `BRACKET_EXISTS`, " +
+        "`DEPENDENT_STARTED`.",
     ),
     cancelLock: lockField(
       "Null when the game can be canceled. Codes: `FINISHED`, " +
-        "`LEAGUE_NOT_ACTIVE`, `STATUS_LOCKED`.",
+        "`LEAGUE_NOT_ACTIVE`, `STATUS_LOCKED`, `BRACKET_EXISTS`, " +
+        "`DEPENDENT_STARTED`.",
     ),
     resultLock: lockField(
       "Null when a result can be entered, edited or cleared. Codes: " +
-        "`FINISHED`, `LEAGUE_NOT_ACTIVE`, `STATUS_LOCKED`. Show \"clear " +
-        "result\" when `status = FINISHED` and `resultLock = null`.",
+        "`FINISHED`, `LEAGUE_NOT_ACTIVE`, `STATUS_LOCKED`, `BRACKET_EXISTS`, " +
+        "`DEPENDENT_STARTED`. Show \"clear result\" when `status = FINISHED` " +
+        "and `resultLock = null`.",
     ),
     deleteLock: lockField(
       "Null when the game can be deleted. Codes: `FINISHED`, " +
-        "`LEAGUE_NOT_ACTIVE`, `STATUS_LOCKED`, `HAS_REPLACEMENT`.",
+        "`LEAGUE_NOT_ACTIVE`, `STATUS_LOCKED`, `HAS_REPLACEMENT`, " +
+        "`BRACKET_EXISTS`, `DEPENDENT_STARTED`.",
     ),
     issues: z.array(advisorySchema).openapi({
       description:
@@ -62,7 +67,7 @@ const adminGamesListSchema = z
       example: null,
       description:
         "Null when games can be created (\"new game\" button). Codes: " +
-        "`FINISHED`, `LEAGUE_NOT_ACTIVE`, `FORMAT_NOT_SET`, `FORMAT_NOT_GROUPED`.",
+        "`FINISHED`, `LEAGUE_NOT_ACTIVE`, `FORMAT_NOT_SET`.",
     }),
     items: z.array(adminGameSchema),
     total: z.number().openapi({ example: 12 }),
@@ -208,9 +213,12 @@ registry.registerPath({
   method: "post",
   path: "/admin/league-editions/{editionId}/games",
   tags: ["Admin - Games"],
-  summary: "Create a group-stage game",
+  summary: "Create a group-stage or bracket game",
   description:
-    "Teams must share a group; pair quota and reschedule source are enforced.",
+    "When `bracketSeriesId` is omitted, creates a group-stage game (teams must " +
+    "share a group, pair quota applies, blocked if a bracket exists). When " +
+    "`bracketSeriesId` is provided, creates a game for that knockout series " +
+    "up to its round's `bestOf` limit.",
   request: {
     params: editionIdParamSchema,
     body: { content: { "application/json": { schema: createGameSchema } } },
@@ -231,17 +239,19 @@ registry.registerPath({
       permission: "games.create",
       badRequest: {
         description:
-          "Validation error, same team, team without group, or teams in different groups",
+          "Validation error, same team, team without group, teams in different " +
+          "groups, or teams do not match the bracket series",
         message: messages.error.game.sameTeam,
       },
       notFound: {
-        description: "League, league team or reschedule source not found",
+        description: "League, league team, bracket series, or reschedule source not found",
         message: messages.error.leagueTeam.notFound,
       },
       conflict: {
         description:
-          "League finished or not active, format not set or not grouped, pair " +
-          "limit reached, invalid reschedule source, or already rescheduled",
+          "League finished or not active, format not set or not grouped, " +
+          "bracket already exists for group stage, series not ready/decided/at " +
+          "limit, pair limit reached, invalid reschedule source, or already rescheduled",
         message: messages.error.game.pairLimitReached,
       },
     }),

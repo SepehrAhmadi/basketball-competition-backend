@@ -27,6 +27,8 @@ import groupsRoutes from "../modules/competition/groups/groups.routes.ts";
 import groupsAdminRoutes from "../modules/competition/groups/admin/groups.admin.routes.ts";
 import gamesRoutes from "../modules/competition/games/games.routes.ts";
 import gamesAdminRoutes from "../modules/competition/games/admin/games.admin.routes.ts";
+import bracketsRoutes from "../modules/competition/brackets/brackets.routes.ts";
+import bracketsAdminRoutes from "../modules/competition/brackets/admin/brackets.admin.routes.ts";
 
 const router = Router();
 
@@ -48,6 +50,7 @@ router.use("/admin/age-categories", ageCategoriesAdminRoutes);
 router.use("/admin/age-category-cutoffs", ageCategoryCutoffsAdminRoutes);
 router.use("/league-editions/:editionId/groups", groupsRoutes);
 router.use("/league-editions/:editionId/games", gamesRoutes);
+router.use("/league-editions/:editionId/bracket", bracketsRoutes);
 router.use("/league-editions", leagueEditionsRoutes);
 router.use("/league-series", leagueSeriesRoutes);
 router.use("/admin/league-series", leagueSeriesAdminRoutes);
@@ -56,6 +59,7 @@ router.use("/admin/league-editions/:editionId/eligible-teams", eligibleTeamsRout
 router.use("/admin/league-editions/:editionId/format", formatAdminRoutes);
 router.use("/admin/league-editions/:editionId/groups", groupsAdminRoutes);
 router.use("/admin/league-editions/:editionId/games", gamesAdminRoutes);
+router.use("/admin/league-editions/:editionId/bracket", bracketsAdminRoutes);
 router.use("/admin/league-editions", leagueEditionsAdminRoutes);
 
 export default router;

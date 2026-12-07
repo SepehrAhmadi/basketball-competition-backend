@@ -69,6 +69,12 @@ const groupItemSchema = z
         "(BLOCKER) when the group has games: assign, move, remove and delete " +
         "are locked; name and `qualifiersOverride` stay editable.",
     }),
+    qualifiersLock: z.union([advisorySchema, z.null()]).openapi({
+      example: null,
+      description:
+        "Null when `qualifiersOverride` is editable. Code `BRACKET_EXISTS` " +
+        "(BLOCKER) once a bracket has been created.",
+    }),
     teams: z.array(groupTeamSchema),
     standings: z.array(standingRowSchema).openapi({
       description:

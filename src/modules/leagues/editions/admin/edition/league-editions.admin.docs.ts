@@ -23,7 +23,7 @@ const leagueEditionSchema = baseLeagueSchema
     deleteLock: editionLockSchema.openapi({
       example: null,
       description:
-        "Null when the edition can be deleted. Codes: STATUS_NOT_DELETABLE, HAS_TEAMS, HAS_GAMES.",
+        "Null when the edition can be deleted. Codes: STATUS_NOT_DELETABLE, HAS_TEAMS, HAS_GAMES, HAS_BRACKET.",
     }),
     statusOptions: z
       .array(
@@ -34,7 +34,7 @@ const leagueEditionSchema = baseLeagueSchema
       )
       .openapi({
         description:
-          "One entry per status; the current status always has a null lock. Codes: HAS_GAMES, DEADLINE_REQUIRED, MIN_TEAMS, TEAM_WITHOUT_PLAYERS.",
+          "One entry per status; the current status always has a null lock. Codes: HAS_GAMES, HAS_BRACKET, DEADLINE_REQUIRED, MIN_TEAMS, TEAM_WITHOUT_PLAYERS.",
       }),
   })
   .openapi("AdminLeagueEdition");

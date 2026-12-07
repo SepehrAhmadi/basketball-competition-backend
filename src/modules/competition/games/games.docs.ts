@@ -51,6 +51,15 @@ export const publicGameSchema = z
         name: z.string().openapi({ example: "گروه الف" }),
       })
       .nullable(),
+    bracketSeries: z
+      .object({
+        id: z.number().openapi({ example: 4 }),
+        roundNumber: z.number().openapi({ example: 1 }),
+        slot: z.number().openapi({ example: 1 }),
+        bestOf: z.number().openapi({ example: 3 }),
+        gameNumberInSeries: z.number().nullable().openapi({ example: 1 }),
+      })
+      .nullable(),
     homeTeam: publicGameTeamSchema,
     awayTeam: publicGameTeamSchema,
     scheduledDate: z.string().nullable().openapi({ example: "1405/08/16" }),
@@ -91,7 +100,9 @@ registry.registerPath({
   tags: ["League Games"],
   summary: "List games of a league (public)",
   description:
-    "Group-stage games of a grouped league. Empty when the format is not grouped. " +
+    "Group-stage and published-bracket games of a league. Empty when format " +
+    "is not set. Supports filtering by `stage` (`GROUP` | `BRACKET`) and " +
+    "`bracketSeriesId`. " +
     publicNote,
   security: [],
   request: { params: editionIdParamSchema, query: gamesListQuerySchema },

@@ -38,11 +38,12 @@ export function buildToggleLock(
 export interface EditionLockFacts {
   activeTeams: number;
   gameCount: number;
+  hasBracket: boolean;
   playerCountsPerTeam: number[];
 }
 
 export function emptyEditionLockFacts(): EditionLockFacts {
-  return { activeTeams: 0, gameCount: 0, playerCountsPerTeam: [] };
+  return { activeTeams: 0, gameCount: 0, hasBracket: false, playerCountsPerTeam: [] };
 }
 
 export type EditionLockCode = EditionDeleteDenial | EditionStatusDenial;
@@ -71,9 +72,11 @@ const LOCK_MESSAGES: Record<LockKind, Record<string, string>> = {
     STATUS_NOT_DELETABLE: messages.advisory.leagueEdition.deleteStatus,
     HAS_TEAMS: messages.advisory.leagueEdition.hasTeams,
     HAS_GAMES: messages.advisory.leagueEdition.hasGames,
+    HAS_BRACKET: messages.advisory.leagueEdition.hasBracket,
   },
   status: {
     HAS_GAMES: messages.advisory.leagueEdition.hasGames,
+    HAS_BRACKET: messages.advisory.leagueEdition.hasBracket,
     DEADLINE_REQUIRED: messages.advisory.leagueEdition.deadlineRequired,
     MIN_TEAMS: messages.advisory.leagueEdition.minTeams,
     TEAM_WITHOUT_PLAYERS: messages.advisory.leagueEdition.teamWithoutPlayers,
@@ -92,6 +95,7 @@ export function buildEditionLocks(input: BuildEditionLocksInput): EditionLocks {
     status: input.status,
     activeTeams: input.facts.activeTeams,
     gameCount: input.facts.gameCount,
+    hasBracket: input.facts.hasBracket,
   });
 
   return {
@@ -101,6 +105,7 @@ export function buildEditionLocks(input: BuildEditionLocksInput): EditionLocks {
         from: input.status,
         to,
         gameCount: input.facts.gameCount,
+        hasBracket: input.facts.hasBracket,
         rosterDeadline: input.rosterDeadline,
         activeRequirement,
         now: input.now,

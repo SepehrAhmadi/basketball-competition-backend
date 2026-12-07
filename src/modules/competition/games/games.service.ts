@@ -2,7 +2,7 @@ import prisma from "../../../config/db.config.ts";
 import AppError from "../../../utils/appError.ts";
 import { messages } from "../../../language/message.ts";
 import type { Actor } from "../../../authz/actor.ts";
-import { isGroupedFormat } from "../format/lib/format.rules.ts";
+import type { Prisma } from "../../../prisma/generated/prisma/client.ts";
 import { loadCompetitionEdition } from "../lib/competition.access.ts";
 import {
   buildGamesWhere,
@@ -13,6 +13,13 @@ import {
 import { toPublicGameItem } from "./lib/games.mapper.ts";
 import { toEditionSummary } from "../../leagues/editions/lib/league-edition.mapper.ts";
 
+const publicVisibilityWhere: Prisma.GameWhereInput = {
+  OR: [
+    { bracketSeriesId: null },
+    { bracketSeries: { bracket: { status: "PUBLISHED" } } },
+  ],
+};
+
 async function listPublicGames(
   leagueEditionId: number,
   query: GamesListQuery,
@@ -21,7 +28,7 @@ async function listPublicGames(
   const leagueEdition = await loadCompetitionEdition(leagueEditionId, {
     hideInactiveFrom: actor,
   });
-  if (!isGroupedFormat(leagueEdition.format)) {
+  if (leagueEdition.format === null) {
     return {
       edition: toEditionSummary(leagueEdition),
       items: [],
@@ -30,7 +37,9 @@ async function listPublicGames(
       pageSize: query.pageSize,
     };
   }
-  const where = buildGamesWhere(leagueEditionId, query);
+  const where: Prisma.GameWhereInput = {
+    AND: [buildGamesWhere(leagueEditionId, query), publicVisibilityWhere],
+  };
   const [rows, total] = await prisma.$transaction([
     prisma.game.findMany({
       where,
@@ -56,7 +65,7 @@ async function getPublicGame(leagueEditionId: number, gameId: number, actor: Act
     hideInactiveFrom: actor,
   });
   const game = await prisma.game.findFirst({
-    where: { id: gameId, leagueEditionId },
+    where: { id: gameId, leagueEditionId, ...publicVisibilityWhere },
     include: gameInclude,
   });
   if (!game) throw new AppError(404, messages.error.game.notFound);

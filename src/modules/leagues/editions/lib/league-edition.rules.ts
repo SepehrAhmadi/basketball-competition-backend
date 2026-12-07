@@ -77,10 +77,12 @@ export type EditionDecision<R extends string> =
 export type EditionDeleteDenial =
   | "STATUS_NOT_DELETABLE"
   | "HAS_TEAMS"
-  | "HAS_GAMES";
+  | "HAS_GAMES"
+  | "HAS_BRACKET";
 
 export type EditionStatusDenial =
   | "HAS_GAMES"
+  | "HAS_BRACKET"
   | "DEADLINE_REQUIRED"
   | ActiveRequirementReason;
 
@@ -88,11 +90,13 @@ export function evaluateEditionDelete(input: {
   status: LeagueStatusValue;
   activeTeams: number;
   gameCount: number;
+  hasBracket?: boolean;
 }): EditionDecision<EditionDeleteDenial> {
   if (input.status !== "INACTIVE" && input.status !== "REGISTRATION")
     return { allowed: false, reason: "STATUS_NOT_DELETABLE" };
   if (input.activeTeams > 0) return { allowed: false, reason: "HAS_TEAMS" };
   if (input.gameCount > 0) return { allowed: false, reason: "HAS_GAMES" };
+  if (input.hasBracket) return { allowed: false, reason: "HAS_BRACKET" };
   return { allowed: true };
 }
 
@@ -100,6 +104,7 @@ export function evaluateEditionStatusChange(input: {
   from: LeagueStatusValue;
   to: LeagueStatusValue;
   gameCount: number;
+  hasBracket?: boolean;
   rosterDeadline: Date | null;
   activeRequirement: ActiveRequirementResult;
   now?: Date;
@@ -111,6 +116,12 @@ export function evaluateEditionStatusChange(input: {
     input.gameCount > 0
   )
     return { allowed: false, reason: "HAS_GAMES" };
+
+  if (
+    (input.to === "INACTIVE" || input.to === "REGISTRATION") &&
+    input.hasBracket
+  )
+    return { allowed: false, reason: "HAS_BRACKET" };
 
   // Note: isRosterWindowOpen(null) returns true, so the null check is required.
   if (
