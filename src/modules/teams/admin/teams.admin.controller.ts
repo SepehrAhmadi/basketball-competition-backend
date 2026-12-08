@@ -11,6 +11,7 @@ async function list(req: Request, res: Response, next: NextFunction) {
       page: number;
       pageSize: number;
       organizationId?: number;
+      ageCategoryId?: number;
       status?: "ACTIVE" | "INACTIVE" | "DELETED" | "ALL";
       search?: string;
     };
@@ -34,6 +35,7 @@ async function create(req: Request, res: Response, next: NextFunction) {
   try {
     const input = (req.validatedBody ?? req.body) as {
       organizationId: number;
+      ageCategoryId?: number | null;
       name: string;
       foundedDate?: string | null;
       status?: "ACTIVE" | "INACTIVE";
@@ -49,6 +51,7 @@ async function update(req: Request, res: Response, next: NextFunction) {
   try {
     const input = (req.validatedBody ?? req.body) as {
       organizationId?: number;
+      ageCategoryId?: number | null;
       name?: string;
       foundedDate?: string | null;
       status?: "ACTIVE" | "INACTIVE";

@@ -3,7 +3,10 @@ import jwt from "jsonwebtoken";
 import prisma from "../../../config/db.config.ts";
 import { messages } from "../../../language/message.ts";
 import AppError from "../../../utils/appError.ts";
-import userService from "../user/user.service.ts";
+import userService, {
+  assertUniqueUserFields,
+  throwIfUserUniqueConstraint,
+} from "../user/user.service.ts";
 import type { AdminLevel, Role } from "../../../prisma/generated/prisma/enums.ts";
 import { jalaliToGregorian } from "../../../utils/date.util.ts";
 import { expandPermissions } from "../../../shared/permissions.ts";
@@ -46,39 +49,39 @@ interface RegisterInput {
   email: string;
   password: string;
   birthDate?: string | null;
-  nationalId?: string | null;
+  nationalId: string;
   roles: Role[];
 }
 
 async function register(input: RegisterInput) {
   const roles = [...new Set(input.roles)];
 
-  const duplicate = await prisma.user.findFirst({
-    where: { OR: [{ phone: input.phone }, { email: input.email }] },
+  await assertUniqueUserFields({
+    phone: input.phone,
+    email: input.email,
+    nationalId: input.nationalId,
   });
-  if (duplicate) {
-    throw new AppError(409, messages.error.auth.phoneOrEmailInUse);
-  }
 
   const passwordHash = await bcrypt.hash(input.password, 10);
 
-  return prisma.user.create({
-    data: {
-      fullName: input.fullName,
-      phone: input.phone,
-      email: input.email,
-      passwordHash,
-      birthDate:
-        input.birthDate == null || input.birthDate === ""
-          ? null
-          : jalaliToGregorian(input.birthDate),
-      nationalId:
-        input.nationalId == null || input.nationalId === ""
-          ? null
-          : input.nationalId,
-      roles: { create: roles.map((role) => ({ role })) },
-    },
-  });
+  try {
+    return await prisma.user.create({
+      data: {
+        fullName: input.fullName,
+        phone: input.phone,
+        email: input.email,
+        passwordHash,
+        birthDate:
+          input.birthDate == null || input.birthDate === ""
+            ? null
+            : jalaliToGregorian(input.birthDate),
+        nationalId: input.nationalId,
+        roles: { create: roles.map((role) => ({ role })) },
+      },
+    });
+  } catch (err) {
+    throwIfUserUniqueConstraint(err);
+  }
 }
 
 interface LoginInput {
@@ -89,7 +92,10 @@ interface LoginInput {
 // shared core — both /auth/login and /auth/admin/login call this
 async function authenticateUser({ identifier, password }: LoginInput) {
   const user = await prisma.user.findFirst({
-    where: { OR: [{ phone: identifier }, { email: identifier }] },
+    where: {
+      status: { not: "DELETED" },
+      OR: [{ phone: identifier }, { email: identifier }],
+    },
     include: { roles: true, userAdmin: true },
   });
 

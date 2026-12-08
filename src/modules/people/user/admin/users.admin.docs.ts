@@ -11,11 +11,13 @@ import {
   adminCreateUserSchema,
   listUsersQuerySchema,
   updateUserByAdminSchema,
+  restoreUserSchema,
   adminResetPasswordSchema,
   setAdminStatusSchema,
   replacePermissionsSchema,
 } from "./users.admin.validation.ts";
 import { PERMISSION_CODES } from "../../../../shared/permissions.ts";
+import { advisorySchema } from "../../../../swagger/advisory.docs.ts";
 
 // ---- response models ----
 // Display-only: roles are domain-only now; admin standing is exposed
@@ -24,24 +26,45 @@ const roleEnum = z.enum(["COACH", "PLAYER", "REFEREE"]).openapi("Role");
 
 const adminLevelEnum = z.enum(["ADMIN", "SUPER_ADMIN"]).nullable().openapi("AdminLevel");
 
+const conflictOwnerSchema = z
+  .object({
+    userId: z.number().openapi({ example: 85 }),
+    fullName: z.string().openapi({ example: "Ali Rezaei" }),
+  })
+  .nullable();
+
+const restoreConflictsSchema = z
+  .object({
+    phone: conflictOwnerSchema,
+    email: conflictOwnerSchema,
+    nationalId: conflictOwnerSchema,
+  })
+  .nullable();
+
 const userProfileSchema = z
   .object({
     id: z.number().openapi({ example: 12 }),
     fullName: z.string().openapi({ example: "Ali Rezaei" }),
-    phone: z.string().openapi({ example: "09121234567" }),
-    email: z.string().openapi({ example: "ali@example.com" }),
+    phone: z.string().nullable().openapi({ example: "09121234567" }),
+    email: z.string().nullable().openapi({ example: "ali@example.com" }),
     avatarUrl: z.string().nullable().openapi({
       description: "Absolute public URL built from BASE_URL",
       example: "http://localhost:8081/uploads/avatars/12.webp",
     }),
     birthDate: z.string().nullable().openapi({ example: "1381/05/20" }),
     nationalId: z.string().nullable().openapi({ example: "0012345678" }),
+    archivedPhone: z.string().nullable().openapi({ example: null }),
+    archivedEmail: z.string().nullable().openapi({ example: null }),
+    archivedNationalId: z.string().nullable().openapi({ example: null }),
+    deletedAt: z.date().nullable().openapi({ example: null }),
     status: z.enum(["ACTIVE", "INACTIVE", "SUSPENDED", "DELETED"]).openapi({
       example: "ACTIVE",
     }),
     roles: z.array(roleEnum).openapi({ example: ["PLAYER"] }),
     adminLevel: adminLevelEnum.openapi({ example: "ADMIN" }),
     createdAt: z.date().openapi({ example: "2026-09-06T08:00:00.000Z" }),
+    lock: z.union([advisorySchema, z.null()]).optional().openapi({ example: null }),
+    restoreConflicts: restoreConflictsSchema.optional(),
   })
   .openapi("AdminUserProfile");
 
@@ -262,7 +285,7 @@ registry.registerPath({
   tags: ["Admin Users"],
   summary: "Delete a user",
   description:
-    "Admin-only soft delete of the target user (status becomes DELETED). Regular ADMINs cannot delete ADMIN or SUPER_ADMIN users (403).",
+    "Admin-only soft delete of the target user (archives phone/email/nationalId, clears active unique fields so they can be reused, status becomes DELETED). Blocked (409) if the user is an active member in an open league. Regular ADMINs cannot delete ADMIN or SUPER_ADMIN users (403).",
   request: {
     params: idParamSchema,
   },
@@ -295,6 +318,73 @@ registry.registerPath({
         "application/json": {
           schema: errorResponseSchema(404, messages.error.user.notFound),
         },
+      },
+    },
+    "409": {
+      description: "User is in an open league",
+      content: {
+        "application/json": {
+          schema: errorResponseSchema(409, messages.error.user.inOpenLeague),
+        },
+      },
+    },
+  },
+});
+
+registry.registerPath({
+  method: "post",
+  path: "/admin/users/{id}/restore",
+  tags: ["Admin Users"],
+  summary: "Restore a soft-deleted user",
+  description:
+    "Restores a DELETED user to ACTIVE using archived phone/email/nationalId or explicit replacements when conflicts exist.",
+  request: {
+    params: idParamSchema,
+    body: {
+      content: { "application/json": { schema: restoreUserSchema } },
+    },
+  },
+  responses: {
+    "200": {
+      description: "User restored",
+      content: {
+        "application/json": {
+          schema: successResponseSchema(userProfileSchema, {
+            messageExample: messages.success.auth.userRestored,
+          }),
+        },
+      },
+    },
+    "400": {
+      description: "User is not deleted or missing required restore fields",
+      content: {
+        "application/json": {
+          schema: errorResponseSchema(400, messages.error.user.notDeleted),
+        },
+      },
+    },
+    "401": {
+      description: "Missing or invalid access token",
+      content: {
+        "application/json": { schema: unauthorizedError },
+      },
+    },
+    "403": {
+      description: "Forbidden",
+      content: {
+        "application/json": { schema: forbiddenError },
+      },
+    },
+    "404": {
+      description: "User not found",
+      content: {
+        "application/json": { schema: notFoundError },
+      },
+    },
+    "409": {
+      description: "Phone, email, or nationalId already in use",
+      content: {
+        "application/json": { schema: conflictError },
       },
     },
   },

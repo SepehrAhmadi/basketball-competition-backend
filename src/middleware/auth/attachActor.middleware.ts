@@ -7,7 +7,7 @@ export const attachActor = async (req: Request, res: Response, next: NextFunctio
       req.actor = guestActor;
       return next();
     }
-    req.actor = await loadActor(req.userId, req.adminLevel ?? null);
+    req.actor = await loadActor(req.userId);
     next();
   } catch (err) {
     next(err);
@@ -16,7 +16,7 @@ export const attachActor = async (req: Request, res: Response, next: NextFunctio
 
 export const optionalActor = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    req.actor = req.userId != null ? await loadActor(req.userId, req.adminLevel ?? null) : guestActor;
+    req.actor = req.userId != null ? await loadActor(req.userId) : guestActor;
     next();
   } catch (err) {
     next(err);

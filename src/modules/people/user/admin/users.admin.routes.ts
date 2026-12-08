@@ -57,6 +57,14 @@ router.delete(
   adminUsersController.deleteUser,
 );
 
+router.post(
+  "/:id/restore",
+  verifyPermission("users.restore"),
+  validate(idParamSchema, "params"),
+  validate(adminUsersValidation.restoreUserSchema),
+  adminUsersController.restoreUser,
+);
+
 router.patch(
   "/:id/password",
   verifyPermission("users.reset_password"),

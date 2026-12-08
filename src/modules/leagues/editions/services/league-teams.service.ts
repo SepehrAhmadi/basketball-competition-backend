@@ -27,6 +27,7 @@ import {
 } from "../league-editions.policy.ts";
 import { runReadCommittedTransaction } from "../../../../shared/transaction.ts";
 import { lockLeagueTeams } from "../lib/league-edition.locks.ts";
+import { paginateSelectedFirst } from "../lib/league-edition.candidates.ts";
 
 /** Registration (and unregistration) is for admins and organization managers only. */
 function assertCanRegister(
@@ -111,6 +112,7 @@ async function listLeagueTeams(
 
 export interface EligibleTeamsQuery extends LeagueTeamsQuery {
   organizationId?: number;
+  sameAgeCategoryOnly?: boolean;
 }
 
 async function listEligibleTeams(
@@ -125,7 +127,7 @@ async function listEligibleTeams(
     options,
   );
   const search = query.search;
-  const where: Prisma.TeamWhereInput = {
+  const baseWhere: Prisma.TeamWhereInput = {
     status: "ACTIVE",
     organization: { status: "ACTIVE" },
     members: {
@@ -139,39 +141,103 @@ async function listEligibleTeams(
   if (!actor.isAdmin) {
     if (actor.managedOrgIds.size === 0)
       return { items: [], total: 0, page: query.page, pageSize: query.pageSize };
-    where.organizationId = { in: [...actor.managedOrgIds] };
+    baseWhere.organizationId = { in: [...actor.managedOrgIds] };
   } else if (query.organizationId) {
-    where.organizationId = query.organizationId;
+    baseWhere.organizationId = query.organizationId;
   }
-  if (search) where.name = { contains: search };
+  if (search) baseWhere.name = { contains: search };
 
-  const [teams, total, registered] = await prisma.$transaction([
-    prisma.team.findMany({
-      where,
-      orderBy: [{ id: "asc" }],
-      skip: (query.page - 1) * query.pageSize,
-      take: query.pageSize,
-      include: {
-        organization: { select: { id: true, name: true } },
-        _count: {
-          select: {
-            members: {
-              where: {
-                seasonId: leagueEdition.seasonId,
-                status: "ACTIVE",
-                user: { status: "ACTIVE" },
-              },
-            },
+  const teamInclude = {
+    organization: { select: { id: true, name: true } },
+    ageCategory: { select: { id: true, name: true } },
+    _count: {
+      select: {
+        members: {
+          where: {
+            seasonId: leagueEdition.seasonId,
+            status: "ACTIVE",
+            user: { status: "ACTIVE" },
           },
         },
       },
-    }),
-    prisma.team.count({ where }),
-    prisma.leagueTeam.findMany({
-      where: { leagueEditionId, status: "ACTIVE" },
-      select: { teamId: true },
-    }),
-  ]);
+    },
+  } satisfies Prisma.TeamInclude;
+
+  const matchingWhere: Prisma.TeamWhereInput = {
+    AND: [baseWhere, { ageCategoryId: leagueEdition.ageCategoryId }],
+  };
+
+  let teams;
+  let total: number;
+  let registered: { teamId: number }[];
+
+  if (query.sameAgeCategoryOnly) {
+    [teams, total, registered] = await prisma.$transaction([
+      prisma.team.findMany({
+        where: matchingWhere,
+        orderBy: [{ id: "asc" }],
+        skip: (query.page - 1) * query.pageSize,
+        take: query.pageSize,
+        include: teamInclude,
+      }),
+      prisma.team.count({ where: matchingWhere }),
+      prisma.leagueTeam.findMany({
+        where: { leagueEditionId, status: "ACTIVE" },
+        select: { teamId: true },
+      }),
+    ]);
+  } else {
+    const otherWhere: Prisma.TeamWhereInput = {
+      AND: [
+        baseWhere,
+        {
+          OR: [
+            { ageCategoryId: null },
+            { ageCategoryId: { not: leagueEdition.ageCategoryId } },
+          ],
+        },
+      ],
+    };
+    const skip = (query.page - 1) * query.pageSize;
+    const take = query.pageSize;
+    const [matchingTotal, otherTotal, regRows] = await prisma.$transaction([
+      prisma.team.count({ where: matchingWhere }),
+      prisma.team.count({ where: otherWhere }),
+      prisma.leagueTeam.findMany({
+        where: { leagueEditionId, status: "ACTIVE" },
+        select: { teamId: true },
+      }),
+    ]);
+    registered = regRows;
+    total = matchingTotal + otherTotal;
+    const { aSkip, aTake, bSkip, bTake } = paginateSelectedFirst(
+      skip,
+      take,
+      matchingTotal,
+    );
+    const [matchingTeams, otherTeams] = await Promise.all([
+      aTake > 0
+        ? prisma.team.findMany({
+            where: matchingWhere,
+            orderBy: [{ id: "asc" }],
+            skip: aSkip,
+            take: aTake,
+            include: teamInclude,
+          })
+        : Promise.resolve([]),
+      bTake > 0
+        ? prisma.team.findMany({
+            where: otherWhere,
+            orderBy: [{ id: "asc" }],
+            skip: bSkip,
+            take: bTake,
+            include: teamInclude,
+          })
+        : Promise.resolve([]),
+    ]);
+    teams = [...matchingTeams, ...otherTeams];
+  }
+
   const registeredIds = new Set(registered.map((r) => r.teamId));
 
   return {
@@ -180,10 +246,12 @@ async function listEligibleTeams(
         id: t.id,
         name: t.name,
         logoUrl: getPublicFileUrl(t.logoUrl, process.env.BASE_URL),
+        ageCategory: t.ageCategory,
       },
       organization: t.organization,
       activeRosterCount: t._count.members,
       alreadyRegistered: registeredIds.has(t.id),
+      matchesAgeCategory: t.ageCategoryId === leagueEdition.ageCategoryId,
     })),
     total,
     page: query.page,

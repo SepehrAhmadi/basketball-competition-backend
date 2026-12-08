@@ -17,6 +17,10 @@ import {
   buildLeagueEditionLabel,
   buildLeagueSeriesLabel,
 } from "./lib/league-dropdown.rules.ts";
+import {
+  evaluatePlayerAgeAdvisory,
+  loadTeamSeasonCutoff,
+} from "../../teams/lib/team.age.ts";
 
 const ORGANIZATION_STATUS_LABELS_FA: Record<OrganizationStatus, string> = {
   ACTIVE: "فعال",
@@ -136,12 +140,17 @@ async function getTeamsDropdown(query: SearchQuery) {
       orderBy: { id: "asc" },
       skip: (query.page - 1) * query.pageSize,
       take: query.pageSize,
-      select: { id: true, name: true, organizationId: true },
+      select: { id: true, name: true, organizationId: true, ageCategoryId: true },
     }),
     prisma.team.count({ where }),
   ]);
   return {
-    items: items.map((t) => ({ value: t.id, label: t.name, organizationId: t.organizationId })),
+    items: items.map((t) => ({
+      value: t.id,
+      label: t.name,
+      organizationId: t.organizationId,
+      ageCategoryId: t.ageCategoryId,
+    })),
     total,
     page: query.page,
     pageSize: query.pageSize,
@@ -192,9 +201,20 @@ async function getPublicSeasonsDropdown(query: SearchQuery) {
   };
 }
 
+interface UsersDropdownQuery extends SearchQuery {
+  ageCategoryId?: number;
+  seasonId?: number;
+  onlyEligible?: boolean;
+}
+
 // General user options: ACTIVE users, optionally filtered by domain role.
 // Omit role to return users with any role.
-async function getUsersDropdown(query: SearchQuery) {
+async function getUsersDropdown(query: UsersDropdownQuery) {
+  const minBirthDate =
+    query.ageCategoryId && query.seasonId
+      ? await loadTeamSeasonCutoff(query.ageCategoryId, query.seasonId)
+      : null;
+
   const where: Prisma.UserWhereInput = { status: "ACTIVE" };
   if (query.role) {
     where.roles = { some: { role: query.role } };
@@ -203,13 +223,23 @@ async function getUsersDropdown(query: SearchQuery) {
     const search = query.search.trim();
     where.OR = [{ fullName: { contains: search } }, { phone: { contains: search } }];
   }
+  if (minBirthDate && query.onlyEligible === true) {
+    where.birthDate = { gte: minBirthDate };
+  }
+
   const [items, total] = await prisma.$transaction([
     prisma.user.findMany({
       where,
       orderBy: { id: "asc" },
       skip: (query.page - 1) * query.pageSize,
       take: query.pageSize,
-      select: { id: true, fullName: true, phone: true, roles: { select: { role: true } } },
+      select: {
+        id: true,
+        fullName: true,
+        phone: true,
+        birthDate: true,
+        roles: { select: { role: true } },
+      },
     }),
     prisma.user.count({ where }),
   ]);
@@ -218,7 +248,11 @@ async function getUsersDropdown(query: SearchQuery) {
       value: u.id,
       label: `${u.fullName} (${u.phone})`,
       roles: u.roles.map((r) => r.role),
+      ageAdvisory: minBirthDate
+        ? evaluatePlayerAgeAdvisory("PLAYER", u.birthDate, minBirthDate)
+        : null,
     })),
+    cutoffDefined: minBirthDate !== null,
     total,
     page: query.page,
     pageSize: query.pageSize,

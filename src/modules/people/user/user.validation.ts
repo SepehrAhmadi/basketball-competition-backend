@@ -9,7 +9,7 @@ import { jalaliToGregorian } from "../../../utils/date.util.ts";
 // Empty string from the client is treated as null (not set / clear).
 const emptyToNull = (value: unknown) => (value === "" ? null : value);
 
-const jalaliBirthDate = z.preprocess(
+export const jalaliBirthDate = z.preprocess(
   emptyToNull,
   z
     .string()
@@ -30,10 +30,20 @@ const jalaliBirthDate = z.preprocess(
     ),
 );
 
-const nationalIdSchema = z.preprocess(
-  emptyToNull,
-  z.string().min(10).max(10).nullable().optional(),
-);
+export const phoneSchema = z
+  .string()
+  .trim()
+  .min(1, messages.error.auth.phoneRequired);
+
+export const emailSchema = z
+  .string()
+  .trim()
+  .email(messages.error.auth.invalidEmail);
+
+export const requiredNationalIdSchema = z
+  .string({ required_error: messages.error.auth.nationalIdRequired })
+  .trim()
+  .regex(/^\d{10}$/, messages.error.auth.nationalIdInvalid);
 
 export const allRoles = ["COACH", "PLAYER", "REFEREE"] as const;
 
@@ -43,18 +53,13 @@ export const updateProfileSchema = z
   .object({
     fullName: z
       .string()
+      .trim()
       .min(1, messages.error.auth.fullNameRequired)
       .openapi({ example: "Ali Rezaei" }),
-    phone: z
-      .string()
-      .min(1, messages.error.auth.phoneRequired)
-      .openapi({ example: "09121234567" }),
-    email: z
-      .string()
-      .email(messages.error.auth.invalidEmail)
-      .openapi({ example: "ali@example.com" }),
+    phone: phoneSchema.openapi({ example: "09121234567" }),
+    email: emailSchema.openapi({ example: "ali@example.com" }),
     birthDate: jalaliBirthDate.openapi({ example: "1381/05/20" }),
-    nationalId: nationalIdSchema.openapi({ example: "0012345678" }),
+    nationalId: requiredNationalIdSchema.openapi({ example: "0012345678" }),
     roles: z
       .array(roleSchema)
       .optional()
@@ -79,6 +84,12 @@ export const changePasswordSchema = z
 export const searchUsersQuerySchema = paginationQuerySchema.extend({
   role: z.enum(["COACH", "PLAYER", "REFEREE"]).optional(),
   query: z.string().optional(),
+  ageCategoryId: z.coerce.number().int().positive().optional(),
+  seasonId: z.coerce.number().int().positive().optional(),
+  onlyEligible: z
+    .enum(["true", "false"])
+    .transform((value) => value === "true")
+    .optional(),
 });
 
 export default {

@@ -5,6 +5,7 @@ import {
   errorResponseSchema,
 } from "../../../swagger/helpers.ts";
 import { paginatedResponseSchema } from "../../../shared/schemas.validation.ts";
+import { advisorySchema } from "../../../swagger/advisory.docs.ts";
 import { messages } from "../../../language/message.ts";
 import {
   dropdownSearchQuerySchema,
@@ -35,7 +36,10 @@ const organizationDropdownItemSchema = idLabelItemSchema
   .openapi("OrganizationDropdownItem");
 
 const teamDropdownItemSchema = idLabelItemSchema
-  .extend({ organizationId: z.number().openapi({ example: 1 }) })
+  .extend({
+    organizationId: z.number().openapi({ example: 1 }),
+    ageCategoryId: z.number().nullable().optional().openapi({ example: 1 }),
+  })
   .openapi("TeamDropdownItem");
 
 const seasonDropdownItemSchema = idLabelItemSchema
@@ -43,7 +47,10 @@ const seasonDropdownItemSchema = idLabelItemSchema
   .openapi("SeasonDropdownItem");
 
 const userDropdownItemSchema = idLabelItemSchema
-  .extend({ roles: z.array(z.string()).openapi({ example: ["COACH"] }) })
+  .extend({
+    roles: z.array(z.string()).openapi({ example: ["COACH"] }),
+    ageAdvisory: z.union([advisorySchema, z.null()]).optional().openapi({ example: null }),
+  })
   .openapi("UserDropdownItem");
 
 const leagueEditionDropdownItemSchema = z
@@ -414,9 +421,12 @@ registry.registerPath({
       description: "User options",
       content: {
         "application/json": {
-          schema: successResponseSchema(paginatedResponseSchema(userDropdownItemSchema), {
-            messageExample: messages.success.dropdown.fetched,
-          }),
+          schema: successResponseSchema(
+            paginatedResponseSchema(userDropdownItemSchema).extend({
+              cutoffDefined: z.boolean().optional().openapi({ example: true }),
+            }),
+            { messageExample: messages.success.dropdown.fetched },
+          ),
         },
       },
     },

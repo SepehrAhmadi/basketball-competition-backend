@@ -6,6 +6,7 @@ import {
   successResponseSchema,
 } from "../../../swagger/helpers.ts";
 import { paginatedResponseSchema } from "../../../shared/schemas.validation.ts";
+import { advisorySchema } from "../../../swagger/advisory.docs.ts";
 import { idParamSchema } from "../../../shared/schemas.validation.ts";
 import {
   updateProfileSchema,
@@ -21,20 +22,25 @@ export const userProfileSchema = z
   .object({
     id: z.number().openapi({ example: 12 }),
     fullName: z.string().openapi({ example: "Ali Rezaei" }),
-    phone: z.string().openapi({ example: "09121234567" }),
-    email: z.string().openapi({ example: "ali@example.com" }),
+    phone: z.string().nullable().openapi({ example: "09121234567" }),
+    email: z.string().nullable().openapi({ example: "ali@example.com" }),
     avatarUrl: z.string().nullable().openapi({
       description: "Absolute public URL built from BASE_URL",
       example: "http://localhost:8081/uploads/avatars/12.webp",
     }),
     birthDate: z.string().nullable().openapi({ example: "1381/05/20" }),
     nationalId: z.string().nullable().openapi({ example: "0012345678" }),
+    archivedPhone: z.string().nullable().openapi({ example: null }),
+    archivedEmail: z.string().nullable().openapi({ example: null }),
+    archivedNationalId: z.string().nullable().openapi({ example: null }),
+    deletedAt: z.date().nullable().openapi({ example: null }),
     status: z.enum(["ACTIVE", "INACTIVE", "SUSPENDED", "DELETED"]).openapi({
       example: "ACTIVE",
     }),
     roles: z.array(roleEnum).openapi({ example: ["PLAYER"] }),
     adminLevel: adminLevelEnum.openapi({ example: "ADMIN" }),
     createdAt: z.date().openapi({ example: "2026-09-06T08:00:00.000Z" }),
+    lock: z.union([advisorySchema, z.null()]).optional().openapi({ example: null }),
   })
   .openapi("UserProfile");
 
@@ -288,7 +294,7 @@ registry.registerPath({
   tags: ["Users"],
   summary: "Delete own account",
   description:
-    "Soft-deletes the authenticated account (status becomes DELETED) and clears the session cookie.",
+    "Soft-deletes the authenticated account (archives phone/email/nationalId, clears active unique fields so they can be reused, status becomes DELETED) and clears the session cookie. Blocked (409) when the user is an active member of a team in a REGISTRATION or ACTIVE league edition.",
   request: {},
   responses: {
     "200": {
@@ -307,6 +313,14 @@ registry.registerPath({
         "application/json": { schema: unauthorizedError },
       },
     },
+    "409": {
+      description: "User is in an open league",
+      content: {
+        "application/json": {
+          schema: errorResponseSchema(409, messages.error.user.inOpenLeague),
+        },
+      },
+    },
   },
 });
 
@@ -316,14 +330,17 @@ const searchUserItemSchema = z
   .object({
     id: z.number().openapi({ example: 12 }),
     fullName: z.string().openapi({ example: "Ali Rezaei" }),
-    phone: z.string().openapi({ example: "09121234567" }),
+    phone: z.string().nullable().openapi({ example: "09121234567" }),
     avatarUrl: z.string().nullable().openapi({
       example: "http://localhost:8081/uploads/avatars/12.webp",
     }),
+    ageAdvisory: z.union([advisorySchema, z.null()]).optional().openapi({ example: null }),
   })
   .openapi("SearchUserItem");
 
-const searchUsersResponseSchema = paginatedResponseSchema(searchUserItemSchema);
+const searchUsersResponseSchema = paginatedResponseSchema(searchUserItemSchema).extend({
+  cutoffDefined: z.boolean().optional().openapi({ example: true }),
+});
 
 registry.registerPath({
   method: "get",

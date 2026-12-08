@@ -25,6 +25,7 @@ export interface LeagueEditionContext {
   rosterDeadline: Date | null;
   seasonId: number;
   seasonName: string;
+  ageCategoryId: number;
   minBirthDate: Date;
   summary: EditionSummary;
 }

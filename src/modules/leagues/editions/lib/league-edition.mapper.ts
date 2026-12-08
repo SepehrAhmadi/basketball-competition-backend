@@ -273,7 +273,7 @@ export function toPublicMemberItem(row: MemberRow) {
 }
 
 export function toAdminMemberItem(
-  row: MemberRow & { phone: string; birthDate: Date | null },
+  row: MemberRow & { phone: string | null; birthDate: Date | null },
 ) {
   return {
     ...toPublicMemberItem(row),
@@ -293,7 +293,7 @@ type LeagueTeamMemberRow = {
       id: number;
       fullName: string;
       avatarUrl: string | null;
-      phone: string;
+      phone: string | null;
       birthDate: Date | null;
     };
   };
@@ -330,7 +330,7 @@ export const teamSeasonMemberOrderBy: Prisma.TeamSeasonMemberOrderByWithRelation
   { id: "asc" },
 ];
 
-type CandidateRow = {
+export type CandidateRow = {
   id: number;
   userId: number;
   role: string;
@@ -339,7 +339,7 @@ type CandidateRow = {
   user: {
     fullName: string;
     avatarUrl: string | null;
-    phone: string;
+    phone: string | null;
     birthDate: Date | null;
   };
   leagueMemberships: { id: number }[];

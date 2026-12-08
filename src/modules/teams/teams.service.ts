@@ -11,9 +11,11 @@ import { organizationPolicy } from "../organizations/organizations.policy.ts";
 import type { TransactionClient } from "../../shared/transaction.ts";
 import { syncHeadCoachToRegistrationLeagues } from "../leagues/editions/lib/league-edition.head-coach-sync.ts";
 import { ROSTER_LOCKING_LEAGUE_STATUSES } from "../leagues/editions/lib/league-edition.rules.ts";
+import { isSeasonEditable } from "../seasons/lib/season.rules.ts";
 import {
   teamPolicy,
   rosterPolicy,
+  canViewSeasonRoster,
   canManageRosterRole,
   canManageMember,
   type RosterCan,
@@ -25,11 +27,18 @@ import {
 } from "./lib/team.locks.ts";
 import { withTeamLock } from "./lib/team.access.ts";
 import { toPublicTeam } from "./lib/team.mapper.ts";
+import {
+  assertAgeCategoryExists,
+  evaluatePlayerAgeAdvisory,
+  formatRosterAgeCategory,
+  loadTeamSeasonCutoff,
+} from "./lib/team.age.ts";
 
 const TEAM_LOGO_URL_PREFIX = "/uploads/team-logos/";
 
 export interface CreateTeamInput {
   organizationId: number;
+  ageCategoryId?: number | null;
   name: string;
   foundedDate?: string | null;
   removeLogo?: boolean;
@@ -37,6 +46,7 @@ export interface CreateTeamInput {
 
 export interface UpdateTeamInput {
   organizationId?: number;
+  ageCategoryId?: number | null;
   name?: string;
   foundedDate?: string | null;
   removeLogo?: boolean;
@@ -144,10 +154,14 @@ async function listTeams(query: {
   page: number;
   pageSize: number;
   organizationId?: number;
+  ageCategoryId?: number;
 }, actor: Actor) {
   const where: Prisma.TeamWhereInput = { status: { not: "DELETED" } };
   if (query.organizationId) {
     where.organizationId = query.organizationId;
+  }
+  if (query.ageCategoryId) {
+    where.ageCategoryId = query.ageCategoryId;
   }
 
   if (!actor.isAdmin) {
@@ -163,7 +177,10 @@ async function listTeams(query: {
       orderBy: { id: "asc" },
       skip: (query.page - 1) * query.pageSize,
       take: query.pageSize,
-      include: { organization: { select: { id: true, name: true } } },
+      include: {
+        organization: { select: { id: true, name: true } },
+        ageCategory: { select: { id: true, name: true } },
+      },
     }),
     prisma.team.count({ where }),
   ]);
@@ -187,7 +204,10 @@ async function listTeams(query: {
 async function getTeamById(teamId: number, actor: Actor) {
   const team = await prisma.team.findFirst({
     where: { id: teamId, status: { not: "DELETED" } },
-    include: { organization: { select: { id: true, name: true } } },
+    include: {
+      organization: { select: { id: true, name: true } },
+      ageCategory: { select: { id: true, name: true } },
+    },
   });
   if (!team) throw new AppError(404, messages.error.team.notFound);
   const policy = teamPolicy(actor, { organizationId: team.organizationId, teamId });
@@ -212,13 +232,21 @@ async function createTeam(data: CreateTeamInput, actor: Actor, file?: Express.Mu
   const logoUrl = file ? `${TEAM_LOGO_URL_PREFIX}${file.filename}` : undefined;
 
   try {
+    if (data.ageCategoryId != null) {
+      await assertAgeCategoryExists(data.ageCategoryId);
+    }
     const foundedDate = jalaliPatchValue(data.foundedDate);
     const team = await prisma.team.create({
       data: {
         organizationId: data.organizationId,
+        ...(data.ageCategoryId !== undefined && { ageCategoryId: data.ageCategoryId }),
         name: data.name,
         ...(foundedDate !== undefined && { foundedDate }),
         ...(logoUrl !== undefined && { logoUrl }),
+      },
+      include: {
+        organization: { select: { id: true, name: true } },
+        ageCategory: { select: { id: true, name: true } },
       },
     });
     return {
@@ -275,9 +303,13 @@ async function updateTeam(
 
   let updated;
   try {
+    if (data.ageCategoryId != null) {
+      await assertAgeCategoryExists(data.ageCategoryId);
+    }
     const foundedDate = jalaliPatchValue(data.foundedDate);
     const teamData = {
       ...(data.organizationId !== undefined && { organizationId: data.organizationId }),
+      ...(data.ageCategoryId !== undefined && { ageCategoryId: data.ageCategoryId }),
       ...(data.name !== undefined && { name: data.name }),
       ...(foundedDate !== undefined && { foundedDate }),
       ...(newLogoUrl !== undefined && { logoUrl: newLogoUrl }),
@@ -286,7 +318,14 @@ async function updateTeam(
     const transferred =
       data.organizationId !== undefined && data.organizationId !== team.organizationId;
     updated = await prisma.$transaction(async (tx) => {
-      const result = await tx.team.update({ where: { id: teamId }, data: teamData });
+      const result = await tx.team.update({
+        where: { id: teamId },
+        data: teamData,
+        include: {
+          organization: { select: { id: true, name: true } },
+          ageCategory: { select: { id: true, name: true } },
+        },
+      });
       if (transferred) {
         await tx.teamSeasonMember.updateMany({
           where: { teamId },
@@ -353,6 +392,10 @@ async function updateLogo(teamId: number, file: Express.Multer.File, actor: Acto
     updated = await prisma.team.update({
       where: { id: teamId },
       data: { logoUrl },
+      include: {
+        organization: { select: { id: true, name: true } },
+        ageCategory: { select: { id: true, name: true } },
+      },
     });
   } catch (err) {
     removeFileIfExists(file.path);
@@ -378,6 +421,7 @@ async function getRoster(
 ) {
   const team = await prisma.team.findFirst({
     where: { id: teamId, status: { not: "DELETED" } },
+    include: { ageCategory: { select: { id: true, name: true } } },
   });
   if (!team) throw new AppError(404, messages.error.team.notFound);
 
@@ -387,10 +431,33 @@ async function getRoster(
   );
 
   const season = await getActiveSeasonOrThrow(query.seasonId);
+  const minBirthDate = await loadTeamSeasonCutoff(team.ageCategoryId, season.id);
+  const ageCategory = formatRosterAgeCategory(team.ageCategory, minBirthDate);
+  const seasonEditable = isSeasonEditable(season);
+  const hasAccess = canViewSeasonRoster(actor, {
+    organizationId: team.organizationId,
+    teamId,
+    seasonId: season.id,
+  });
+
+  if (!hasAccess) {
+    return {
+      season: { id: season.id, name: season.name, isEditable: seasonEditable },
+      ageCategory,
+      hasAccess: false,
+      items: [],
+      total: 0,
+      page: query.page,
+      pageSize: query.pageSize,
+      can: { assignHeadCoach: false, manageCoaches: false, managePlayers: false },
+    };
+  }
+
   const can = rosterPolicy(actor, {
     organizationId: team.organizationId,
     teamId,
     seasonId: season.id,
+    seasonEditable,
   });
 
   const where: Prisma.TeamSeasonMemberWhereInput = {
@@ -411,7 +478,7 @@ async function getRoster(
       take: query.pageSize,
       include: {
         user: {
-          select: { id: true, fullName: true, phone: true, avatarUrl: true },
+          select: { id: true, fullName: true, phone: true, avatarUrl: true, birthDate: true },
         },
       },
       orderBy: { id: "asc" },
@@ -420,23 +487,29 @@ async function getRoster(
   ]);
 
   return {
-    season: { id: season.id, name: season.name },
-    items: items.map((m) => ({
-      id: m.id,
-      userId: m.userId,
-      role: m.role,
-      jerseyNumber: m.jerseyNumber,
-      isHeadCoach: m.isHeadCoach,
-      createdAt: m.createdAt,
-      user: {
-        ...m.user,
-        avatarUrl: getPublicFileUrl(m.user.avatarUrl, baseUrl),
-      },
-      can: (() => {
-        const ok = canManageMember(can, m);
-        return { edit: ok, delete: ok };
-      })(),
-    })),
+    season: { id: season.id, name: season.name, isEditable: seasonEditable },
+    ageCategory,
+    hasAccess: true,
+    items: items.map((m) => {
+      const { birthDate, ...publicUser } = m.user;
+      return {
+        id: m.id,
+        userId: m.userId,
+        role: m.role,
+        jerseyNumber: m.jerseyNumber,
+        isHeadCoach: m.isHeadCoach,
+        ageAdvisory: evaluatePlayerAgeAdvisory(m.role, birthDate, minBirthDate),
+        createdAt: m.createdAt,
+        user: {
+          ...publicUser,
+          avatarUrl: getPublicFileUrl(publicUser.avatarUrl, baseUrl),
+        },
+        can: (() => {
+          const ok = canManageMember(can, m);
+          return { edit: ok, delete: ok };
+        })(),
+      };
+    }),
     total,
     page: query.page,
     pageSize: query.pageSize,
@@ -480,6 +553,9 @@ async function addRosterMember(
     }),
   ]);
   if (!season) throw new AppError(404, messages.error.team.seasonNotFound);
+  if (!actor.isAdmin && !isSeasonEditable(season)) {
+    throw new AppError(409, messages.error.team.seasonClosed);
+  }
   if (!targetUser) throw new AppError(404, messages.error.team.userNotFound);
   if (!hasUserRole) {
     throw new AppError(400, messages.error.team.userMissingRole);
@@ -616,6 +692,9 @@ async function updateRosterMember(
   if (data.isHeadCoach === true && !member.isHeadCoach) {
     assertCanAssignHeadCoach(updateCan);
   }
+  if (!actor.isAdmin && !isSeasonEditable(season)) {
+    throw new AppError(409, messages.error.team.seasonClosed);
+  }
 
   const effectiveRole = data.role ?? member.role;
 
@@ -699,15 +778,22 @@ async function removeRosterMember(teamId: number, memberId: number, seasonId: nu
   });
   if (!team) throw new AppError(404, messages.error.team.notFound);
 
-  const member = await prisma.teamSeasonMember.findFirst({
-    where: { id: memberId, teamId, seasonId, status: "ACTIVE" },
-  });
+  const [season, member] = await Promise.all([
+    prisma.season.findFirst({ where: { id: seasonId } }),
+    prisma.teamSeasonMember.findFirst({
+      where: { id: memberId, teamId, seasonId, status: "ACTIVE" },
+    }),
+  ]);
+  if (!season) throw new AppError(404, messages.error.team.seasonNotFound);
   if (!member) throw new AppError(404, messages.error.team.rosterMemberNotFound);
 
   assertCanManageMember(
     rosterPolicy(actor, { organizationId: team.organizationId, teamId, seasonId }),
     member,
   );
+  if (!actor.isAdmin && !isSeasonEditable(season)) {
+    throw new AppError(409, messages.error.team.seasonClosed);
+  }
 
   // Only self-service coaches are restricted from leaving a team with zero coaches;
   // org managers/admins can still force it.

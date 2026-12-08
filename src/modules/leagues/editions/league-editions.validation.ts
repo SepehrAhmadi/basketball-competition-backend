@@ -133,6 +133,15 @@ export const eligibleTeamsQuerySchema = paginationQuerySchema.extend({
     .positive()
     .optional()
     .openapi({ example: 1 }),
+  sameAgeCategoryOnly: z
+    .enum(["true", "false"])
+    .transform((value) => value === "true")
+    .optional()
+    .openapi({
+      example: "false",
+      description:
+        "When true, only return teams whose ageCategoryId matches the league edition.",
+    }),
 });
 
 export default {

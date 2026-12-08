@@ -3,54 +3,25 @@
 import "../../../swagger/zod-extend.ts";
 import { z } from "zod";
 import { messages } from "../../../language/message.ts";
-import { jalaliToGregorian } from "../../../utils/date.util.ts";
-
-// Empty string from the client is treated as null (not set).
-const emptyToNull = (value: unknown) => (value === "" ? null : value);
-
-const jalaliBirthDate = z.preprocess(
-  emptyToNull,
-  z
-    .string()
-    .nullable()
-    .optional()
-    .refine(
-      (value) =>
-        value == null ||
-        (() => {
-          try {
-            jalaliToGregorian(value);
-            return true;
-          } catch {
-            return false;
-          }
-        })(),
-      "Birth date must be a valid Jalali date in YYYY/MM/DD format.",
-    ),
-);
-
-const nationalIdSchema = z.preprocess(
-  emptyToNull,
-  z.string().min(10).max(10).nullable().optional(),
-);
+import {
+  emailSchema,
+  jalaliBirthDate,
+  phoneSchema,
+  requiredNationalIdSchema,
+} from "../user/user.validation.ts";
 
 const selfRegisterRoles = ["PLAYER", "COACH", "REFEREE"] as const;
 
 export const registerSchema = z.object({
   fullName: z
     .string()
+    .trim()
     .min(1, messages.error.auth.fullNameRequired)
     .openapi({ example: "Ali Rezaei" }),
-  phone: z
-    .string()
-    .min(1, messages.error.auth.phoneRequired)
-    .openapi({ example: "09121234567" }),
-  email: z
-    .string()
-    .email(messages.error.auth.invalidEmail)
-    .openapi({ example: "ali@example.com" }),
+  phone: phoneSchema.openapi({ example: "09121234567" }),
+  email: emailSchema.openapi({ example: "ali@example.com" }),
   birthDate: jalaliBirthDate.openapi({ example: "1381/05/20" }),
-  nationalId: nationalIdSchema.openapi({ example: "0012345678" }),
+  nationalId: requiredNationalIdSchema.openapi({ example: "0012345678" }),
   password: z
     .string()
     .min(8, messages.error.auth.passwordMinLength)

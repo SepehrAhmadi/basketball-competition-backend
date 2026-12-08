@@ -5,8 +5,17 @@ import AppError from "../../../../utils/appError.ts";
 import findOrFail from "../../../../utils/findOrFail.ts";
 import { jalaliToGregorian } from "../../../../utils/date.util.ts";
 import type { AdminLevel, Role } from "../../../../prisma/generated/prisma/enums.ts";
-import type { ListUsersQuery } from "../user.types.ts";
-import { toUserProfile } from "../user.service.ts";
+import type { ListUsersQuery, RestoreUserInput } from "../user.types.ts";
+import type { Prisma } from "../../../../prisma/generated/prisma/client.ts";
+import {
+  assertUniqueUserFields,
+  buildUserDeleteLock,
+  loadOpenLeagueUserIds,
+  loadRestoreConflicts,
+  softDeleteUser,
+  throwIfUserUniqueConstraint,
+  toUserProfile,
+} from "../user.service.ts";
 import { PERMISSION_CATALOG, expandPermissions, getDirectRequirements, type Permission } from "../../../../shared/permissions.ts";
 
 interface AdminCreateUserInput {
@@ -15,45 +24,110 @@ interface AdminCreateUserInput {
   email: string;
   password: string;
   birthDate?: string | null;
-  nationalId?: string | null;
+  nationalId: string;
   roles: Role[];
 }
 
 async function adminCreateUser(input: AdminCreateUserInput) {
-  const duplicate = await prisma.user.findFirst({
-    where: { OR: [{ phone: input.phone }, { email: input.email }] },
+  await assertUniqueUserFields({
+    phone: input.phone,
+    email: input.email,
+    nationalId: input.nationalId,
   });
-  if (duplicate) {
-    throw new AppError(409, messages.error.auth.phoneOrEmailInUse);
-  }
 
   const passwordHash = await bcrypt.hash(input.password, 10);
 
-  return prisma.user.create({
-    data: {
-      fullName: input.fullName,
-      phone: input.phone,
-      email: input.email,
-      passwordHash,
-      birthDate:
-        input.birthDate == null || input.birthDate === ""
-          ? null
-          : jalaliToGregorian(input.birthDate),
-      nationalId:
-        input.nationalId == null || input.nationalId === ""
-          ? null
-          : input.nationalId,
-      roles: { create: input.roles.map((role) => ({ role })) },
-    },
-  });
+  try {
+    return await prisma.user.create({
+      data: {
+        fullName: input.fullName,
+        phone: input.phone,
+        email: input.email,
+        passwordHash,
+        birthDate:
+          input.birthDate == null || input.birthDate === ""
+            ? null
+            : jalaliToGregorian(input.birthDate),
+        nationalId: input.nationalId,
+        roles: { create: input.roles.map((role) => ({ role })) },
+      },
+    });
+  } catch (err) {
+    throwIfUserUniqueConstraint(err);
+  }
 }
 
 async function adminDeleteUser(targetUserId: number) {
-  await findOrFail(prisma.user, targetUserId, messages.error.user.notFound);
-  return prisma.user.update({
+  return softDeleteUser(targetUserId);
+}
+
+async function getAdminUserById(targetUserId: number) {
+  const user = await prisma.user.findUnique({
     where: { id: targetUserId },
-    data: { status: "DELETED", refreshToken: null },
+    include: { roles: true, userAdmin: true },
   });
+  if (!user) {
+    throw new AppError(404, messages.error.user.notFound);
+  }
+
+  if (user.status === "DELETED") {
+    const restoreConflicts = await loadRestoreConflicts(user);
+    return {
+      ...toUserProfile(user),
+      lock: null,
+      restoreConflicts,
+    };
+  }
+
+  const openIds = await loadOpenLeagueUserIds([user.id]);
+  return {
+    ...toUserProfile(user),
+    lock: buildUserDeleteLock(openIds.has(user.id)),
+    restoreConflicts: null,
+  };
+}
+
+async function adminRestoreUser(targetUserId: number, input: RestoreUserInput) {
+  const user = await prisma.user.findUnique({ where: { id: targetUserId } });
+  if (!user) {
+    throw new AppError(404, messages.error.user.notFound);
+  }
+  if (user.status !== "DELETED") {
+    throw new AppError(400, messages.error.user.notDeleted);
+  }
+
+  const phone = input.phone?.trim() || user.archivedPhone;
+  const email = input.email?.trim() || user.archivedEmail;
+  const nationalId = input.nationalId?.trim() || user.archivedNationalId;
+
+  if (!phone || !email || !nationalId) {
+    throw new AppError(400, messages.error.user.restoreFieldsRequired);
+  }
+  if (!/^\d{10}$/.test(nationalId)) {
+    throw new AppError(400, messages.error.auth.nationalIdInvalid);
+  }
+
+  await assertUniqueUserFields({ phone, email, nationalId }, targetUserId);
+
+  try {
+    const updated = await prisma.user.update({
+      where: { id: targetUserId },
+      data: {
+        status: "ACTIVE",
+        phone,
+        email,
+        nationalId,
+        archivedPhone: null,
+        archivedEmail: null,
+        archivedNationalId: null,
+        deletedAt: null,
+      },
+      include: { roles: true, userAdmin: true },
+    });
+    return toUserProfile(updated);
+  } catch (err) {
+    throwIfUserUniqueConstraint(err);
+  }
 }
 
 /**
@@ -79,12 +153,7 @@ async function listUsers(
   query: ListUsersQuery,
   requesterAdminLevel: AdminLevel | null,
 ) {
-  const where: {
-    userAdmin?: null;
-    roles?: { some: { role: Role } };
-    status?: ListUsersQuery["status"];
-    OR?: { fullName?: { contains: string }; phone?: { contains: string }; email?: { contains: string } }[];
-  } = {};
+  const where: Prisma.UserWhereInput = {};
 
   // Regular ADMINs must not see users holding any admin level.
   if (requesterAdminLevel !== "SUPER_ADMIN") {
@@ -95,7 +164,7 @@ async function listUsers(
     where.roles = { some: { role: query.role } };
   }
 
-  if (query.status) {
+  if (query.status && query.status !== "ALL") {
     where.status = query.status;
   }
 
@@ -104,6 +173,10 @@ async function listUsers(
       { fullName: { contains: query.query } },
       { phone: { contains: query.query } },
       { email: { contains: query.query } },
+      { nationalId: { contains: query.query } },
+      { archivedPhone: { contains: query.query } },
+      { archivedEmail: { contains: query.query } },
+      { archivedNationalId: { contains: query.query } },
     ];
   }
 
@@ -118,8 +191,19 @@ async function listUsers(
     prisma.user.count({ where }),
   ]);
 
+  const activeUserIds = users
+    .filter((u) => u.status !== "DELETED")
+    .map((u) => u.id);
+  const openIds = await loadOpenLeagueUserIds(activeUserIds);
+
   return {
-    items: users.map((user) => toUserProfile(user)),
+    items: users.map((user) => ({
+      ...toUserProfile(user),
+      lock:
+        user.status !== "DELETED"
+          ? buildUserDeleteLock(openIds.has(user.id))
+          : null,
+    })),
     total,
     page: query.page,
     pageSize: query.pageSize,
@@ -221,6 +305,8 @@ async function replaceUserPermissions(targetUserId: number, permissions: Permiss
 export default {
   adminCreateUser,
   adminDeleteUser,
+  adminRestoreUser,
+  getAdminUserById,
   assertTargetAccessible,
   listUsers,
   resetUserPasswordByAdmin,

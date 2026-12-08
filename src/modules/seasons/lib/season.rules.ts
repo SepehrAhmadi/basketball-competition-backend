@@ -1,4 +1,15 @@
+import { todayInTehran } from "../../../utils/date.util.ts";
+
 export type SeasonLockCode = "IN_USE";
+
+export function isSeasonEditable(
+  season: { isActive: boolean; endDate: Date },
+  now: Date = new Date(),
+): boolean {
+  if (!season.isActive) return false;
+  const endDay = season.endDate.toISOString().slice(0, 10);
+  return todayInTehran(now) <= endDay;
+}
 
 export function evaluateSeasonDelete(input: { inUse: boolean }):
   | { allowed: true }
