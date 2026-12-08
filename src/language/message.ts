@@ -489,7 +489,7 @@ export const messages = {
       roundStarted: "بازی‌های این دور شروع شده‌اند",
       bestOfTooSmall: "تعداد بازی‌های ثبت‌شده از مقدار جدید بیشتر است",
       slotNotInitial: "این جایگاه از برنده‌ی سری قبلی پر می‌شود",
-      seriesHasGames: "این سری دارای بازی ثبت‌شده است",
+      seriesHasGames: "این سری دارای بازی ثبت‌شده است؛ قابل جابه‌جایی نیست",
       seriesNotReady: "هر دو تیم سری مشخص نشده‌اند",
       seriesDecided: "برنده‌ی این سری مشخص شده است",
       seriesGameLimitReached: "سقف بازی‌های سری پر شده است",
