@@ -33,7 +33,7 @@ export async function loadActor(userId: number, adminLevel: string | null): Prom
       select: { organizationId: true },
     }),
     prisma.teamSeasonMember.findMany({
-      where: { userId, status: "ACTIVE", season: { isActive: true } },
+      where: { userId, status: "ACTIVE" },
       select: {
         organizationId: true,
         teamId: true,

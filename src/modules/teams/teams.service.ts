@@ -11,9 +11,11 @@ import { organizationPolicy } from "../organizations/organizations.policy.ts";
 import type { TransactionClient } from "../../shared/transaction.ts";
 import { syncHeadCoachToRegistrationLeagues } from "../leagues/editions/lib/league-edition.head-coach-sync.ts";
 import { ROSTER_LOCKING_LEAGUE_STATUSES } from "../leagues/editions/lib/league-edition.rules.ts";
+import { isSeasonEditable } from "../seasons/lib/season.rules.ts";
 import {
   teamPolicy,
   rosterPolicy,
+  canViewSeasonRoster,
   canManageRosterRole,
   canManageMember,
   type RosterCan,
@@ -387,10 +389,30 @@ async function getRoster(
   );
 
   const season = await getActiveSeasonOrThrow(query.seasonId);
+  const seasonEditable = isSeasonEditable(season);
+  const hasAccess = canViewSeasonRoster(actor, {
+    organizationId: team.organizationId,
+    teamId,
+    seasonId: season.id,
+  });
+
+  if (!hasAccess) {
+    return {
+      season: { id: season.id, name: season.name, isEditable: seasonEditable },
+      hasAccess: false,
+      items: [],
+      total: 0,
+      page: query.page,
+      pageSize: query.pageSize,
+      can: { assignHeadCoach: false, manageCoaches: false, managePlayers: false },
+    };
+  }
+
   const can = rosterPolicy(actor, {
     organizationId: team.organizationId,
     teamId,
     seasonId: season.id,
+    seasonEditable,
   });
 
   const where: Prisma.TeamSeasonMemberWhereInput = {
@@ -420,7 +442,8 @@ async function getRoster(
   ]);
 
   return {
-    season: { id: season.id, name: season.name },
+    season: { id: season.id, name: season.name, isEditable: seasonEditable },
+    hasAccess: true,
     items: items.map((m) => ({
       id: m.id,
       userId: m.userId,
@@ -480,6 +503,9 @@ async function addRosterMember(
     }),
   ]);
   if (!season) throw new AppError(404, messages.error.team.seasonNotFound);
+  if (!actor.isAdmin && !isSeasonEditable(season)) {
+    throw new AppError(409, messages.error.team.seasonClosed);
+  }
   if (!targetUser) throw new AppError(404, messages.error.team.userNotFound);
   if (!hasUserRole) {
     throw new AppError(400, messages.error.team.userMissingRole);
@@ -616,6 +642,9 @@ async function updateRosterMember(
   if (data.isHeadCoach === true && !member.isHeadCoach) {
     assertCanAssignHeadCoach(updateCan);
   }
+  if (!actor.isAdmin && !isSeasonEditable(season)) {
+    throw new AppError(409, messages.error.team.seasonClosed);
+  }
 
   const effectiveRole = data.role ?? member.role;
 
@@ -699,15 +728,22 @@ async function removeRosterMember(teamId: number, memberId: number, seasonId: nu
   });
   if (!team) throw new AppError(404, messages.error.team.notFound);
 
-  const member = await prisma.teamSeasonMember.findFirst({
-    where: { id: memberId, teamId, seasonId, status: "ACTIVE" },
-  });
+  const [season, member] = await Promise.all([
+    prisma.season.findFirst({ where: { id: seasonId } }),
+    prisma.teamSeasonMember.findFirst({
+      where: { id: memberId, teamId, seasonId, status: "ACTIVE" },
+    }),
+  ]);
+  if (!season) throw new AppError(404, messages.error.team.seasonNotFound);
   if (!member) throw new AppError(404, messages.error.team.rosterMemberNotFound);
 
   assertCanManageMember(
     rosterPolicy(actor, { organizationId: team.organizationId, teamId, seasonId }),
     member,
   );
+  if (!actor.isAdmin && !isSeasonEditable(season)) {
+    throw new AppError(409, messages.error.team.seasonClosed);
+  }
 
   // Only self-service coaches are restricted from leaving a team with zero coaches;
   // org managers/admins can still force it.

@@ -167,7 +167,9 @@ const rosterResponseSchema = z
     season: z.object({
       id: z.number().openapi({ example: 1 }),
       name: z.string().openapi({ example: "1405-1406" }),
+      isEditable: z.boolean().openapi({ example: true }),
     }),
+    hasAccess: z.boolean().openapi({ example: true }),
     items: z.array(teamMemberSchema),
     total: z.number().openapi({ example: 42 }),
     page: z.number().openapi({ example: 1 }),
