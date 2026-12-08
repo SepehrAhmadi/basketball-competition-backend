@@ -2,6 +2,11 @@ export const messages = {
   error: {
     auth: {
       phoneOrEmailInUse: "شماره تلفن یا ایمیل قبلاً استفاده شده است",
+      phoneInUse: "این شماره تلفن قبلاً ثبت شده است",
+      emailInUse: "این ایمیل قبلاً ثبت شده است",
+      nationalIdInUse: "این کد ملی قبلاً ثبت شده است",
+      nationalIdRequired: "کد ملی الزامی است",
+      nationalIdInvalid: "کد ملی باید دقیقاً ۱۰ رقم عددی باشد",
       invalidCredentials: "اطلاعات ورود نامعتبر است",
       accountNotActive: "حساب کاربری فعال نیست",
       notAuthorizedAdminPanel: "شما مجاز به ورود به پنل مدیریت نیستید",
@@ -169,6 +174,12 @@ export const messages = {
     },
     user: {
       notFound: "کاربر یافت نشد",
+      alreadyDeleted: "این کاربر قبلاً حذف شده است",
+      notDeleted: "این کاربر حذف نشده است",
+      inOpenLeague:
+        "این کاربر در لیگی که در حال ثبت‌نام یا فعال است عضو تیم می‌باشد و قابل حذف نیست",
+      restoreFieldsRequired:
+        "برای بازیابی کاربر، وارد کردن شماره تلفن، ایمیل و کد ملی الزامی است",
       currentPasswordIncorrect: "رمز عبور فعلی نادرست است",
       avatarNotFound: "آواتار یافت نشد",
       avatarRequired: "فایل آواتار الزامی است",
@@ -243,6 +254,7 @@ export const messages = {
       accountDeleted: "حساب کاربری با موفقیت حذف شد",
       userCreated: "کاربر با موفقیت ایجاد شد",
       userDeleted: "کاربر با موفقیت حذف شد",
+      userRestored: "کاربر با موفقیت بازیابی شد",
       adminStatusUpdated: "وضعیت مدیریت کاربر با موفقیت به‌روزرسانی شد",
       permissionsUpdated: "دسترسی‌ها با موفقیت به‌روزرسانی شد",
       permissionsFetched: "دسترسی‌ها با موفقیت دریافت شد",
@@ -493,6 +505,11 @@ export const messages = {
       inOpenLeague:
         "این تیم در لیگی که در حال ثبت‌نام یا فعال است ثبت شده و قابل حذف نیست",
       hasGames: "این تیم بازی ثبت‌شده دارد؛ قابل حذف نیست",
+      birthDateMissing: "تاریخ تولد این بازیکن ثبت نشده است",
+      tooOld: "سن این بازیکن بیشتر از حد نصاب این رده در فصل انتخاب‌شده است",
+    },
+    user: {
+      inOpenLeague: "عضو تیمی در لیگ باز است و قابل حذف نیست",
     },
   },
   system: {

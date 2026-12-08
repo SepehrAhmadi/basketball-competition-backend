@@ -81,12 +81,12 @@ registry.registerPath({
       },
     },
     "409": {
-      description: "Phone number or email already registered",
+      description: "Phone number, email, or national ID already registered",
       content: {
         "application/json": {
           schema: errorResponseSchema(
             409,
-            messages.error.auth.phoneOrEmailInUse,
+            messages.error.auth.phoneInUse,
           ),
         },
       },

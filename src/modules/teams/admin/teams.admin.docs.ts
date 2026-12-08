@@ -6,6 +6,7 @@ import {
   successResponseSchema,
 } from "../../../swagger/helpers.ts";
 import { paginatedResponseSchema } from "../../../shared/schemas.validation.ts";
+import { advisorySchema } from "../../../swagger/advisory.docs.ts";
 import {
   teamIdParamSchema,
   rosterMemberParamSchema,
@@ -22,6 +23,7 @@ import { teamSchema } from "../teams.docs.ts";
 const adminCreateTeamRequestSchema = z
   .object({
     organizationId: z.number().openapi({ example: 1 }),
+    ageCategoryId: z.number().nullable().optional().openapi({ example: 1 }),
     name: z.string().openapi({ example: "Tehran Titans" }),
     foundedDate: z
       .string()
@@ -34,6 +36,7 @@ const adminCreateTeamRequestSchema = z
 const adminUpdateTeamRequestSchema = z
   .object({
     organizationId: z.number().optional().openapi({ example: 1 }),
+    ageCategoryId: z.number().nullable().optional().openapi({ example: 1 }),
     name: z.string().optional().openapi({ example: "Tehran Titans" }),
     foundedDate: z
       .string()
@@ -50,6 +53,8 @@ const adminRosterMemberSchema = z
     role: z.enum(["COACH", "PLAYER"]).openapi({ example: "PLAYER" }),
     jerseyNumber: z.number().nullable().openapi({ example: 7 }),
     isHeadCoach: z.boolean().openapi({ example: false }),
+    ageAdvisory: z.union([advisorySchema, z.null()]).optional().openapi({ example: null }),
+    lock: z.union([advisorySchema, z.null()]).optional().openapi({ example: null }),
     createdAt: z.date().openapi({ example: "2026-01-01T10:00:00.000Z" }),
     user: z.object({
       id: z.number().openapi({ example: 10 }),
@@ -70,6 +75,14 @@ const adminRosterResponseSchema = z
       id: z.number().openapi({ example: 1 }),
       name: z.string().openapi({ example: "1405-1406" }),
     }),
+    ageCategory: z
+      .object({
+        id: z.number().openapi({ example: 1 }),
+        name: z.string().openapi({ example: "نوجوانان" }),
+        minBirthDate: z.string().nullable().openapi({ example: "1390/10/11" }),
+      })
+      .nullable()
+      .optional(),
     items: z.array(adminRosterMemberSchema),
     total: z.number().openapi({ example: 42 }),
     page: z.number().openapi({ example: 1 }),

@@ -25,6 +25,17 @@ export const usersDropdownQuerySchema = dropdownSearchQuerySchema.extend({
       example: "COACH",
       description: "Filter by domain role. Omit to return users with any role.",
     }),
+  ageCategoryId: z.coerce.number().int().positive().optional().openapi({ example: 1 }),
+  seasonId: z.coerce.number().int().positive().optional().openapi({ example: 1 }),
+  onlyEligible: z
+    .enum(["true", "false"])
+    .transform((value) => value === "true")
+    .optional()
+    .openapi({
+      example: "false",
+      description:
+        "When true and ageCategoryId+seasonId have a cutoff, only return users eligible for that age cutoff.",
+    }),
 });
 
 export const adminLeagueEditionDropdownQuerySchema = dropdownSearchQuerySchema.extend({

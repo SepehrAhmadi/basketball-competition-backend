@@ -181,6 +181,13 @@ export const eligibleTeamSchema = z
       id: z.number().openapi({ example: 1 }),
       name: z.string().openapi({ example: "عقاب" }),
       logoUrl: z.string().nullable().openapi({ example: null }),
+      ageCategory: z
+        .object({
+          id: z.number().openapi({ example: 1 }),
+          name: z.string().openapi({ example: "نوجوانان" }),
+        })
+        .nullable()
+        .optional(),
     }),
     organization: z.object({
       id: z.number().openapi({ example: 1 }),
@@ -188,6 +195,7 @@ export const eligibleTeamSchema = z
     }),
     activeRosterCount: z.number().openapi({ example: 8 }),
     alreadyRegistered: z.boolean().openapi({ example: false }),
+    matchesAgeCategory: z.boolean().openapi({ example: true }),
   })
   .openapi("EligibleTeam");
 

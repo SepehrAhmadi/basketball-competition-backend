@@ -8,6 +8,12 @@ import {
 } from "../lib/team.locks.ts";
 import { buildTeamLock } from "../lib/team.advisories.ts";
 import { toPublicTeam } from "../lib/team.mapper.ts";
+import {
+  assertAgeCategoryExists,
+  evaluatePlayerAgeAdvisory,
+  formatRosterAgeCategory,
+  loadTeamSeasonCutoff,
+} from "../lib/team.age.ts";
 import getPublicFileUrl from "../../../utils/getFileUrl.ts";
 import { jalaliPatchValue } from "../../../utils/date.util.ts";
 import { makeAdvisory } from "../../../shared/advisory.ts";
@@ -18,6 +24,7 @@ const baseUrl = process.env.BASE_URL;
 
 export interface AdminCreateTeamInput {
   organizationId: number;
+  ageCategoryId?: number | null;
   name: string;
   foundedDate?: string | null;
   status?: "ACTIVE" | "INACTIVE";
@@ -25,6 +32,7 @@ export interface AdminCreateTeamInput {
 
 export interface AdminUpdateTeamInput {
   organizationId?: number;
+  ageCategoryId?: number | null;
   name?: string;
   foundedDate?: string | null;
   status?: "ACTIVE" | "INACTIVE";
@@ -34,6 +42,7 @@ export interface AdminListTeamsQuery {
   page: number;
   pageSize: number;
   organizationId?: number;
+  ageCategoryId?: number;
   status?: "ACTIVE" | "INACTIVE" | "DELETED" | "ALL";
   search?: string;
 }
@@ -69,6 +78,10 @@ async function adminListTeams(query: AdminListTeamsQuery) {
     where.organizationId = query.organizationId;
   }
 
+  if (query.ageCategoryId) {
+    where.ageCategoryId = query.ageCategoryId;
+  }
+
   if (query.search?.trim()) {
     where.name = { contains: query.search.trim() };
   }
@@ -79,7 +92,10 @@ async function adminListTeams(query: AdminListTeamsQuery) {
       orderBy: { id: "asc" },
       skip: (query.page - 1) * query.pageSize,
       take: query.pageSize,
-      include: { organization: { select: { id: true, name: true } } },
+      include: {
+        organization: { select: { id: true, name: true } },
+        ageCategory: { select: { id: true, name: true } },
+      },
     }),
     prisma.team.count({ where }),
   ]);
@@ -99,7 +115,10 @@ async function adminListTeams(query: AdminListTeamsQuery) {
 async function adminGetTeamById(teamId: number) {
   const team = await prisma.team.findFirst({
     where: { id: teamId },
-    include: { organization: { select: { id: true, name: true } } },
+    include: {
+      organization: { select: { id: true, name: true } },
+      ageCategory: { select: { id: true, name: true } },
+    },
   });
   if (!team) throw new AppError(404, messages.error.team.notFound);
   const denial = await loadTeamDeleteDenial(teamId);
@@ -108,15 +127,23 @@ async function adminGetTeamById(teamId: number) {
 
 async function adminCreateTeam(data: AdminCreateTeamInput) {
   await assertActiveOrganization(data.organizationId);
+  if (data.ageCategoryId != null) {
+    await assertAgeCategoryExists(data.ageCategoryId);
+  }
 
   const foundedDate = jalaliPatchValue(data.foundedDate);
 
   const team = await prisma.team.create({
     data: {
       organizationId: data.organizationId,
+      ...(data.ageCategoryId !== undefined && { ageCategoryId: data.ageCategoryId }),
       name: data.name,
       status: data.status ?? "ACTIVE",
       ...(foundedDate !== undefined && { foundedDate }),
+    },
+    include: {
+      organization: { select: { id: true, name: true } },
+      ageCategory: { select: { id: true, name: true } },
     },
   });
   return toPublicTeam(team);
@@ -134,6 +161,9 @@ async function adminUpdateTeam(teamId: number, data: AdminUpdateTeamInput) {
   if (data.organizationId !== undefined && data.organizationId !== team.organizationId) {
     await assertActiveOrganization(data.organizationId);
   }
+  if (data.ageCategoryId != null) {
+    await assertAgeCategoryExists(data.ageCategoryId);
+  }
 
   const foundedDate = jalaliPatchValue(data.foundedDate);
   const transferred =
@@ -144,9 +174,14 @@ async function adminUpdateTeam(teamId: number, data: AdminUpdateTeamInput) {
       where: { id: teamId },
       data: {
         ...(data.organizationId !== undefined && { organizationId: data.organizationId }),
+        ...(data.ageCategoryId !== undefined && { ageCategoryId: data.ageCategoryId }),
         ...(data.name !== undefined && { name: data.name }),
         ...(data.status !== undefined && { status: data.status }),
         ...(foundedDate !== undefined && { foundedDate }),
+      },
+      include: {
+        organization: { select: { id: true, name: true } },
+        ageCategory: { select: { id: true, name: true } },
       },
     });
     if (transferred) {
@@ -176,6 +211,10 @@ async function adminRestoreTeam(teamId: number) {
   const restored = await prisma.team.update({
     where: { id: teamId },
     data: { status: "ACTIVE" },
+    include: {
+      organization: { select: { id: true, name: true } },
+      ageCategory: { select: { id: true, name: true } },
+    },
   });
   return toPublicTeam(restored);
 }
@@ -183,11 +222,17 @@ async function adminRestoreTeam(teamId: number) {
 // ACTIVE members only — status is hardcoded, never client-supplied.
 async function adminGetRoster(teamId: number, query: AdminRosterQuery) {
   const [team, season] = await Promise.all([
-    prisma.team.findFirst({ where: { id: teamId, status: { not: "DELETED" } } }),
+    prisma.team.findFirst({
+      where: { id: teamId, status: { not: "DELETED" } },
+      include: { ageCategory: { select: { id: true, name: true } } },
+    }),
     prisma.season.findFirst({ where: { id: query.seasonId } }),
   ]);
   if (!team) throw new AppError(404, messages.error.team.notFound);
   if (!season) throw new AppError(404, messages.error.team.seasonNotFound);
+
+  const minBirthDate = await loadTeamSeasonCutoff(team.ageCategoryId, season.id);
+  const ageCategory = formatRosterAgeCategory(team.ageCategory, minBirthDate);
 
   const where: Prisma.TeamSeasonMemberWhereInput = { teamId, seasonId: season.id, status: "ACTIVE" };
   if (query.role) where.role = query.role;
@@ -211,7 +256,7 @@ async function adminGetRoster(teamId: number, query: AdminRosterQuery) {
       skip: (query.page - 1) * query.pageSize,
       take: query.pageSize,
       include: {
-        user: { select: { id: true, fullName: true, phone: true, avatarUrl: true } },
+        user: { select: { id: true, fullName: true, phone: true, avatarUrl: true, birthDate: true } },
       },
       orderBy: { id: "asc" },
     }),
@@ -238,21 +283,26 @@ async function adminGetRoster(teamId: number, query: AdminRosterQuery) {
   return {
     team: { id: team.id, name: team.name },
     season: { id: season.id, name: season.name },
-    items: items.map((m) => ({
-      id: m.id,
-      userId: m.userId,
-      role: m.role,
-      jerseyNumber: m.jerseyNumber,
-      isHeadCoach: m.isHeadCoach,
-      createdAt: m.createdAt,
-      lock: lockedMemberIds.has(m.id)
-        ? makeAdvisory("IN_ACTIVE_LEAGUE", "BLOCKER", messages.error.team.memberInActiveLeague)
-        : null,
-      user: {
-        ...m.user,
-        avatarUrl: getPublicFileUrl(m.user.avatarUrl, baseUrl),
-      },
-    })),
+    ageCategory,
+    items: items.map((m) => {
+      const { birthDate, ...publicUser } = m.user;
+      return {
+        id: m.id,
+        userId: m.userId,
+        role: m.role,
+        jerseyNumber: m.jerseyNumber,
+        isHeadCoach: m.isHeadCoach,
+        createdAt: m.createdAt,
+        ageAdvisory: evaluatePlayerAgeAdvisory(m.role, birthDate, minBirthDate),
+        lock: lockedMemberIds.has(m.id)
+          ? makeAdvisory("IN_ACTIVE_LEAGUE", "BLOCKER", messages.error.team.memberInActiveLeague)
+          : null,
+        user: {
+          ...publicUser,
+          avatarUrl: getPublicFileUrl(publicUser.avatarUrl, baseUrl),
+        },
+      };
+    }),
     total,
     page: query.page,
     pageSize: query.pageSize,

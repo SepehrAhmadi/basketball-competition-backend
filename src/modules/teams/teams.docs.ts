@@ -39,6 +39,7 @@ const removeLogoDocField = z
 const createTeamRequestSchema = z
   .object({
     organizationId: z.number().openapi({ example: 1 }),
+    ageCategoryId: z.number().nullable().optional().openapi({ example: 1 }),
     name: z.string().openapi({ example: "Tehran Titans" }),
     foundedDate: z.string().optional().openapi({ example: "1399/01/01", description: "Jalali date in YYYY/MM/DD format" }),
     logo: teamLogoField.optional(),
@@ -49,6 +50,7 @@ const createTeamRequestSchema = z
 const updateTeamRequestSchema = z
   .object({
     organizationId: z.number().optional().openapi({ example: 1 }),
+    ageCategoryId: z.number().nullable().optional().openapi({ example: 1 }),
     name: z.string().optional().openapi({ example: "Tehran Titans" }),
     foundedDate: z.string().optional().openapi({ example: "1399/01/01", description: "Jalali date in YYYY/MM/DD format" }),
     logo: teamLogoField.optional(),
@@ -117,6 +119,7 @@ export const teamSchema = z
   .object({
     id: z.number().openapi({ example: 1 }),
     organizationId: z.number().openapi({ example: 1 }),
+    ageCategoryId: z.number().nullable().optional().openapi({ example: 1 }),
     name: z.string().openapi({ example: "Tehran Titans" }),
     logoUrl: z
       .string()
@@ -130,6 +133,13 @@ export const teamSchema = z
         id: z.number().openapi({ example: 1 }),
         name: z.string().openapi({ example: "Tehran Titans Club" }),
       })
+      .optional(),
+    ageCategory: z
+      .object({
+        id: z.number().openapi({ example: 1 }),
+        name: z.string().openapi({ example: "نوجوانان" }),
+      })
+      .nullable()
       .optional(),
     can: teamCanSchema.optional(),
     lock: z.union([advisorySchema, z.null()]).optional().openapi({
@@ -148,6 +158,14 @@ const teamMemberSchema = z
     role: z.enum(["COACH", "PLAYER"]).openapi({ example: "PLAYER" }),
     jerseyNumber: z.number().nullable().openapi({ example: 7 }),
     isHeadCoach: z.boolean().openapi({ example: false }),
+    ageAdvisory: z
+      .union([advisorySchema, z.null()])
+      .optional()
+      .openapi({
+        example: null,
+        description:
+          "Soft WARNING advisory when the team has an ageCategory with a season cutoff and a PLAYER is missing birthDate or is older than minBirthDate.",
+      }),
     createdAt: z.date().openapi({ example: "2026-01-01T10:00:00.000Z" }),
     user: z.object({
       id: z.number().openapi({ example: 10 }),
@@ -169,6 +187,14 @@ const rosterResponseSchema = z
       name: z.string().openapi({ example: "1405-1406" }),
       isEditable: z.boolean().openapi({ example: true }),
     }),
+    ageCategory: z
+      .object({
+        id: z.number().openapi({ example: 1 }),
+        name: z.string().openapi({ example: "نوجوانان" }),
+        minBirthDate: z.string().nullable().openapi({ example: "1390/10/11" }),
+      })
+      .nullable()
+      .optional(),
     hasAccess: z.boolean().openapi({ example: true }),
     items: z.array(teamMemberSchema),
     total: z.number().openapi({ example: 42 }),

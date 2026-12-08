@@ -13,6 +13,7 @@ const ADMIN_PASSWORD = "Admin@1234";
 async function upsertAdmin(
   email: string,
   phone: string,
+  nationalId: string,
   fullName: string,
   password: string,
   level: "ADMIN" | "SUPER_ADMIN",
@@ -26,6 +27,7 @@ async function upsertAdmin(
       fullName,
       phone,
       email,
+      nationalId,
       passwordHash,
     },
   });
@@ -43,6 +45,7 @@ async function main() {
   await upsertAdmin(
     SUPER_ADMIN_EMAIL,
     SUPER_ADMIN_PHONE,
+    "0000000001",
     "Super Admin",
     SUPER_ADMIN_PASSWORD,
     "SUPER_ADMIN",
@@ -50,6 +53,7 @@ async function main() {
   await upsertAdmin(
     ADMIN_EMAIL,
     ADMIN_PHONE,
+    "0000000002",
     "Admin",
     ADMIN_PASSWORD,
     "ADMIN",
