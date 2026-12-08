@@ -10,6 +10,7 @@ async function listTeams(req: Request, res: Response, next: NextFunction) {
       page: number;
       pageSize: number;
       organizationId?: number;
+      ageCategoryId?: number;
     };
 
     const result = await teamsService.listTeams(query, req.actor!);
@@ -32,6 +33,7 @@ async function createTeam(req: Request, res: Response, next: NextFunction) {
   try {
     const input = (req.validatedBody ?? req.body) as {
       organizationId: number;
+      ageCategoryId?: number | null;
       name: string;
       foundedDate?: string;
     };
@@ -46,6 +48,7 @@ async function updateTeam(req: Request, res: Response, next: NextFunction) {
   try {
     const input = (req.validatedBody ?? req.body) as {
       organizationId?: number;
+      ageCategoryId?: number | null;
       name?: string;
       foundedDate?: string;
       removeLogo?: boolean;

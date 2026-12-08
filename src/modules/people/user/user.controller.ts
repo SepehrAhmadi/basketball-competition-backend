@@ -98,6 +98,9 @@ async function searchUsers(req: Request, res: Response, next: NextFunction) {
       pageSize: number;
       role?: Role;
       query?: string;
+      ageCategoryId?: number;
+      seasonId?: number;
+      onlyEligible?: boolean;
     };
 
     const result = await userService.searchUsers(query);

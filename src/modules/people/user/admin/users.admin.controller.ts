@@ -1,10 +1,11 @@
 import type { Request, Response, NextFunction } from "express";
 import adminUsersService from "./users.admin.service.ts";
-import userService, { applyProfileUpdate } from "../user.service.ts";
+import { applyProfileUpdate } from "../user.service.ts";
 import { messages } from "../../../../language/message.ts";
 import apiResponse from "../../../../utils/apiResponse.ts";
 import type {
   ListUsersQuery,
+  RestoreUserInput,
   UpdateUserByAdminInput,
 } from "../user.types.ts";
 import type { Permission } from "../../../../shared/permissions.ts";
@@ -44,7 +45,7 @@ async function getUserById(req: Request, res: Response, next: NextFunction) {
   try {
     const params = (req.validatedParams ?? req.params) as { id: number };
     await adminUsersService.assertTargetAccessible(params.id, req.adminLevel ?? null);
-    const profile = await userService.getUserById(params.id);
+    const profile = await adminUsersService.getAdminUserById(params.id);
     return apiResponse.sendResponse(
       res,
       200,
@@ -77,11 +78,28 @@ async function deleteUser(req: Request, res: Response, next: NextFunction) {
   try {
     const params = (req.validatedParams ?? req.params) as { id: number };
     await adminUsersService.assertTargetAccessible(params.id, req.adminLevel ?? null);
-    await adminUsersService.adminDeleteUser(Number(req.params.id));
+    await adminUsersService.adminDeleteUser(params.id);
     return apiResponse.sendResponse(
       res,
       200,
       messages.success.auth.userDeleted,
+    );
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function restoreUser(req: Request, res: Response, next: NextFunction) {
+  try {
+    const params = (req.validatedParams ?? req.params) as { id: number };
+    await adminUsersService.assertTargetAccessible(params.id, req.adminLevel ?? null);
+    const input = (req.validatedBody ?? req.body ?? {}) as RestoreUserInput;
+    const profile = await adminUsersService.adminRestoreUser(params.id, input);
+    return apiResponse.sendResponse(
+      res,
+      200,
+      messages.success.auth.userRestored,
+      profile,
     );
   } catch (err) {
     next(err);
@@ -181,6 +199,7 @@ export default {
   getUserById,
   updateUser,
   deleteUser,
+  restoreUser,
   resetPassword,
   setAdminStatus,
   listPermissionCatalog,

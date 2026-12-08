@@ -34,6 +34,12 @@ export const adminCreateTeamSchema = z
       .number({ invalid_type_error: "The value must be a number" })
       .int()
       .positive(),
+    ageCategoryId: z
+      .number({ invalid_type_error: "The value must be a number" })
+      .int()
+      .positive()
+      .nullable()
+      .optional(),
     name: z.string().min(2, messages.error.team.nameRequired).openapi({ example: "Tehran Titans" }),
     foundedDate: jalaliFoundedDate.openapi({
       example: "1399/01/01",
@@ -50,6 +56,12 @@ export const adminUpdateTeamSchema = z
       .int()
       .positive()
       .optional(),
+    ageCategoryId: z
+      .number({ invalid_type_error: "The value must be a number" })
+      .int()
+      .positive()
+      .nullable()
+      .optional(),
     name: z
       .string()
       .min(2, messages.error.team.nameRequired)
@@ -65,6 +77,7 @@ export const adminUpdateTeamSchema = z
 
 export const adminTeamListQuerySchema = paginationQuerySchema.extend({
   organizationId: z.coerce.number().int().positive().optional().openapi({ example: 1 }),
+  ageCategoryId: z.coerce.number().int().positive().optional().openapi({ example: 1 }),
   status: z
     .enum(["ACTIVE", "INACTIVE", "DELETED", "ALL"])
     .optional()

@@ -119,6 +119,9 @@ async function getUsers(req: Request, res: Response, next: NextFunction) {
     const query = (req.validatedQuery ?? req.query) as {
       search?: string;
       role?: "COACH" | "PLAYER" | "REFEREE";
+      ageCategoryId?: number;
+      seasonId?: number;
+      onlyEligible?: boolean;
       page: number;
       pageSize: number;
     };

@@ -10,6 +10,7 @@ export const PERMISSION_CATALOG = [
       { code: "users.create", label: "ایجاد کاربر" },
       { code: "users.update", label: "ویرایش کاربر" },
       { code: "users.delete", label: "حذف کاربر" },
+      { code: "users.restore", label: "بازیابی کاربر" },
       { code: "users.reset_password", label: "بازنشانی رمز عبور" }, 
     ],
   },

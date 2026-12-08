@@ -40,12 +40,26 @@ const removeLogoField = z
       'Set to "true" to remove the existing logo when no new logo file is provided. A newly uploaded logo takes precedence.',
   });
 
+const ageCategoryIdField = z
+  .preprocess((value) => {
+    if (value === undefined) return undefined;
+    if (value === null || value === "" || value === "null") return null;
+    return value;
+  }, z.coerce.number({ invalid_type_error: "The value must be a number" }).int().positive().nullable())
+  .optional()
+  .openapi({
+    example: 1,
+    description:
+      "Optional age category ID for the team. Send empty string or null to clear.",
+  });
+
 export const createTeamSchema = z
   .object({
     organizationId: z.coerce
       .number({ invalid_type_error: "The value must be a number" })
       .int()
       .positive(),
+    ageCategoryId: ageCategoryIdField,
     name: z
       .string()
       .min(2, messages.error.team.nameRequired)
@@ -87,6 +101,11 @@ export const rosterMemberParamSchema = z.object({
 
 export const listTeamsQuerySchema = paginationQuerySchema.extend({
   organizationId: z.coerce
+    .number({ invalid_type_error: "The value must be a number" })
+    .int()
+    .positive()
+    .optional(),
+  ageCategoryId: z.coerce
     .number({ invalid_type_error: "The value must be a number" })
     .int()
     .positive()

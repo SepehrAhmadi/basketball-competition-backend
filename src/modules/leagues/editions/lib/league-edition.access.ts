@@ -32,6 +32,7 @@ export async function loadLeagueEditionContext(
         select: {
           ...editionSummarySelect.ageCategoryCutoff.select,
           seasonId: true,
+          ageCategoryId: true,
           minBirthDate: true,
         },
       },
@@ -56,6 +57,7 @@ export async function loadLeagueEditionContext(
     rosterDeadline: row.rosterDeadline,
     seasonId: row.ageCategoryCutoff.seasonId,
     seasonName: row.ageCategoryCutoff.season.name,
+    ageCategoryId: row.ageCategoryCutoff.ageCategoryId,
     minBirthDate: row.ageCategoryCutoff.minBirthDate,
     summary: toEditionSummary(row),
   };

@@ -7,7 +7,10 @@ import type { Prisma } from "../../../prisma/generated/prisma/client.ts";
 import type {
   UpdateProfileInput,
   UpdateUserByAdminInput,
+  UserConflictOwner,
+  UserLockCode,
   UserProfile,
+  UserRestoreConflicts,
 } from "./user.types.ts";
 import type {
   AdminLevel,
@@ -19,17 +22,27 @@ import {
   gregorianToJalali,
   jalaliToGregorian,
 } from "../../../utils/date.util.ts";
+import {
+  evaluatePlayerAgeAdvisory,
+  loadTeamSeasonCutoff,
+} from "../../teams/lib/team.age.ts";
+import { LEAGUE_STATUSES_BLOCKING_TEAM_DELETE } from "../../leagues/editions/lib/league-edition.rules.ts";
+import { makeAdvisory, type Advisory } from "../../../shared/advisory.ts";
 
 const AVATAR_URL_PREFIX = "/uploads/avatars/";
 
 export function toUserProfile(user: {
   id: number;
   fullName: string;
-  phone: string;
-  email: string;
+  phone: string | null;
+  email: string | null;
   avatarUrl: string | null;
   birthDate: Date | null;
   nationalId: string | null;
+  archivedPhone: string | null;
+  archivedEmail: string | null;
+  archivedNationalId: string | null;
+  deletedAt: Date | null;
   status: UserProfile["status"];
   createdAt: Date;
   roles: { role: UserProfile["roles"][number] }[];
@@ -43,11 +56,170 @@ export function toUserProfile(user: {
     avatarUrl: getPublicFileUrl(user.avatarUrl, baseUrl),
     birthDate: gregorianToJalali(user.birthDate),
     nationalId: user.nationalId,
+    archivedPhone: user.archivedPhone,
+    archivedEmail: user.archivedEmail,
+    archivedNationalId: user.archivedNationalId,
+    deletedAt: user.deletedAt,
     status: user.status,
     roles: user.roles.map((r) => r.role),
     adminLevel: user.userAdmin?.level ?? null,
     createdAt: user.createdAt,
   };
+}
+
+export function throwIfUserUniqueConstraint(err: unknown): never {
+  if ((err as { code?: string })?.code === "P2002") {
+    throw new AppError(409, messages.error.auth.phoneOrEmailInUse);
+  }
+  throw err;
+}
+
+export async function assertUniqueUserFields(
+  fields: {
+    phone?: string | null;
+    email?: string | null;
+    nationalId?: string | null;
+  },
+  excludeUserId?: number,
+): Promise<void> {
+  const orConditions: Prisma.UserWhereInput[] = [];
+  if (fields.phone) orConditions.push({ phone: fields.phone });
+  if (fields.email) orConditions.push({ email: fields.email });
+  if (fields.nationalId) orConditions.push({ nationalId: fields.nationalId });
+  if (orConditions.length === 0) return;
+
+  const duplicate = await prisma.user.findFirst({
+    where: {
+      OR: orConditions,
+      ...(excludeUserId !== undefined ? { id: { not: excludeUserId } } : {}),
+    },
+    select: { id: true, phone: true, email: true, nationalId: true },
+  });
+  if (!duplicate) return;
+
+  if (fields.phone && duplicate.phone === fields.phone) {
+    throw new AppError(409, messages.error.auth.phoneInUse);
+  }
+  if (fields.email && duplicate.email === fields.email) {
+    throw new AppError(409, messages.error.auth.emailInUse);
+  }
+  if (fields.nationalId && duplicate.nationalId === fields.nationalId) {
+    throw new AppError(409, messages.error.auth.nationalIdInUse);
+  }
+  throw new AppError(409, messages.error.auth.phoneOrEmailInUse);
+}
+
+export async function loadOpenLeagueUserIds(
+  userIds: number[],
+): Promise<Set<number>> {
+  if (userIds.length === 0) return new Set();
+  const rows = await prisma.leagueTeamMember.findMany({
+    where: {
+      status: "ACTIVE",
+      teamSeasonMember: {
+        status: "ACTIVE",
+        userId: { in: userIds },
+      },
+      leagueTeam: {
+        status: "ACTIVE",
+        leagueEdition: {
+          status: { in: [...LEAGUE_STATUSES_BLOCKING_TEAM_DELETE] },
+        },
+      },
+    },
+    select: {
+      teamSeasonMember: { select: { userId: true } },
+    },
+  });
+  return new Set(rows.map((r) => r.teamSeasonMember.userId));
+}
+
+export function buildUserDeleteLock(
+  inOpenLeague: boolean,
+): Advisory<UserLockCode> | null {
+  return inOpenLeague
+    ? makeAdvisory(
+        "IN_OPEN_LEAGUE",
+        "BLOCKER",
+        messages.advisory.user.inOpenLeague,
+      )
+    : null;
+}
+
+export async function loadRestoreConflicts(archived: {
+  archivedPhone: string | null;
+  archivedEmail: string | null;
+  archivedNationalId: string | null;
+}): Promise<UserRestoreConflicts> {
+  const orConditions: Prisma.UserWhereInput[] = [];
+  if (archived.archivedPhone) orConditions.push({ phone: archived.archivedPhone });
+  if (archived.archivedEmail) orConditions.push({ email: archived.archivedEmail });
+  if (archived.archivedNationalId)
+    orConditions.push({ nationalId: archived.archivedNationalId });
+
+  if (orConditions.length === 0) {
+    return { phone: null, email: null, nationalId: null };
+  }
+
+  const matches = await prisma.user.findMany({
+    where: { OR: orConditions },
+    select: {
+      id: true,
+      fullName: true,
+      phone: true,
+      email: true,
+      nationalId: true,
+    },
+  });
+
+  const toOwner = (
+    match: { id: number; fullName: string } | undefined,
+  ): UserConflictOwner | null =>
+    match ? { userId: match.id, fullName: match.fullName } : null;
+
+  return {
+    phone: archived.archivedPhone
+      ? toOwner(matches.find((m) => m.phone === archived.archivedPhone))
+      : null,
+    email: archived.archivedEmail
+      ? toOwner(matches.find((m) => m.email === archived.archivedEmail))
+      : null,
+    nationalId: archived.archivedNationalId
+      ? toOwner(
+          matches.find((m) => m.nationalId === archived.archivedNationalId),
+        )
+      : null,
+  };
+}
+
+export async function softDeleteUser(userId: number) {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user) {
+    throw new AppError(404, messages.error.user.notFound);
+  }
+  if (user.status === "DELETED") {
+    throw new AppError(400, messages.error.user.alreadyDeleted);
+  }
+
+  const openIds = await loadOpenLeagueUserIds([userId]);
+  if (openIds.has(userId)) {
+    throw new AppError(409, messages.error.user.inOpenLeague);
+  }
+
+  return prisma.user.update({
+    where: { id: userId },
+    data: {
+      status: "DELETED",
+      archivedPhone: user.phone,
+      archivedEmail: user.email,
+      archivedNationalId: user.nationalId,
+      phone: null,
+      email: null,
+      nationalId: null,
+      deletedAt: new Date(),
+      refreshToken: null,
+    },
+  });
 }
 
 const baseUrl = process.env.BASE_URL;
@@ -57,14 +229,23 @@ function avatarUrlToPath(avatarUrl: string | null): string | null {
 }
 
 async function getOwnProfile(userId: number): Promise<UserProfile> {
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    include: { roles: true, userAdmin: true },
-  });
+  const [user, openIds] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: userId },
+      include: { roles: true, userAdmin: true },
+    }),
+    loadOpenLeagueUserIds([userId]),
+  ]);
   if (!user) {
     throw new AppError(404, messages.error.user.notFound);
   }
-  return toUserProfile(user);
+  return {
+    ...toUserProfile(user),
+    lock:
+      user.status !== "DELETED"
+        ? buildUserDeleteLock(openIds.has(user.id))
+        : null,
+  };
 }
 
 async function updateOwnProfile(
@@ -84,6 +265,9 @@ export async function applyProfileUpdate(
   if (!existing) {
     throw new AppError(404, messages.error.user.notFound);
   }
+  if (existing.status === "DELETED") {
+    throw new AppError(400, messages.error.user.alreadyDeleted);
+  }
 
   // Explicit allow-list — status/passwordHash can never be set here.
   const updateData: {
@@ -91,7 +275,7 @@ export async function applyProfileUpdate(
     phone?: string;
     email?: string;
     birthDate?: Date | null;
-    nationalId?: string | null;
+    nationalId?: string;
   } = {};
   if (data.fullName !== undefined) updateData.fullName = data.fullName;
   if (data.phone !== undefined) updateData.phone = data.phone;
@@ -103,7 +287,7 @@ export async function applyProfileUpdate(
         : jalaliToGregorian(data.birthDate);
   }
   if (data.nationalId !== undefined) {
-    updateData.nationalId = data.nationalId === "" ? null : data.nationalId;
+    updateData.nationalId = data.nationalId;
   }
 
   const roles = data.roles !== undefined ? [...new Set(data.roles)] : undefined;
@@ -116,24 +300,7 @@ export async function applyProfileUpdate(
     return toUserProfile(user!);
   }
 
-  const orConditions: {
-    phone?: string;
-    email?: string;
-    nationalId?: string;
-  }[] = [];
-  if (updateData.phone) orConditions.push({ phone: updateData.phone });
-  if (updateData.email) orConditions.push({ email: updateData.email });
-  if (updateData.nationalId)
-    orConditions.push({ nationalId: updateData.nationalId });
-
-  if (orConditions.length > 0) {
-    const duplicate = await prisma.user.findFirst({
-      where: { OR: orConditions, id: { not: userId } },
-    });
-    if (duplicate) {
-      throw new AppError(409, messages.error.auth.phoneOrEmailInUse);
-    }
-  }
+  await assertUniqueUserFields(updateData, userId);
 
   try {
     const user = await prisma.$transaction(async (tx) => {
@@ -149,11 +316,8 @@ export async function applyProfileUpdate(
       });
     });
     return toUserProfile(user!);
-  } catch (err: any) {
-    if (err?.code === "P2002") {
-      throw new AppError(409, messages.error.auth.phoneOrEmailInUse);
-    }
-    throw err;
+  } catch (err) {
+    throwIfUserUniqueConstraint(err);
   }
 }
 
@@ -268,14 +432,7 @@ async function changeOwnPassword(
 }
 
 async function deleteOwnAccount(userId: number): Promise<void> {
-  const user = await prisma.user.findUnique({ where: { id: userId } });
-  if (!user) {
-    throw new AppError(404, messages.error.user.notFound);
-  }
-  await prisma.user.update({
-    where: { id: userId },
-    data: { status: "DELETED", refreshToken: null },
-  });
+  await softDeleteUser(userId);
 }
 
 interface SearchUsersQuery {
@@ -283,9 +440,17 @@ interface SearchUsersQuery {
   pageSize: number;
   role?: Role;
   query?: string;
+  ageCategoryId?: number;
+  seasonId?: number;
+  onlyEligible?: boolean;
 }
 
 async function searchUsers(searchQuery: SearchUsersQuery) {
+  const minBirthDate =
+    searchQuery.ageCategoryId && searchQuery.seasonId
+      ? await loadTeamSeasonCutoff(searchQuery.ageCategoryId, searchQuery.seasonId)
+      : null;
+
   const where: Prisma.UserWhereInput = { status: "ACTIVE" };
 
   if (searchQuery.role) {
@@ -299,10 +464,20 @@ async function searchUsers(searchQuery: SearchUsersQuery) {
     ];
   }
 
+  if (minBirthDate && searchQuery.onlyEligible === true) {
+    where.birthDate = { gte: minBirthDate };
+  }
+
   const [items, total] = await prisma.$transaction([
     prisma.user.findMany({
       where,
-      select: { id: true, fullName: true, phone: true, avatarUrl: true },
+      select: {
+        id: true,
+        fullName: true,
+        phone: true,
+        avatarUrl: true,
+        birthDate: true,
+      },
       orderBy: { fullName: "asc" },
       skip: (searchQuery.page - 1) * searchQuery.pageSize,
       take: searchQuery.pageSize,
@@ -312,9 +487,15 @@ async function searchUsers(searchQuery: SearchUsersQuery) {
 
   return {
     items: items.map((item) => ({
-      ...item,
+      id: item.id,
+      fullName: item.fullName,
+      phone: item.phone,
       avatarUrl: getPublicFileUrl(item.avatarUrl, baseUrl),
+      ageAdvisory: minBirthDate
+        ? evaluatePlayerAgeAdvisory("PLAYER", item.birthDate, minBirthDate)
+        : null,
     })),
+    cutoffDefined: minBirthDate !== null,
     total,
     page: searchQuery.page,
     pageSize: searchQuery.pageSize,

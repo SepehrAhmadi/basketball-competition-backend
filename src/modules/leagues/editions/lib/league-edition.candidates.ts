@@ -5,6 +5,7 @@ import {
   toAdminCandidateItem,
   toPublicCandidateItem,
   type CandidateBaseExtras,
+  type CandidateRow,
 } from "./league-edition.mapper.ts";
 import type { LeagueEditionContext, LeagueTeamAccess } from "./league-edition.types.ts";
 import { rosterRowPolicy } from "../league-editions.policy.ts";
@@ -85,20 +86,7 @@ export function paginateSelectedFirst(
   return { aSkip: skip, aTake, bSkip, bTake };
 }
 
-export type CandidateRow = {
-  id: number;
-  userId: number;
-  role: string;
-  jerseyNumber: number | null;
-  isHeadCoach: boolean;
-  user: {
-    fullName: string;
-    avatarUrl: string | null;
-    phone: string;
-    birthDate: Date | null;
-  };
-  leagueMemberships: { id: number }[];
-};
+export type { CandidateRow };
 
 function evaluateCandidateBase(
   m: CandidateRow,

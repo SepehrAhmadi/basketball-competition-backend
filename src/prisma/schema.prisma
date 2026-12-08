@@ -121,18 +121,22 @@ enum BracketSlot {
 }
 
 model User {
-  id           Int        @id @default(autoincrement())
-  fullName     String     @map("full_name")
-  phone        String     @unique
-  email        String     @unique
-  passwordHash String     @map("password_hash")
-  avatarUrl    String?    @map("avatar_url")
-  birthDate    DateTime?  @map("birth_date") @db.Date
-  nationalId   String?    @unique @map("national_id")
-  refreshToken String?    @map("refresh_token")
-  status       UserStatus @default(ACTIVE)
-  createdAt    DateTime   @default(now()) @map("created_at")
-  roles        UserRole[]
+  id                 Int        @id @default(autoincrement())
+  fullName           String     @map("full_name")
+  phone              String?    @unique
+  email              String?    @unique
+  passwordHash       String     @map("password_hash")
+  avatarUrl          String?    @map("avatar_url")
+  birthDate          DateTime?  @map("birth_date") @db.Date
+  nationalId         String?    @unique @map("national_id")
+  archivedPhone      String?    @map("archived_phone")
+  archivedEmail      String?    @map("archived_email")
+  archivedNationalId String?    @map("archived_national_id")
+  deletedAt          DateTime?  @map("deleted_at")
+  refreshToken       String?    @map("refresh_token")
+  status             UserStatus @default(ACTIVE)
+  createdAt          DateTime   @default(now()) @map("created_at")
+  roles              UserRole[]
 
   managedOrganizations OrganizationManager[]
   player               Player?
@@ -141,6 +145,9 @@ model User {
   teamMemberships      TeamSeasonMember[]
   userAdmin            UserAdmin?
 
+  @@index([archivedPhone])
+  @@index([archivedEmail])
+  @@index([archivedNationalId])
   @@map("users")
 }
 
@@ -249,6 +256,7 @@ model Referee {
 model Team {
   id             Int        @id @default(autoincrement())
   organizationId Int        @map("organization_id")
+  ageCategoryId  Int?       @map("age_category_id")
   name           String 
   logoUrl        String?    @map("logo_url")
   foundedDate    DateTime?  @map("founded_date") @db.Date
@@ -256,9 +264,11 @@ model Team {
   createdAt      DateTime   @default(now()) @map("created_at")
 
   organization Organization       @relation(fields: [organizationId], references: [id])
+  ageCategory  AgeCategory?       @relation(fields: [ageCategoryId], references: [id], onDelete: SetNull)
   members      TeamSeasonMember[]
   leagueTeams  LeagueTeam[]
 
+  @@index([ageCategoryId])
   @@map("teams")
 }
 
@@ -284,6 +294,7 @@ model AgeCategory {
 
   cutoffs      AgeCategoryCutoff[]
   leagueSeries LeagueSeries[]
+  teams        Team[]
 
   @@map("age_categories")
 }
