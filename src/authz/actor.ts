@@ -27,23 +27,26 @@ export const guestActor: Actor = {
   membershipFor: emptyMembershipLookup(),
 };
 
-export async function loadActor(userId: number, adminLevel: string | null): Promise<Actor> {  const [managerRows, memberRows] = await Promise.all([
-    prisma.organizationManager.findMany({
-      where: { userId },
-      select: { organizationId: true },
-    }),
-    prisma.teamSeasonMember.findMany({
-      where: { userId, status: "ACTIVE" },
-      select: {
-        organizationId: true,
-        teamId: true,
-        seasonId: true,
-        role: true,
-        isHeadCoach: true,
-      },
-    }),
-  ]);
+export interface LoadedMemberships {
+  managerRows: readonly { organizationId: number }[];
+  memberRows: readonly {
+    organizationId: number;
+    teamId: number;
+    seasonId: number;
+    role: "COACH" | "PLAYER";
+    isHeadCoach: boolean;
+  }[];
+}
 
+/**
+ * Builds an app-route Actor strictly from domain memberships (`isAdmin: false`).
+ * Admin panel privileges (`UserAdmin`) never grant access on non-admin routes;
+ * admin endpoints construct `adminActor(userId)` after `verifyAdminLevel` + `verifyPermission`.
+ */
+export function buildAppActor(
+  userId: number,
+  { managerRows, memberRows }: LoadedMemberships,
+): Actor {
   const managedOrgIds = new Set<number>(managerRows.map((r) => r.organizationId));
   const memberOrgIds = new Set<number>();
   const memberTeamIds = new Set<number>();
@@ -60,13 +63,34 @@ export async function loadActor(userId: number, adminLevel: string | null): Prom
 
   return {
     userId,
-    isAdmin: adminLevel != null,
+    isAdmin: false,
     managedOrgIds,
     memberOrgIds,
     memberTeamIds,
     membershipFor: (teamId: number, seasonId: number) =>
       membershipByKey.get(`${teamId}:${seasonId}`),
   };
+}
+
+export async function loadActor(userId: number): Promise<Actor> {
+  const [managerRows, memberRows] = await Promise.all([
+    prisma.organizationManager.findMany({
+      where: { userId },
+      select: { organizationId: true },
+    }),
+    prisma.teamSeasonMember.findMany({
+      where: { userId, status: "ACTIVE" },
+      select: {
+        organizationId: true,
+        teamId: true,
+        seasonId: true,
+        role: true,
+        isHeadCoach: true,
+      },
+    }),
+  ]);
+
+  return buildAppActor(userId, { managerRows, memberRows });
 }
 
 export function adminActor(callerUserId: number): Actor {
