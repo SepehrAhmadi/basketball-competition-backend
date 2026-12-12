@@ -45,6 +45,20 @@ import {
   type GamesListQuery,
 } from "../lib/games.queries.ts";
 import { toAdminGameItem } from "../lib/games.mapper.ts";
+import {
+  emitGameScoresheetUpdated,
+  emitLiveGameSummaryUpdated,
+  hasGameLiveSubscribers,
+  hasLiveGamesListSubscribers,
+} from "../../../../realtime/game-live.emitter.ts";
+import type { LiveScoresheetUpdateReason } from "../../../../realtime/realtime.types.ts";
+import {
+  loadGameEvents,
+  loadGameStats,
+  loadTeamEligiblePlayers,
+} from "../../player-stats/lib/stats.queries.ts";
+import { toPublicScoresheet } from "../../player-stats/lib/stats.mapper.ts";
+import type { GameResultType } from "../../../../prisma/generated/prisma/enums.ts";
 import type {
   GameStatus,
   GroupRoundType,
@@ -126,6 +140,56 @@ async function toItemWithContext(leagueEdition: CompetitionEdition, row: GameRow
     loadDependencyContext(leagueEdition.id, [row]),
   ]);
   return toItem(leagueEdition, row, notSwappedIds, deps);
+}
+
+async function broadcastGameLiveChange(
+  leagueEdition: CompetitionEdition,
+  game: GameRow,
+  reason: LiveScoresheetUpdateReason,
+) {
+  const hasRoom = hasGameLiveSubscribers(game.id);
+  const hasList = hasLiveGamesListSubscribers();
+  if (!hasRoom && !hasList) return;
+
+  const timestamp = new Date().toISOString();
+  try {
+    if (hasList) {
+      emitLiveGameSummaryUpdated({
+        gameId: game.id,
+        leagueEditionId: leagueEdition.id,
+        status: game.status as GameStatus,
+        currentPeriod: game.currentPeriod,
+        homeScore: game.homeScore,
+        awayScore: game.awayScore,
+        resultType: (game.resultType as GameResultType | null) ?? null,
+        timestamp,
+      });
+    }
+    if (hasRoom) {
+      const [players, stats, events] = await Promise.all([
+        loadTeamEligiblePlayers([game.homeLeagueTeamId, game.awayLeagueTeamId]),
+        loadGameStats(game.id),
+        loadGameEvents(game.id),
+      ]);
+      const scoresheet = toPublicScoresheet({
+        leagueEdition,
+        game,
+        players,
+        stats,
+        events,
+      });
+      emitGameScoresheetUpdated({
+        gameId: game.id,
+        leagueEditionId: leagueEdition.id,
+        reason,
+        scoresheet,
+        latestEvent: null,
+        timestamp,
+      });
+    }
+  } catch (err) {
+    console.error("[socket] broadcastGameLiveChange failed:", err);
+  }
 }
 
 function emptySummary() {
@@ -534,7 +598,9 @@ async function updateStatus(
     },
     include: gameInclude,
   });
-  return toItemWithContext(leagueEdition, updated);
+  const item = await toItemWithContext(leagueEdition, updated);
+  await broadcastGameLiveChange(leagueEdition, updated, "STATUS_CHANGED");
+  return item;
 }
 
 async function enterResult(
@@ -628,7 +694,9 @@ async function enterResult(
     return saved;
   });
 
-  return toItemWithContext(leagueEdition, updated);
+  const item = await toItemWithContext(leagueEdition, updated);
+  await broadcastGameLiveChange(leagueEdition, updated, "RESULT_ENTERED");
+  return item;
 }
 
 async function clearResult(leagueEditionId: number, gameId: number) {
@@ -699,7 +767,9 @@ async function clearResult(leagueEditionId: number, gameId: number) {
     return saved;
   });
 
-  return toItemWithContext(leagueEdition, updated);
+  const item = await toItemWithContext(leagueEdition, updated);
+  await broadcastGameLiveChange(leagueEdition, updated, "RESULT_CLEARED");
+  return item;
 }
 
 async function deleteGame(leagueEditionId: number, gameId: number) {
