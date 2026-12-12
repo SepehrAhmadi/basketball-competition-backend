@@ -52,6 +52,7 @@ export interface PublicGameItem {
   awayTeam: GameTeamItem;
   scheduledDate: string | null;
   scheduledTime: string | null;
+  currentPeriod: number | null;
   homeScore: number | null;
   awayScore: number | null;
   winnerLeagueTeamId: number | null;
@@ -91,6 +92,7 @@ export function toPublicGameItem(
     awayTeam: toGameTeamItem(row.awayTeam, options),
     scheduledDate: gregorianToJalali(row.scheduledDate),
     scheduledTime: row.scheduledTime,
+    currentPeriod: row.currentPeriod,
     homeScore: row.homeScore,
     awayScore: row.awayScore,
     winnerLeagueTeamId: winnerOf(row),

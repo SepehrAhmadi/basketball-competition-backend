@@ -31,7 +31,7 @@
 | competition/standings | ✅ Done (Stage 4: computed tables from `FINISHED` games in group lists, fixed tiebreak chain, `UNRESOLVED_TIE`) | Out of scope |
 | competition/brackets | ✅ Done (Stage 5: cross-group seeding, Bye placement, `BracketRound` bestOf, initial-slot/Bye swap, `DRAFT`/`PUBLISHED`, manual bracket games, automatic series progression & excess `SCHEDULED` cancel) | Out of scope |
 | series | ✅ Done (LeagueSeries + LeagueEdition split; see `modules/league-series.md`) | Out of scope |
-| stats | ❌ Not Started | Out of scope |
+| stats (competition/player-stats) | ✅ Done (Stage 6: live scoresheet `GameEvent` + `PlayerGameStat` box score, lineup/subs, period tracking, undo, finish, post-game manual edit) | Out of scope |
 | media / uploads | ⏳ In Progress (infra only, no module) | Out of scope |
 
 Based on mounted routes in `src/routes/index.ts` and existing service files.

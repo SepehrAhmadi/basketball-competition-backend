@@ -110,6 +110,24 @@ enum GameResultType {
   FORFEIT
 }
 
+enum GameEventType {
+  TWO_PT_MADE
+  TWO_PT_MISS
+  THREE_PT_MADE
+  THREE_PT_MISS
+  FT_MADE
+  FT_MISS
+  OFF_REBOUND
+  DEF_REBOUND
+  ASSIST
+  STEAL
+  BLOCK
+  TURNOVER
+  PERSONAL_FOUL
+  SUB_IN
+  SUB_OUT
+}
+
 enum BracketStatus {
   DRAFT
   PUBLISHED
@@ -144,6 +162,7 @@ model User {
   referee              Referee?
   teamMemberships      TeamSeasonMember[]
   userAdmin            UserAdmin?
+  createdGameEvents    GameEvent[] @relation("GameEventCreator")
 
   @@index([archivedPhone])
   @@index([archivedEmail])
@@ -431,6 +450,8 @@ model LeagueTeam {
   bracketSeriesAsTeamA BracketSeries[]    @relation("BracketSeriesTeamA")
   bracketSeriesAsTeamB BracketSeries[]    @relation("BracketSeriesTeamB")
   bracketSeriesWon     BracketSeries[]    @relation("BracketSeriesWinner")
+  playerGameStats      PlayerGameStat[]
+  gameEvents           GameEvent[]
 
   @@unique([leagueEditionId, teamId])
   @@map("league_teams")
@@ -445,6 +466,8 @@ model LeagueTeamMember {
 
   leagueTeam       LeagueTeam       @relation(fields: [leagueTeamId], references: [id])
   teamSeasonMember TeamSeasonMember @relation(fields: [teamSeasonMemberId], references: [id])
+  gameStats        PlayerGameStat[]
+  gameEvents       GameEvent[]
 
   @@unique([leagueTeamId, teamSeasonMemberId])
   @@index([teamSeasonMemberId])
@@ -525,6 +548,7 @@ model Game {
   homeLeagueTeamId    Int             @map("home_league_team_id")
   awayLeagueTeamId    Int             @map("away_league_team_id")
   status              GameStatus      @default(SCHEDULED)
+  currentPeriod       Int?            @map("current_period")
   scheduledDate       DateTime?       @map("scheduled_date") @db.Date
   scheduledTime       String?         @map("scheduled_time") @db.VarChar(5)
   homeScore           Int?            @map("home_score")
@@ -545,6 +569,8 @@ model Game {
   forfeitTeam LeagueTeam? @relation("GameForfeit", fields: [forfeitLeagueTeamId], references: [id], onDelete: Restrict)
   rescheduledFrom Game? @relation("Reschedule", fields: [rescheduledFromGameId], references: [id], onDelete: Restrict)
   rescheduledTo   Game? @relation("Reschedule")
+  playerStats     PlayerGameStat[]
+  events          GameEvent[]
 
   @@index([leagueEditionId])
   @@index([groupId])
@@ -552,4 +578,60 @@ model Game {
   @@index([homeLeagueTeamId])
   @@index([awayLeagueTeamId])
   @@map("games")
+}
+
+model PlayerGameStat {
+  id                 Int      @id @default(autoincrement())
+  gameId             Int      @map("game_id")
+  leagueTeamId       Int      @map("league_team_id")
+  leagueTeamMemberId Int      @map("league_team_member_id")
+  isStarter          Boolean  @default(false) @map("is_starter")
+  isOnCourt          Boolean  @default(false) @map("is_on_court")
+  fg2m               Int      @default(0)
+  fg2a               Int      @default(0)
+  fg3m               Int      @default(0)
+  fg3a               Int      @default(0)
+  ftm                Int      @default(0)
+  fta                Int      @default(0)
+  orb                Int      @default(0)
+  drb                Int      @default(0)
+  ast                Int      @default(0)
+  stl                Int      @default(0)
+  blk                Int      @default(0)
+  tov                Int      @default(0)
+  pf                 Int      @default(0)
+  points             Int      @default(0)
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  game             Game             @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  leagueTeam       LeagueTeam       @relation(fields: [leagueTeamId], references: [id])
+  leagueTeamMember LeagueTeamMember @relation(fields: [leagueTeamMemberId], references: [id])
+
+  @@unique([gameId, leagueTeamMemberId])
+  @@index([gameId, leagueTeamId])
+  @@index([leagueTeamMemberId])
+  @@map("player_game_stats")
+}
+
+model GameEvent {
+  id                 Int           @id @default(autoincrement())
+  gameId             Int           @map("game_id")
+  leagueTeamId       Int           @map("league_team_id")
+  leagueTeamMemberId Int           @map("league_team_member_id")
+  period             Int
+  eventType          GameEventType @map("event_type")
+  pointsDelta        Int           @default(0) @map("points_delta")
+  createdByUserId    Int?          @map("created_by_user_id")
+  createdAt          DateTime      @default(now()) @map("created_at")
+
+  game             Game             @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  leagueTeam       LeagueTeam       @relation(fields: [leagueTeamId], references: [id])
+  leagueTeamMember LeagueTeamMember @relation(fields: [leagueTeamMemberId], references: [id])
+  createdBy        User?            @relation("GameEventCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+
+  @@index([gameId, period])
+  @@index([gameId, id])
+  @@index([leagueTeamMemberId])
+  @@map("game_events")
 }

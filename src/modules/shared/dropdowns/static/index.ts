@@ -6,6 +6,7 @@ import leagueStatusesRoutes from "./league-statuses/league-statuses.routes.ts";
 import leagueFormatsRoutes from "./league-formats/league-formats.routes.ts";
 import groupRoundTypesRoutes from "./group-round-types/group-round-types.routes.ts";
 import gameStatusesRoutes from "./game-statuses/game-statuses.routes.ts";
+import gameEventTypesRoutes from "./game-event-types/game-event-types.routes.ts";
 
 const router = Router();
 
@@ -16,5 +17,6 @@ router.use("/league-statuses", leagueStatusesRoutes);
 router.use("/league-formats", leagueFormatsRoutes);
 router.use("/group-round-types", groupRoundTypesRoutes);
 router.use("/game-statuses", gameStatusesRoutes);
+router.use("/game-event-types", gameEventTypesRoutes);
 
 export default router;

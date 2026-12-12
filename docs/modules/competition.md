@@ -15,14 +15,17 @@ player stats under the same parent folder.
   `qualifiersOverride`) and `GroupTeam` (`league_group_teams`: `groupId`,
   unique `leagueTeamId`). One group per league team; hard-deleted on
   unregister; group delete unassigns teams first.
-- `Game` (`games`: `leagueEditionId`, nullable `groupId`, nullable `bracketSeriesId`,
+  - `Game` (`games`: `leagueEditionId`, nullable `groupId`, nullable `bracketSeriesId`,
   nullable `gameNumberInSeries`, `homeLeagueTeamId`,
   `awayLeagueTeamId`, `status` `SCHEDULED`/`LIVE`/`FINISHED`/`CANCELED`,
-  separate `scheduledDate` (`@db.Date`) and `scheduledTime` (`HH:mm`), scores,
+  nullable `currentPeriod`, separate `scheduledDate` (`@db.Date`) and `scheduledTime` (`HH:mm`), scores,
   `resultType` `NORMAL`/`FORFEIT`, `forfeitLeagueTeamId`, `resultNote`,
   `cancelReason`, unique `rescheduledFromGameId`). FKs to `group`,
   `bracketSeries`, and `forfeitTeam` are `Restrict`: a game's group or series
   is permanent history.
+- `PlayerGameStat` (`player_game_stats`: unique `gameId`+`leagueTeamMemberId`)
+  and `GameEvent` (`game_events`: `period`, `eventType`, `pointsDelta`) hold
+  per-player box-score totals and live scoresheet events (Stage 6).
 - `Bracket` (`league_brackets`: unique `leagueEditionId`, `status` `DRAFT`/`PUBLISHED`,
   `size`, `totalRounds`), `BracketRound` (`bracket_rounds`: unique `bracketId`+`roundNumber`,
   `bestOf` 1/3/5/7), `BracketSeries` (`bracket_series`: unique `bracketId`+`roundNumber`+`slot`,
@@ -97,7 +100,7 @@ player stats under the same parent folder.
     `evaluateSeriesOutcome`, lock evaluators), `brackets.advisories.ts`,
     `brackets.access.ts`, `brackets.queries.ts`, `brackets.mapper.ts`,
     `brackets.progression.ts` (leaf progression + auto-cancel of excess `SCHEDULED` games).
-- Planned (not implemented): `player-stats/`.
+- `player-stats/` — done (Stage 6: live scoresheet + post-game box-score stats; see `modules/stats.md`).
 
 ## Responsibilities
 
@@ -138,7 +141,7 @@ player stats under the same parent folder.
   Re-assigning a team to the group it already belongs to is idempotent and is
   not blocked by the group lock.
 - Row locks: competition writes use `runReadCommittedTransaction` (`src/shared/transaction.ts`) at `READ
-  COMMITTED`; the global lock order is `league_teams` → `league_groups` → `league_brackets` → `bracket_series`.
+  COMMITTED`; the global lock order is `league_teams` → `league_groups` → `league_brackets` → `bracket_series` → `games`.
   `assignTeam` first locks the league-team row with `lockLeagueTeams` (`leagues/editions/lib/league-edition.locks.ts`), verifies
   it is still ACTIVE, reads the current membership, then locks the union of the
   target and current groups with `lockGroups` (`competition/lib/competition.locks.ts`, ids sorted), re-reads membership,
