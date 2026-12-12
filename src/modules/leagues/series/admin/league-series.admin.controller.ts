@@ -2,6 +2,7 @@ import type { Request, Response, NextFunction } from "express";
 import { messages } from "../../../../language/message.ts";
 import apiResponse from "../../../../utils/apiResponse.ts";
 import leagueSeriesAdminService from "./league-series.admin.service.ts";
+import { notifyAdminEvent } from "../../../notifications/lib/notification.dispatcher.ts";
 
 async function list(req: Request, res: Response, next: NextFunction) {
   try {
@@ -50,6 +51,11 @@ async function create(req: Request, res: Response, next: NextFunction) {
       input,
       req.file,
     );
+    await notifyAdminEvent("league_series.created", {
+      actorUserId: req.userId,
+      entityId: leagueSeries.id,
+      params: { name: leagueSeries.name },
+    });
     return apiResponse.sendResponse(
       res,
       201,
@@ -72,6 +78,11 @@ async function update(req: Request, res: Response, next: NextFunction) {
       input,
       req.file,
     );
+    await notifyAdminEvent("league_series.updated", {
+      actorUserId: req.userId,
+      entityId: leagueSeries.id,
+      params: { name: leagueSeries.name },
+    });
     return apiResponse.sendResponse(
       res,
       200,
@@ -85,7 +96,13 @@ async function update(req: Request, res: Response, next: NextFunction) {
 
 async function remove(req: Request, res: Response, next: NextFunction) {
   try {
-    await leagueSeriesAdminService.deleteSeries(Number(req.params.seriesId));
+    const seriesId = Number(req.params.seriesId);
+    await leagueSeriesAdminService.deleteSeries(seriesId);
+    await notifyAdminEvent("league_series.deleted", {
+      actorUserId: req.userId,
+      entityId: seriesId,
+      params: { seriesId },
+    });
     return apiResponse.sendResponse(
       res,
       200,
@@ -105,6 +122,12 @@ async function updateStatus(req: Request, res: Response, next: NextFunction) {
       Number(req.params.seriesId),
       input.status,
     );
+    await notifyAdminEvent("league_series.status_updated", {
+      actorUserId: req.userId,
+      entityId: leagueSeries.id,
+      metadata: { status: input.status },
+      params: { name: leagueSeries.name, status: input.status },
+    });
     return apiResponse.sendResponse(
       res,
       200,

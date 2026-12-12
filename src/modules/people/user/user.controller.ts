@@ -8,6 +8,7 @@ import type {
   ChangePasswordInput,
   UpdateProfileInput,
 } from "./user.types.ts";
+import { notifyUserEvent } from "../../notifications/lib/notification.dispatcher.ts";
 
 const isProd = process.env.NODE_ENV === "production";
 
@@ -36,6 +37,12 @@ async function updateMe(req: Request, res: Response, next: NextFunction) {
       req.userId as number,
       input,
     );
+    await notifyUserEvent("user.profile_updated", {
+      recipientUserIds: [req.userId as number],
+      actorUserId: req.userId as number,
+      entityId: req.userId as number,
+      params: {},
+    });
     return apiResponse.sendResponse(res, 200, messages.success.user.profileUpdated, profile);
   } catch (err) {
     next(err);
@@ -74,6 +81,12 @@ async function changePassword(req: Request, res: Response, next: NextFunction) {
       input.currentPassword,
       input.newPassword,
     );
+    await notifyUserEvent("user.password_changed", {
+      recipientUserIds: [req.userId as number],
+      actorUserId: req.userId as number,
+      entityId: req.userId as number,
+      params: {},
+    });
     res.clearCookie("jwt", refreshCookieOptions);
     return apiResponse.sendResponse(res, 200, messages.success.user.passwordChanged);
   } catch (err) {

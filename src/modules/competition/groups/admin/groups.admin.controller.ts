@@ -2,6 +2,7 @@ import type { Request, Response, NextFunction } from "express";
 import { messages } from "../../../../language/message.ts";
 import apiResponse from "../../../../utils/apiResponse.ts";
 import groupsAdminService from "./groups.admin.service.ts";
+import { notifyAdminEvent } from "../../../notifications/lib/notification.dispatcher.ts";
 
 async function list(req: Request, res: Response, next: NextFunction) {
   try {
@@ -42,10 +43,14 @@ async function create(req: Request, res: Response, next: NextFunction) {
       name: string;
       qualifiersOverride?: number | null;
     };
-    const data = await groupsAdminService.createGroup(
-      Number(req.params.editionId),
-      input,
-    );
+    const editionId = Number(req.params.editionId);
+    const data = await groupsAdminService.createGroup(editionId, input);
+    await notifyAdminEvent("group.created", {
+      actorUserId: req.userId,
+      entityId: data.id,
+      metadata: { editionId, groupId: data.id },
+      params: { name: data.name, editionId },
+    });
     return apiResponse.sendResponse(
       res,
       201,
@@ -63,11 +68,15 @@ async function update(req: Request, res: Response, next: NextFunction) {
       name?: string;
       qualifiersOverride?: number | null;
     };
-    const data = await groupsAdminService.updateGroup(
-      Number(req.params.editionId),
-      Number(req.params.groupId),
-      input,
-    );
+    const editionId = Number(req.params.editionId);
+    const groupId = Number(req.params.groupId);
+    const data = await groupsAdminService.updateGroup(editionId, groupId, input);
+    await notifyAdminEvent("group.updated", {
+      actorUserId: req.userId,
+      entityId: groupId,
+      metadata: { editionId, groupId },
+      params: { name: data.name, editionId },
+    });
     return apiResponse.sendResponse(
       res,
       200,
@@ -81,10 +90,15 @@ async function update(req: Request, res: Response, next: NextFunction) {
 
 async function remove(req: Request, res: Response, next: NextFunction) {
   try {
-    const data = await groupsAdminService.deleteGroup(
-      Number(req.params.editionId),
-      Number(req.params.groupId),
-    );
+    const editionId = Number(req.params.editionId);
+    const groupId = Number(req.params.groupId);
+    const data = await groupsAdminService.deleteGroup(editionId, groupId);
+    await notifyAdminEvent("group.deleted", {
+      actorUserId: req.userId,
+      entityId: groupId,
+      metadata: { editionId, groupId },
+      params: { groupId, editionId },
+    });
     return apiResponse.sendResponse(
       res,
       200,
@@ -98,11 +112,20 @@ async function remove(req: Request, res: Response, next: NextFunction) {
 
 async function assign(req: Request, res: Response, next: NextFunction) {
   try {
+    const editionId = Number(req.params.editionId);
+    const groupId = Number(req.params.groupId);
+    const leagueTeamId = Number(req.params.leagueTeamId);
     const data = await groupsAdminService.assignTeam(
-      Number(req.params.editionId),
-      Number(req.params.groupId),
-      Number(req.params.leagueTeamId),
+      editionId,
+      groupId,
+      leagueTeamId,
     );
+    await notifyAdminEvent("group.team_assigned", {
+      actorUserId: req.userId,
+      entityId: groupId,
+      metadata: { editionId, groupId, leagueTeamId },
+      params: { leagueTeamId, groupId, editionId },
+    });
     return apiResponse.sendResponse(
       res,
       200,
@@ -116,11 +139,20 @@ async function assign(req: Request, res: Response, next: NextFunction) {
 
 async function unassign(req: Request, res: Response, next: NextFunction) {
   try {
+    const editionId = Number(req.params.editionId);
+    const groupId = Number(req.params.groupId);
+    const leagueTeamId = Number(req.params.leagueTeamId);
     const data = await groupsAdminService.removeTeam(
-      Number(req.params.editionId),
-      Number(req.params.groupId),
-      Number(req.params.leagueTeamId),
+      editionId,
+      groupId,
+      leagueTeamId,
     );
+    await notifyAdminEvent("group.team_removed", {
+      actorUserId: req.userId,
+      entityId: groupId,
+      metadata: { editionId, groupId, leagueTeamId },
+      params: { leagueTeamId, groupId, editionId },
+    });
     return apiResponse.sendResponse(
       res,
       200,

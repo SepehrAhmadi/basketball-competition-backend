@@ -9,12 +9,22 @@ import type {
   UpdateUserByAdminInput,
 } from "../user.types.ts";
 import type { Permission } from "../../../../shared/permissions.ts";
+import {
+  notifyAdminEvent,
+  notifyUserEvent,
+} from "../../../notifications/lib/notification.dispatcher.ts";
+import { disconnectUserSockets } from "../../../../realtime/socket.server.ts";
 
 async function createUser(req: Request, res: Response, next: NextFunction) {
   try {
     const user = await adminUsersService.adminCreateUser(
       req.validatedBody ?? req.body,
     );
+    await notifyAdminEvent("user.created", {
+      actorUserId: req.userId,
+      entityId: user.id,
+      params: { fullName: user.fullName },
+    });
     return apiResponse.sendResponse(
       res,
       201,
@@ -63,6 +73,17 @@ async function updateUser(req: Request, res: Response, next: NextFunction) {
     await adminUsersService.assertTargetAccessible(params.id, req.adminLevel ?? null);
     const input = (req.validatedBody ?? req.body) as UpdateUserByAdminInput;
     const profile = await applyProfileUpdate(params.id, input);
+    await notifyAdminEvent("user.updated", {
+      actorUserId: req.userId,
+      entityId: params.id,
+      params: { fullName: profile.fullName },
+    });
+    await notifyUserEvent("user.profile_updated", {
+      recipientUserIds: [params.id],
+      actorUserId: req.userId,
+      entityId: params.id,
+      params: {},
+    });
     return apiResponse.sendResponse(
       res,
       200,
@@ -79,6 +100,12 @@ async function deleteUser(req: Request, res: Response, next: NextFunction) {
     const params = (req.validatedParams ?? req.params) as { id: number };
     await adminUsersService.assertTargetAccessible(params.id, req.adminLevel ?? null);
     await adminUsersService.adminDeleteUser(params.id);
+    await disconnectUserSockets(params.id);
+    await notifyAdminEvent("user.deleted", {
+      actorUserId: req.userId,
+      entityId: params.id,
+      params: { userId: params.id },
+    });
     return apiResponse.sendResponse(
       res,
       200,
@@ -95,6 +122,17 @@ async function restoreUser(req: Request, res: Response, next: NextFunction) {
     await adminUsersService.assertTargetAccessible(params.id, req.adminLevel ?? null);
     const input = (req.validatedBody ?? req.body ?? {}) as RestoreUserInput;
     const profile = await adminUsersService.adminRestoreUser(params.id, input);
+    await notifyAdminEvent("user.restored", {
+      actorUserId: req.userId,
+      entityId: params.id,
+      params: { fullName: profile.fullName },
+    });
+    await notifyUserEvent("user.restored", {
+      recipientUserIds: [params.id],
+      actorUserId: req.userId,
+      entityId: params.id,
+      params: {},
+    });
     return apiResponse.sendResponse(
       res,
       200,
@@ -119,6 +157,17 @@ async function resetPassword(
       params.id,
       input.newPassword,
     );
+    await notifyAdminEvent("user.password_reset", {
+      actorUserId: req.userId,
+      entityId: params.id,
+      params: { userId: params.id },
+    });
+    await notifyUserEvent("user.password_reset", {
+      recipientUserIds: [params.id],
+      actorUserId: req.userId,
+      entityId: params.id,
+      params: {},
+    });
     return apiResponse.sendResponse(
       res,
       200,
@@ -134,6 +183,14 @@ async function setAdminStatus(req: Request, res: Response, next: NextFunction) {
     const params = (req.validatedParams ?? req.params) as { id: number };
     const input = (req.validatedBody ?? req.body) as { isAdmin: boolean };
     const user = await adminUsersService.setAdminStatus(params.id, input.isAdmin);
+    await notifyAdminEvent("user.admin_status_updated", {
+      actorUserId: req.userId,
+      entityId: params.id,
+      params: {
+        label: user?.fullName ?? `#${params.id}`,
+        isAdmin: input.isAdmin,
+      },
+    });
     return apiResponse.sendResponse(
       res,
       200,
@@ -182,6 +239,11 @@ async function replaceUserPermissions(req: Request, res: Response, next: NextFun
       params.id,
       input.permissions,
     );
+    await notifyAdminEvent("user.permissions_updated", {
+      actorUserId: req.userId,
+      entityId: params.id,
+      params: { userId: params.id },
+    });
     return apiResponse.sendResponse(
       res,
       200,

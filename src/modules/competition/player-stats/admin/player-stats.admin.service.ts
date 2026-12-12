@@ -31,7 +31,14 @@ import {
   loadTeamEligiblePlayers,
   recomputeGameScoresFromEvents,
 } from "../lib/stats.queries.ts";
-import { toAdminScoresheet } from "../lib/stats.mapper.ts";
+import { toAdminScoresheet, toPublicScoresheet } from "../lib/stats.mapper.ts";
+import {
+  emitGameScoresheetUpdated,
+  emitLiveGameSummaryUpdated,
+  hasGameLiveSubscribers,
+  hasLiveGamesListSubscribers,
+} from "../../../../realtime/game-live.emitter.ts";
+import type { LiveScoresheetUpdateReason } from "../../../../realtime/realtime.types.ts";
 import {
   computePoints,
   evaluateLiveLock,
@@ -59,6 +66,7 @@ type ManualStatRowInput = StatCounters & {
 async function buildAdminPayload(
   leagueEdition: CompetitionEdition,
   game: GameRow,
+  broadcastReason?: LiveScoresheetUpdateReason,
 ) {
   const seriesIds = game.bracketSeries ? [game.bracketSeries.id] : [];
   const [players, stats, events, deps, pairGames, dependentSeriesIds] =
@@ -78,7 +86,7 @@ async function buildAdminPayload(
       ? notSwappedGameIds(pairGames, leagueEdition.groupRoundType)
       : new Set<number>();
 
-  return toAdminScoresheet({
+  const adminPayload = toAdminScoresheet({
     leagueEdition,
     game,
     players,
@@ -88,14 +96,57 @@ async function buildAdminPayload(
     bracketExists: deps.bracketExists,
     dependentSeriesIds,
   });
+
+  if (broadcastReason) {
+    const timestamp = new Date().toISOString();
+    if (hasGameLiveSubscribers(game.id)) {
+      const publicScoresheet = toPublicScoresheet({
+        leagueEdition,
+        game,
+        players,
+        stats,
+        events,
+      });
+      emitGameScoresheetUpdated({
+        gameId: game.id,
+        leagueEditionId: leagueEdition.id,
+        reason: broadcastReason,
+        scoresheet: publicScoresheet,
+        latestEvent:
+          broadcastReason === "EVENT_RECORDED" ||
+          broadcastReason === "LINEUP_UPDATED"
+            ? (adminPayload.recentEvents[0] ?? null)
+            : null,
+        timestamp,
+      });
+    }
+    if (hasLiveGamesListSubscribers()) {
+      emitLiveGameSummaryUpdated({
+        gameId: game.id,
+        leagueEditionId: leagueEdition.id,
+        status: game.status as GameStatus,
+        currentPeriod: game.currentPeriod,
+        homeScore: game.homeScore,
+        awayScore: game.awayScore,
+        resultType: (game.resultType as GameResultType | null) ?? null,
+        timestamp,
+      });
+    }
+  }
+
+  return adminPayload;
 }
 
-async function getAdminScoresheet(leagueEditionId: number, gameId: number) {
+async function getAdminScoresheet(
+  leagueEditionId: number,
+  gameId: number,
+  broadcastReason?: LiveScoresheetUpdateReason,
+) {
   const [editionRes, gameRes] = await Promise.allSettled([
     loadCompetitionEdition(leagueEditionId),
     loadGame(leagueEditionId, gameId),
   ]);
-  return buildAdminPayload(unwrap(editionRes), unwrap(gameRes));
+  return buildAdminPayload(unwrap(editionRes), unwrap(gameRes), broadcastReason);
 }
 
 function assertTeamInGame(
@@ -277,7 +328,7 @@ async function updateLineup(
     }
   });
 
-  return getAdminScoresheet(leagueEditionId, gameId);
+  return getAdminScoresheet(leagueEditionId, gameId, "LINEUP_UPDATED");
 }
 
 async function updatePeriod(
@@ -315,7 +366,7 @@ async function updatePeriod(
     });
   });
 
-  return getAdminScoresheet(leagueEditionId, gameId);
+  return getAdminScoresheet(leagueEditionId, gameId, "PERIOD_CHANGED");
 }
 
 async function recordEvent(
@@ -432,7 +483,7 @@ async function recordEvent(
     });
   });
 
-  return getAdminScoresheet(leagueEditionId, gameId);
+  return getAdminScoresheet(leagueEditionId, gameId, "EVENT_RECORDED");
 }
 
 async function deleteEvent(
@@ -520,7 +571,7 @@ async function deleteEvent(
     });
   });
 
-  return getAdminScoresheet(leagueEditionId, gameId);
+  return getAdminScoresheet(leagueEditionId, gameId, "EVENT_DELETED");
 }
 
 async function finishFromScoresheet(
@@ -615,7 +666,7 @@ async function finishFromScoresheet(
     }
   });
 
-  return getAdminScoresheet(leagueEditionId, gameId);
+  return getAdminScoresheet(leagueEditionId, gameId, "GAME_FINISHED");
 }
 
 async function saveManualStats(
@@ -703,7 +754,7 @@ async function saveManualStats(
     }
   });
 
-  return getAdminScoresheet(leagueEditionId, gameId);
+  return getAdminScoresheet(leagueEditionId, gameId, "STATS_SAVED");
 }
 
 export default {
