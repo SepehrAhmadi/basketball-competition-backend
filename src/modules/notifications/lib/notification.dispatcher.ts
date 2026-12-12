@@ -1,0 +1,271 @@
+import prisma from "../../../config/db.config.ts";
+import type { Prisma } from "../../../prisma/generated/prisma/client.ts";
+import type { Permission } from "../../../shared/permissions.ts";
+import {
+  emitAdminNotification,
+  emitUserNotification,
+} from "../../../realtime/notification.emitter.ts";
+import type { NotificationPayload } from "../../../realtime/realtime.types.ts";
+import { toNotificationPayload } from "./notification.mapper.ts";
+import {
+  ADMIN_NOTIFICATION_TEMPLATES,
+  USER_NOTIFICATION_TEMPLATES,
+  type AdminNotificationType,
+  type AdminTemplateParams,
+  type UserNotificationType,
+  type UserTemplateParams,
+} from "./notification.templates.ts";
+
+/**
+ * Pluggable delivery channel abstraction.
+ * Today only the Socket.IO channel is registered; future channels such as
+ * PWA Web Push can be registered here without modifying any domain service.
+ */
+export interface NotificationDeliveryChannel {
+  readonly name: string;
+  sendUser?(userId: number, payload: NotificationPayload): void | Promise<void>;
+  sendAdmin?(
+    requiredPermission: Permission,
+    payload: NotificationPayload,
+  ): void | Promise<void>;
+}
+
+const socketDeliveryChannel: NotificationDeliveryChannel = {
+  name: "socket.io",
+  sendUser(userId, payload) {
+    emitUserNotification(userId, payload);
+  },
+  sendAdmin(requiredPermission, payload) {
+    emitAdminNotification(requiredPermission, payload);
+  },
+};
+
+const deliveryChannels: NotificationDeliveryChannel[] = [socketDeliveryChannel];
+
+export function registerNotificationChannel(
+  channel: NotificationDeliveryChannel,
+): void {
+  deliveryChannels.push(channel);
+}
+
+export type NotificationAction =
+  | "create"
+  | "update"
+  | "delete"
+  | "restore"
+  | "status_change"
+  | "result"
+  | "permission_change"
+  | "password_reset";
+
+export interface AdminNotificationInput {
+  requiredPermission: Permission;
+  actorUserId?: number | null;
+  type: string;
+  action: NotificationAction;
+  entityType?: string | null;
+  entityId?: number | null;
+  title: string;
+  message: string;
+  metadata?: Record<string, unknown> | null;
+}
+
+export interface UserNotificationInput {
+  recipientUserIds: readonly number[];
+  actorUserId?: number | null;
+  type: string;
+  action: NotificationAction;
+  entityType?: string | null;
+  entityId?: number | null;
+  title: string;
+  message: string;
+  metadata?: Record<string, unknown> | null;
+}
+
+async function dispatchToChannels(
+  fn: (channel: NotificationDeliveryChannel) => void | Promise<void>,
+): Promise<void> {
+  for (const channel of deliveryChannels) {
+    try {
+      await fn(channel);
+    } catch (err) {
+      console.error(
+        `[notifications] channel "${channel.name}" delivery failed:`,
+        err,
+      );
+    }
+  }
+}
+
+/**
+ * Persists a single permission-scoped admin notification and dispatches it to
+ * all active delivery channels. Fail-safe: never throws to callers so domain
+ * mutations are never rolled back by a notification error.
+ */
+export async function notifyAdmin(
+  input: AdminNotificationInput,
+): Promise<NotificationPayload | null> {
+  try {
+    const created = await prisma.notification.create({
+      data: {
+        scope: "ADMIN",
+        recipientUserId: null,
+        requiredPermission: input.requiredPermission,
+        actorUserId: input.actorUserId ?? null,
+        type: input.type,
+        action: input.action,
+        entityType: input.entityType ?? null,
+        entityId: input.entityId ?? null,
+        title: input.title,
+        message: input.message,
+        metadata: (input.metadata ?? undefined) as
+          | Prisma.InputJsonValue
+          | undefined,
+      },
+      include: {
+        actorUser: { select: { fullName: true } },
+      },
+    });
+
+    const payload = toNotificationPayload(created, false);
+
+    await dispatchToChannels((ch) =>
+      ch.sendAdmin?.(input.requiredPermission, payload),
+    );
+
+    return payload;
+  } catch (err) {
+    console.error("[notifications] notifyAdmin failed:", err);
+    return null;
+  }
+}
+
+/**
+ * Persists personal notifications for each unique recipient user and dispatches
+ * each one exclusively to that user's channels. Fail-safe.
+ */
+export async function notifyUsers(
+  input: UserNotificationInput,
+): Promise<NotificationPayload[]> {
+  const uniqueIds = [
+    ...new Set(
+      input.recipientUserIds.filter(
+        (id) => Number.isInteger(id) && id > 0,
+      ),
+    ),
+  ];
+  if (uniqueIds.length === 0) return [];
+
+  try {
+    const actor = input.actorUserId
+      ? await prisma.user.findUnique({
+          where: { id: input.actorUserId },
+          select: { fullName: true },
+        })
+      : null;
+
+    const payloads: NotificationPayload[] = [];
+
+    for (const recipientUserId of uniqueIds) {
+      const created = await prisma.notification.create({
+        data: {
+          scope: "USER",
+          recipientUserId,
+          requiredPermission: null,
+          actorUserId: input.actorUserId ?? null,
+          type: input.type,
+          action: input.action,
+          entityType: input.entityType ?? null,
+          entityId: input.entityId ?? null,
+          title: input.title,
+          message: input.message,
+          metadata: (input.metadata ?? undefined) as
+            | Prisma.InputJsonValue
+            | undefined,
+        },
+      });
+
+      const payload = toNotificationPayload(
+        { ...created, actorUser: actor },
+        false,
+      );
+      payloads.push(payload);
+
+      await dispatchToChannels((ch) => ch.sendUser?.(recipientUserId, payload));
+    }
+
+    return payloads;
+  } catch (err) {
+    console.error("[notifications] notifyUsers failed:", err);
+    return [];
+  }
+}
+
+export interface NotifyAdminEventOptions<K extends AdminNotificationType> {
+  actorUserId?: number | null;
+  entityId?: number | null;
+  metadata?: Record<string, unknown> | null;
+  params: AdminTemplateParams<K>;
+}
+
+/**
+ * Type-safe template-based helper for emitting admin notifications.
+ * Resolves `requiredPermission`, `action`, `entityType`, `title`, and `message`
+ * from the central `ADMIN_NOTIFICATION_TEMPLATES` catalog.
+ */
+export async function notifyAdminEvent<K extends AdminNotificationType>(
+  type: K,
+  options: NotifyAdminEventOptions<K>,
+): Promise<NotificationPayload | null> {
+  const template = ADMIN_NOTIFICATION_TEMPLATES[type];
+  const render = template.render as (
+    params: AdminTemplateParams<K>,
+  ) => { title: string; message: string };
+  const { title, message } = render(options.params);
+
+  return notifyAdmin({
+    requiredPermission: template.requiredPermission,
+    actorUserId: options.actorUserId,
+    type,
+    action: template.action,
+    entityType: template.entityType,
+    entityId: options.entityId,
+    title,
+    message,
+    metadata: options.metadata,
+  });
+}
+
+export interface NotifyUserEventOptions<K extends UserNotificationType> {
+  recipientUserIds: readonly number[];
+  actorUserId?: number | null;
+  entityId?: number | null;
+  metadata?: Record<string, unknown> | null;
+  params: UserTemplateParams<K>;
+}
+
+/**
+ * Type-safe template-based helper for emitting personal user notifications.
+ */
+export async function notifyUserEvent<K extends UserNotificationType>(
+  type: K,
+  options: NotifyUserEventOptions<K>,
+): Promise<NotificationPayload[]> {
+  const template = USER_NOTIFICATION_TEMPLATES[type];
+  const render = template.render as (
+    params: UserTemplateParams<K>,
+  ) => { title: string; message: string };
+  const { title, message } = render(options.params);
+
+  return notifyUsers({
+    recipientUserIds: options.recipientUserIds,
+    actorUserId: options.actorUserId,
+    type,
+    action: template.action,
+    entityType: template.entityType,
+    entityId: options.entityId,
+    title,
+    message,
+    metadata: options.metadata,
+  });
+}

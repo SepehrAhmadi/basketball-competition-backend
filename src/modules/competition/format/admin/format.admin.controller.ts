@@ -3,6 +3,7 @@ import { messages } from "../../../../language/message.ts";
 import apiResponse from "../../../../utils/apiResponse.ts";
 import type { FormatInput } from "../lib/format.rules.ts";
 import formatAdminService from "./format.admin.service.ts";
+import { notifyAdminEvent } from "../../../notifications/lib/notification.dispatcher.ts";
 
 async function get(req: Request, res: Response, next: NextFunction) {
   try {
@@ -23,10 +24,14 @@ async function get(req: Request, res: Response, next: NextFunction) {
 async function update(req: Request, res: Response, next: NextFunction) {
   try {
     const input = (req.validatedBody ?? req.body) as FormatInput;
-    const format = await formatAdminService.updateFormat(
-      Number(req.params.editionId),
-      input,
-    );
+    const editionId = Number(req.params.editionId);
+    const format = await formatAdminService.updateFormat(editionId, input);
+    await notifyAdminEvent("league_format.updated", {
+      actorUserId: req.userId,
+      entityId: editionId,
+      metadata: { editionId, format: input.format },
+      params: { editionId },
+    });
     return apiResponse.sendResponse(
       res,
       200,

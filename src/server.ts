@@ -1,11 +1,16 @@
 import "./swagger/zod-extend.ts";
 import "dotenv/config";
+import http from "node:http";
 import app from "./app.ts";
+import { initSocket } from "./realtime/socket.server.ts";
 import { startLeagueEditionLifecycleJob } from "./modules/leagues/editions/lib/league-edition.lifecycle.ts";
 
 const PORT = process.env.PORT || 8081;
 
-app.listen(PORT, () => {
+const server = http.createServer(app);
+initSocket(server);
+
+server.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`);
 });
 

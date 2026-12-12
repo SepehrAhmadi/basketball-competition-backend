@@ -7,6 +7,7 @@ import type {
 } from "../../../../prisma/generated/prisma/enums.ts";
 import type { BestOfValue } from "../lib/brackets.rules.ts";
 import bracketsAdminService from "./brackets.admin.service.ts";
+import { notifyAdminEvent } from "../../../notifications/lib/notification.dispatcher.ts";
 
 async function get(req: Request, res: Response, next: NextFunction) {
   try {
@@ -47,10 +48,14 @@ async function create(req: Request, res: Response, next: NextFunction) {
       roundBestOf?: Record<string, BestOfValue>;
       seeds?: number[];
     };
-    const data = await bracketsAdminService.createBracket(
-      Number(req.params.editionId),
-      input,
-    );
+    const editionId = Number(req.params.editionId);
+    const data = await bracketsAdminService.createBracket(editionId, input);
+    await notifyAdminEvent("bracket.created", {
+      actorUserId: req.userId,
+      entityId: editionId,
+      metadata: { editionId },
+      params: { editionId },
+    });
     return apiResponse.sendResponse(
       res,
       201,
@@ -65,11 +70,19 @@ async function create(req: Request, res: Response, next: NextFunction) {
 async function updateRound(req: Request, res: Response, next: NextFunction) {
   try {
     const input = (req.validatedBody ?? req.body) as { bestOf: BestOfValue };
+    const editionId = Number(req.params.editionId);
+    const roundNumber = Number(req.params.roundNumber);
     const data = await bracketsAdminService.updateRoundBestOf(
-      Number(req.params.editionId),
-      Number(req.params.roundNumber),
+      editionId,
+      roundNumber,
       input.bestOf,
     );
+    await notifyAdminEvent("bracket.round_updated", {
+      actorUserId: req.userId,
+      entityId: editionId,
+      metadata: { editionId, roundNumber, bestOf: input.bestOf },
+      params: { editionId, roundNumber, bestOf: input.bestOf },
+    });
     return apiResponse.sendResponse(
       res,
       200,
@@ -87,10 +100,14 @@ async function swap(req: Request, res: Response, next: NextFunction) {
       first: { seriesId: number; slot: BracketSlot };
       second: { seriesId: number; slot: BracketSlot };
     };
-    const data = await bracketsAdminService.swapSlots(
-      Number(req.params.editionId),
-      input,
-    );
+    const editionId = Number(req.params.editionId);
+    const data = await bracketsAdminService.swapSlots(editionId, input);
+    await notifyAdminEvent("bracket.slots_swapped", {
+      actorUserId: req.userId,
+      entityId: editionId,
+      metadata: { editionId },
+      params: { editionId },
+    });
     return apiResponse.sendResponse(
       res,
       200,
@@ -105,10 +122,17 @@ async function swap(req: Request, res: Response, next: NextFunction) {
 async function updateStatus(req: Request, res: Response, next: NextFunction) {
   try {
     const input = (req.validatedBody ?? req.body) as { status: BracketStatus };
+    const editionId = Number(req.params.editionId);
     const data = await bracketsAdminService.updateBracketStatus(
-      Number(req.params.editionId),
+      editionId,
       input.status,
     );
+    await notifyAdminEvent("bracket.status_updated", {
+      actorUserId: req.userId,
+      entityId: editionId,
+      metadata: { editionId, status: input.status },
+      params: { editionId, status: input.status },
+    });
     return apiResponse.sendResponse(
       res,
       200,
@@ -122,9 +146,14 @@ async function updateStatus(req: Request, res: Response, next: NextFunction) {
 
 async function remove(req: Request, res: Response, next: NextFunction) {
   try {
-    const data = await bracketsAdminService.deleteBracket(
-      Number(req.params.editionId),
-    );
+    const editionId = Number(req.params.editionId);
+    const data = await bracketsAdminService.deleteBracket(editionId);
+    await notifyAdminEvent("bracket.deleted", {
+      actorUserId: req.userId,
+      entityId: editionId,
+      metadata: { editionId },
+      params: { editionId },
+    });
     return apiResponse.sendResponse(
       res,
       200,

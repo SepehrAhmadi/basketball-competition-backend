@@ -123,6 +123,9 @@ export const messages = {
         "افزودن یا حذف سرمربی در راستر لیگ فقط توسط مدیر سازمان یا ادمین مجاز است",
       ownRowLocked: "سرمربی نمی‌تواند ردیف خودش را در راستر لیگ تغییر دهد",
     },
+    notification: {
+      notFound: "اعلان یافت نشد",
+    },
     group: {
       notFound: "گروه یافت نشد",
       nameRequired: "نام گروه الزامی است",
@@ -438,6 +441,12 @@ export const messages = {
       avatarRemoved: "آواتار با موفقیت حذف شد",
       passwordChanged: "رمز عبور با موفقیت تغییر کرد",
       accountDeleted: "حساب کاربری با موفقیت حذف شد",
+    },
+    notification: {
+      list: "لیست اعلان‌ها با موفقیت دریافت شد",
+      unreadCount: "تعداد اعلان‌های خوانده‌نشده با موفقیت دریافت شد",
+      markedRead: "اعلان به عنوان خوانده‌شده ثبت شد",
+      markedAllRead: "همه اعلان‌ها به عنوان خوانده‌شده ثبت شدند",
     },
   },
   // Short labels rendered next to disabled actions (chips, tooltips). They are

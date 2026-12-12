@@ -17,6 +17,10 @@ import {
   toUserProfile,
 } from "../user.service.ts";
 import { PERMISSION_CATALOG, expandPermissions, getDirectRequirements, type Permission } from "../../../../shared/permissions.ts";
+import {
+  disconnectUserSockets,
+  syncAdminSocketRooms,
+} from "../../../../realtime/socket.server.ts";
 
 interface AdminCreateUserInput {
   fullName: string;
@@ -249,6 +253,19 @@ async function setAdminStatus(targetUserId: number, isAdmin: boolean) {
     ]);
   }
 
+  await syncAdminSocketRooms(
+    targetUserId,
+    isAdmin ? (target?.level ?? "ADMIN") : null,
+    isAdmin && target
+      ? (
+          await prisma.adminPermission.findMany({
+            where: { userAdminId: target.id },
+            select: { permission: true },
+          })
+        ).map((p) => p.permission)
+      : [],
+  );
+
   const updated = await prisma.user.findUnique({
     where: { id: targetUserId },
     include: { roles: true, userAdmin: true },
@@ -292,7 +309,7 @@ async function replaceUserPermissions(targetUserId: number, permissions: Permiss
 
   const uniquePermissions = expandPermissions(permissions);
 
-  return prisma.$transaction(async (tx) => {
+  const savedPermissions = await prisma.$transaction(async (tx) => {
     await tx.adminPermission.deleteMany({ where: { userAdminId: userAdmin.id } });
     await tx.adminPermission.createMany({
       data: uniquePermissions.map((permission) => ({ userAdminId: userAdmin.id, permission })),
@@ -300,6 +317,9 @@ async function replaceUserPermissions(targetUserId: number, permissions: Permiss
     const rows = await tx.adminPermission.findMany({ where: { userAdminId: userAdmin.id } });
     return rows.map((r) => r.permission);
   });
+
+  await syncAdminSocketRooms(targetUserId, userAdmin.level, savedPermissions);
+  return savedPermissions;
 }
 
 export default {

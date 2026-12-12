@@ -28,6 +28,8 @@ import "../modules/competition/player-stats/player-stats.docs.ts";
 import "../modules/competition/player-stats/admin/player-stats.admin.docs.ts";
 import "../modules/competition/brackets/brackets.docs.ts";
 import "../modules/competition/brackets/admin/brackets.admin.docs.ts";
+import "../modules/notifications/notifications.docs.ts";
+import "../modules/notifications/admin/notifications.admin.docs.ts";
 import "../modules/shared/dropdowns/dropdowns.docs.ts";
 import "../modules/shared/dropdowns/static/roles/roles.docs.ts";
 import "../modules/shared/dropdowns/static/coach-degrees/coach-degrees.docs.ts";

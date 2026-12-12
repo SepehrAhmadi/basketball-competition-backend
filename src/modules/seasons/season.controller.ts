@@ -3,6 +3,7 @@ import { messages } from "../../language/message.ts";
 import apiResponse from "../../utils/apiResponse.ts";
 import seasonsService from "./season.service.ts";
 import { expandPermissions } from "../../shared/permissions.ts";
+import { notifyAdminEvent } from "../notifications/lib/notification.dispatcher.ts";
 
 export function canIncludeInactive(req: Request): boolean {
   return (
@@ -65,6 +66,11 @@ async function createSeason(req: Request, res: Response, next: NextFunction) {
       isActive: boolean;
     };
     const season = await seasonsService.createSeason(input);
+    await notifyAdminEvent("season.created", {
+      actorUserId: req.userId,
+      entityId: season.id,
+      params: { name: season.name },
+    });
     return apiResponse.sendResponse(
       res,
       201,
@@ -88,6 +94,11 @@ async function updateSeason(req: Request, res: Response, next: NextFunction) {
       Number(req.params.seasonId),
       input,
     );
+    await notifyAdminEvent("season.updated", {
+      actorUserId: req.userId,
+      entityId: season.id,
+      params: { name: season.name },
+    });
     return apiResponse.sendResponse(
       res,
       200,
@@ -101,7 +112,13 @@ async function updateSeason(req: Request, res: Response, next: NextFunction) {
 
 async function deleteSeason(req: Request, res: Response, next: NextFunction) {
   try {
-    await seasonsService.deleteSeason(Number(req.params.seasonId));
+    const seasonId = Number(req.params.seasonId);
+    await seasonsService.deleteSeason(seasonId);
+    await notifyAdminEvent("season.deleted", {
+      actorUserId: req.userId,
+      entityId: seasonId,
+      params: { seasonId },
+    });
     return apiResponse.sendResponse(
       res,
       200,
