@@ -525,6 +525,9 @@ async function updateStatus(
     where: { id: gameId },
     data: {
       status: input.status,
+      ...(input.status === "LIVE"
+        ? { currentPeriod: game.currentPeriod ?? 1 }
+        : {}),
       ...(input.status === "CANCELED"
         ? { cancelReason: input.cancelReason ?? null }
         : {}),
@@ -596,6 +599,16 @@ async function enterResult(
     if (!built.ok)
       throw new AppError(400, RESULT_DENIAL_MESSAGES[built.reason]);
 
+    if (built.data.resultType === "FORFEIT") {
+      await tx.gameEvent.deleteMany({ where: { gameId } });
+      await tx.playerGameStat.deleteMany({ where: { gameId } });
+    } else {
+      await tx.playerGameStat.updateMany({
+        where: { gameId, isOnCourt: true },
+        data: { isOnCourt: false },
+      });
+    }
+
     const saved = await tx.game.update({
       where: { id: gameId },
       data: {
@@ -603,6 +616,7 @@ async function enterResult(
         status: "FINISHED",
         cancelReason: null,
         resultNote: input.resultNote ?? null,
+        ...(built.data.resultType === "FORFEIT" ? { currentPeriod: null } : {}),
       },
       include: gameInclude,
     });
@@ -661,10 +675,14 @@ async function clearResult(leagueEditionId: number, gameId: number) {
     if (freshGame.status !== "FINISHED")
       throw new AppError(409, messages.error.game.noResultToClear);
 
+    await tx.gameEvent.deleteMany({ where: { gameId } });
+    await tx.playerGameStat.deleteMany({ where: { gameId } });
+
     const saved = await tx.game.update({
       where: { id: gameId },
       data: {
         status: "SCHEDULED",
+        currentPeriod: null,
         homeScore: null,
         awayScore: null,
         resultType: null,

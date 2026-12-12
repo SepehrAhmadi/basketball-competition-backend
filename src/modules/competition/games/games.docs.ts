@@ -64,6 +64,7 @@ export const publicGameSchema = z
     awayTeam: publicGameTeamSchema,
     scheduledDate: z.string().nullable().openapi({ example: "1405/08/16" }),
     scheduledTime: z.string().nullable().openapi({ example: "17:00" }),
+    currentPeriod: z.number().nullable().openapi({ example: null }),
     homeScore: z.number().nullable().openapi({ example: null }),
     awayScore: z.number().nullable().openapi({ example: null }),
     winnerLeagueTeamId: z.number().nullable().openapi({ example: null }),
