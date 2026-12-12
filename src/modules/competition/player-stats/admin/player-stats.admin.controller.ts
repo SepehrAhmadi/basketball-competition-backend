@@ -3,6 +3,7 @@ import { messages } from "../../../../language/message.ts";
 import apiResponse from "../../../../utils/apiResponse.ts";
 import playerStatsAdminService from "./player-stats.admin.service.ts";
 import type { StatCounters, StatEventType } from "../lib/stats.rules.ts";
+import { notifyAdminEvent } from "../../../notifications/lib/notification.dispatcher.ts";
 
 async function get(req: Request, res: Response, next: NextFunction) {
   try {
@@ -113,11 +114,24 @@ async function finish(req: Request, res: Response, next: NextFunction) {
     const input = (req.validatedBody ?? req.body) as {
       resultNote?: string | null;
     };
+    const editionId = Number(req.params.editionId);
+    const gameId = Number(req.params.gameId);
     const data = await playerStatsAdminService.finishFromScoresheet(
-      Number(req.params.editionId),
-      Number(req.params.gameId),
+      editionId,
+      gameId,
       input,
     );
+    await notifyAdminEvent("game.finished", {
+      actorUserId: req.userId,
+      entityId: gameId,
+      metadata: { editionId, gameId },
+      params: {
+        homeTeam: data.game.homeTeam.team.name,
+        awayTeam: data.game.awayTeam.team.name,
+        homeScore: data.game.homeScore ?? 0,
+        awayScore: data.game.awayScore ?? 0,
+      },
+    });
     return apiResponse.sendResponse(
       res,
       200,
@@ -140,11 +154,22 @@ async function saveManualStats(
         StatCounters & { leagueTeamMemberId: number; isStarter?: boolean }
       >;
     };
+    const editionId = Number(req.params.editionId);
+    const gameId = Number(req.params.gameId);
     const data = await playerStatsAdminService.saveManualStats(
-      Number(req.params.editionId),
-      Number(req.params.gameId),
+      editionId,
+      gameId,
       input,
     );
+    await notifyAdminEvent("game.manual_stats_saved", {
+      actorUserId: req.userId,
+      entityId: gameId,
+      metadata: { editionId, gameId },
+      params: {
+        homeTeam: data.game.homeTeam.team.name,
+        awayTeam: data.game.awayTeam.team.name,
+      },
+    });
     return apiResponse.sendResponse(
       res,
       200,

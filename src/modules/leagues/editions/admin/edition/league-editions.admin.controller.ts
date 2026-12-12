@@ -2,6 +2,7 @@ import type { Request, Response, NextFunction } from "express";
 import { messages } from "../../../../../language/message.ts";
 import apiResponse from "../../../../../utils/apiResponse.ts";
 import leagueEditionsAdminService from "./league-editions.admin.service.ts";
+import { notifyAdminEvent } from "../../../../notifications/lib/notification.dispatcher.ts";
 
 async function list(req: Request, res: Response, next: NextFunction) {
   try {
@@ -53,6 +54,11 @@ async function create(req: Request, res: Response, next: NextFunction) {
       description?: string | null;
     };
     const leagueEdition = await leagueEditionsAdminService.createLeagueEdition(input);
+    await notifyAdminEvent("league_edition.created", {
+      actorUserId: req.userId,
+      entityId: leagueEdition.id,
+      params: { editionId: leagueEdition.id },
+    });
     return apiResponse.sendResponse(
       res,
       201,
@@ -76,6 +82,11 @@ async function update(req: Request, res: Response, next: NextFunction) {
       Number(req.params.editionId),
       input,
     );
+    await notifyAdminEvent("league_edition.updated", {
+      actorUserId: req.userId,
+      entityId: leagueEdition.id,
+      params: { editionId: leagueEdition.id },
+    });
     return apiResponse.sendResponse(
       res,
       200,
@@ -96,6 +107,12 @@ async function updateStatus(req: Request, res: Response, next: NextFunction) {
       Number(req.params.editionId),
       input.status,
     );
+    await notifyAdminEvent("league_edition.status_updated", {
+      actorUserId: req.userId,
+      entityId: leagueEdition.id,
+      metadata: { status: input.status },
+      params: { editionId: leagueEdition.id, status: input.status },
+    });
     return apiResponse.sendResponse(
       res,
       200,
@@ -109,9 +126,13 @@ async function updateStatus(req: Request, res: Response, next: NextFunction) {
 
 async function remove(req: Request, res: Response, next: NextFunction) {
   try {
-    await leagueEditionsAdminService.deleteLeagueEdition(
-      Number(req.params.editionId),
-    );
+    const editionId = Number(req.params.editionId);
+    await leagueEditionsAdminService.deleteLeagueEdition(editionId);
+    await notifyAdminEvent("league_edition.deleted", {
+      actorUserId: req.userId,
+      entityId: editionId,
+      params: { editionId },
+    });
     return apiResponse.sendResponse(
       res,
       200,

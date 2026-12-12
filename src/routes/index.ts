@@ -31,6 +31,8 @@ import playerStatsRoutes from "../modules/competition/player-stats/player-stats.
 import playerStatsAdminRoutes from "../modules/competition/player-stats/admin/player-stats.admin.routes.ts";
 import bracketsRoutes from "../modules/competition/brackets/brackets.routes.ts";
 import bracketsAdminRoutes from "../modules/competition/brackets/admin/brackets.admin.routes.ts";
+import notificationsRoutes from "../modules/notifications/notifications.routes.ts";
+import notificationsAdminRoutes from "../modules/notifications/admin/notifications.admin.routes.ts";
 
 const router = Router();
 
@@ -65,5 +67,7 @@ router.use("/admin/league-editions/:editionId/games/:gameId/scoresheet", playerS
 router.use("/admin/league-editions/:editionId/games", gamesAdminRoutes);
 router.use("/admin/league-editions/:editionId/bracket", bracketsAdminRoutes);
 router.use("/admin/league-editions", leagueEditionsAdminRoutes);
+router.use("/notifications", notificationsRoutes);
+router.use("/admin/notifications", notificationsAdminRoutes);
 
 export default router;

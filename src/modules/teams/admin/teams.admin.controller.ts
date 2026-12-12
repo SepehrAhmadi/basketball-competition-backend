@@ -4,6 +4,7 @@ import teamsService from "../teams.service.ts";
 import { adminActor } from "../../../authz/actor.ts";
 import { messages } from "../../../language/message.ts";
 import apiResponse from "../../../utils/apiResponse.ts";
+import { notifyAdminEvent } from "../../notifications/lib/notification.dispatcher.ts";
 
 async function list(req: Request, res: Response, next: NextFunction) {
   try {
@@ -41,6 +42,11 @@ async function create(req: Request, res: Response, next: NextFunction) {
       status?: "ACTIVE" | "INACTIVE";
     };
     const team = await teamsAdminService.adminCreateTeam(input);
+    await notifyAdminEvent("team.created", {
+      actorUserId: req.userId,
+      entityId: team.id,
+      params: { name: team.name },
+    });
     return apiResponse.sendResponse(res, 201, messages.success.team.created, team);
   } catch (err) {
     next(err);
@@ -57,6 +63,11 @@ async function update(req: Request, res: Response, next: NextFunction) {
       status?: "ACTIVE" | "INACTIVE";
     };
     const team = await teamsAdminService.adminUpdateTeam(Number(req.params.teamId), input);
+    await notifyAdminEvent("team.updated", {
+      actorUserId: req.userId,
+      entityId: team.id,
+      params: { name: team.name },
+    });
     return apiResponse.sendResponse(res, 200, messages.success.team.updated, team);
   } catch (err) {
     next(err);
@@ -65,7 +76,13 @@ async function update(req: Request, res: Response, next: NextFunction) {
 
 async function remove(req: Request, res: Response, next: NextFunction) {
   try {
-    await teamsAdminService.adminDeleteTeam(Number(req.params.teamId));
+    const teamId = Number(req.params.teamId);
+    await teamsAdminService.adminDeleteTeam(teamId);
+    await notifyAdminEvent("team.deleted", {
+      actorUserId: req.userId,
+      entityId: teamId,
+      params: { teamId },
+    });
     return apiResponse.sendResponse(res, 200, messages.success.team.deleted);
   } catch (err) {
     next(err);
@@ -75,6 +92,11 @@ async function remove(req: Request, res: Response, next: NextFunction) {
 async function restore(req: Request, res: Response, next: NextFunction) {
   try {
     const team = await teamsAdminService.adminRestoreTeam(Number(req.params.teamId));
+    await notifyAdminEvent("team.restored", {
+      actorUserId: req.userId,
+      entityId: team.id,
+      params: { name: team.name },
+    });
     return apiResponse.sendResponse(res, 200, messages.success.team.restored, team);
   } catch (err) {
     next(err);
@@ -106,11 +128,18 @@ async function addRosterMember(req: Request, res: Response, next: NextFunction) 
       jerseyNumber?: number;
       isHeadCoach?: boolean;
     };
+    const teamId = Number(req.params.teamId);
     const member = await teamsService.addRosterMember(
-      Number(req.params.teamId),
+      teamId,
       input,
       adminActor(req.userId as number),
     );
+    await notifyAdminEvent("roster.member_added", {
+      actorUserId: req.userId,
+      entityId: teamId,
+      metadata: { teamId, seasonId: input.seasonId, memberId: member.id, role: input.role },
+      params: { teamId },
+    });
     return apiResponse.sendResponse(res, 201, messages.success.team.rosterMemberAdded, member);
   } catch (err) {
     next(err);
@@ -125,12 +154,20 @@ async function updateRosterMember(req: Request, res: Response, next: NextFunctio
       jerseyNumber?: number | null;
       isHeadCoach?: boolean;
     };
+    const teamId = Number(req.params.teamId);
+    const memberId = Number(req.params.memberId);
     const member = await teamsService.updateRosterMember(
-      Number(req.params.teamId),
-      Number(req.params.memberId),
+      teamId,
+      memberId,
       input,
       adminActor(req.userId as number),
     );
+    await notifyAdminEvent("roster.member_updated", {
+      actorUserId: req.userId,
+      entityId: teamId,
+      metadata: { teamId, seasonId: input.seasonId, memberId },
+      params: { teamId, memberId },
+    });
     return apiResponse.sendResponse(res, 200, messages.success.team.rosterMemberUpdated, member);
   } catch (err) {
     next(err);
@@ -140,12 +177,20 @@ async function updateRosterMember(req: Request, res: Response, next: NextFunctio
 async function removeRosterMember(req: Request, res: Response, next: NextFunction) {
   try {
     const { seasonId } = (req.validatedBody ?? req.body) as { seasonId: number };
+    const teamId = Number(req.params.teamId);
+    const memberId = Number(req.params.memberId);
     await teamsService.removeRosterMember(
-      Number(req.params.teamId),
-      Number(req.params.memberId),
+      teamId,
+      memberId,
       seasonId,
       adminActor(req.userId as number),
     );
+    await notifyAdminEvent("roster.member_removed", {
+      actorUserId: req.userId,
+      entityId: teamId,
+      metadata: { teamId, seasonId, memberId },
+      params: { teamId, memberId },
+    });
     return apiResponse.sendResponse(res, 200, messages.success.team.rosterMemberRemoved);
   } catch (err) {
     next(err);

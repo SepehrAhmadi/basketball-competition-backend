@@ -2,6 +2,7 @@ import type { Request, Response, NextFunction } from "express";
 import organizationsAdminService from "./organizations.admin.service.ts";
 import { messages } from "../../../language/message.ts";
 import apiResponse from "../../../utils/apiResponse.ts";
+import { notifyAdminEvent } from "../../notifications/lib/notification.dispatcher.ts";
 
 async function list(req: Request, res: Response, next: NextFunction) {
   try {
@@ -41,6 +42,11 @@ async function create(req: Request, res: Response, next: NextFunction) {
       status?: "ACTIVE" | "INACTIVE";
     };
     const organization = await organizationsAdminService.adminCreateOrganization(input);
+    await notifyAdminEvent("organization.created", {
+      actorUserId: req.userId,
+      entityId: organization.id,
+      params: { name: organization.name },
+    });
     return apiResponse.sendResponse(res, 201, messages.success.organization.created, organization);
   } catch (err) {
     next(err);
@@ -62,6 +68,11 @@ async function update(req: Request, res: Response, next: NextFunction) {
       Number(req.params.id),
       input,
     );
+    await notifyAdminEvent("organization.updated", {
+      actorUserId: req.userId,
+      entityId: organization.id,
+      params: { name: organization.name },
+    });
     return apiResponse.sendResponse(res, 200, messages.success.organization.updated, organization);
   } catch (err) {
     next(err);
@@ -70,7 +81,13 @@ async function update(req: Request, res: Response, next: NextFunction) {
 
 async function remove(req: Request, res: Response, next: NextFunction) {
   try {
-    await organizationsAdminService.adminDeleteOrganization(Number(req.params.id));
+    const orgId = Number(req.params.id);
+    await organizationsAdminService.adminDeleteOrganization(orgId);
+    await notifyAdminEvent("organization.deleted", {
+      actorUserId: req.userId,
+      entityId: orgId,
+      params: { orgId },
+    });
     return apiResponse.sendResponse(res, 200, messages.success.organization.deleted);
   } catch (err) {
     next(err);
@@ -82,6 +99,11 @@ async function restore(req: Request, res: Response, next: NextFunction) {
     const organization = await organizationsAdminService.adminRestoreOrganization(
       Number(req.params.id),
     );
+    await notifyAdminEvent("organization.restored", {
+      actorUserId: req.userId,
+      entityId: organization.id,
+      params: { name: organization.name },
+    });
     return apiResponse.sendResponse(
       res,
       200,

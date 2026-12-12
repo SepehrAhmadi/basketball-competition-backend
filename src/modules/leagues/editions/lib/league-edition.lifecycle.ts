@@ -5,6 +5,7 @@ import {
   isRosterWindowOpen,
   type ActiveRequirementReason,
 } from "./league-edition.rules.ts";
+import { notifyAdminEvent } from "../../../notifications/lib/notification.dispatcher.ts";
 
 export { evaluateActiveRequirements };
 export type { ActiveRequirementReason };
@@ -115,6 +116,18 @@ export async function advanceExpiredRegistrations(
     where: { id: { in: promotable }, status: "REGISTRATION" },
     data: { status: "ACTIVE" },
   });
+
+  if (result.count > 0) {
+    for (const editionId of promotable) {
+      await notifyAdminEvent("league_edition.auto_activated", {
+        actorUserId: null,
+        entityId: editionId,
+        metadata: { editionId, status: "ACTIVE", automated: true },
+        params: { editionId },
+      });
+    }
+  }
+
   // Hook: invalidate league caches here once caching is introduced.
   return result.count;
 }

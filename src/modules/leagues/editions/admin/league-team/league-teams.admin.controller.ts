@@ -11,6 +11,7 @@ import leagueRosterService, {
   type MembersQuery,
 } from "../../services/league-roster.service.ts";
 import type { CandidatesQuery } from "../../lib/league-edition.candidates.ts";
+import { notifyAdminEvent } from "../../../../notifications/lib/notification.dispatcher.ts";
 
 function asAdmin(req: Request) {
   return adminActor(req.userId!);
@@ -58,11 +59,18 @@ async function listEligible(req: Request, res: Response, next: NextFunction) {
 async function register(req: Request, res: Response, next: NextFunction) {
   try {
     const input = (req.validatedBody ?? req.body) as { teamId: number };
+    const editionId = Number(req.params.editionId);
     const result = await leagueTeamsAdminService.registerTeam(
-      Number(req.params.editionId),
+      editionId,
       input.teamId,
       asAdmin(req),
     );
+    await notifyAdminEvent("league_team.registered", {
+      actorUserId: req.userId,
+      entityId: editionId,
+      metadata: { editionId, teamId: input.teamId, leagueTeamId: result.id },
+      params: { teamId: input.teamId, editionId },
+    });
     return apiResponse.sendResponse(
       res,
       201,
@@ -76,12 +84,20 @@ async function register(req: Request, res: Response, next: NextFunction) {
 
 async function unregister(req: Request, res: Response, next: NextFunction) {
   try {
+    const editionId = Number(req.params.editionId);
+    const leagueTeamId = Number(req.params.leagueTeamId);
     await leagueTeamsService.unregisterTeam(
-      Number(req.params.editionId),
-      Number(req.params.leagueTeamId),
+      editionId,
+      leagueTeamId,
       asAdmin(req),
       { allowInactive: true },
     );
+    await notifyAdminEvent("league_team.unregistered", {
+      actorUserId: req.userId,
+      entityId: editionId,
+      metadata: { editionId, leagueTeamId },
+      params: { leagueTeamId, editionId },
+    });
     return apiResponse.sendResponse(
       res,
       200,
@@ -137,12 +153,20 @@ async function addMembers(req: Request, res: Response, next: NextFunction) {
     const input = (req.validatedBody ?? req.body) as {
       teamSeasonMemberIds: number[];
     };
+    const editionId = Number(req.params.editionId);
+    const leagueTeamId = Number(req.params.leagueTeamId);
     const result = await leagueTeamsAdminService.addMembers(
-      Number(req.params.editionId),
-      Number(req.params.leagueTeamId),
+      editionId,
+      leagueTeamId,
       input.teamSeasonMemberIds,
       asAdmin(req),
     );
+    await notifyAdminEvent("league_roster.members_added", {
+      actorUserId: req.userId,
+      entityId: leagueTeamId,
+      metadata: { editionId, leagueTeamId, count: input.teamSeasonMemberIds.length },
+      params: { count: input.teamSeasonMemberIds.length, leagueTeamId, editionId },
+    });
     return apiResponse.sendResponse(
       res,
       201,
@@ -156,13 +180,22 @@ async function addMembers(req: Request, res: Response, next: NextFunction) {
 
 async function removeMember(req: Request, res: Response, next: NextFunction) {
   try {
+    const editionId = Number(req.params.editionId);
+    const leagueTeamId = Number(req.params.leagueTeamId);
+    const memberId = Number(req.params.memberId);
     await leagueRosterService.removeMember(
-      Number(req.params.editionId),
-      Number(req.params.leagueTeamId),
-      Number(req.params.memberId),
+      editionId,
+      leagueTeamId,
+      memberId,
       asAdmin(req),
       { allowInactive: true },
     );
+    await notifyAdminEvent("league_roster.member_removed", {
+      actorUserId: req.userId,
+      entityId: leagueTeamId,
+      metadata: { editionId, leagueTeamId, memberId },
+      params: { memberId, leagueTeamId, editionId },
+    });
     return apiResponse.sendResponse(
       res,
       200,
