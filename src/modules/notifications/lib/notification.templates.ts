@@ -600,3 +600,170 @@ export type AdminNotificationType = keyof typeof ADMIN_NOTIFICATION_TEMPLATES;
 export type AdminTemplateParams<K extends AdminNotificationType> = Parameters<
   (typeof ADMIN_NOTIFICATION_TEMPLATES)[K]["render"]
 >[0];
+
+export const USER_NOTIFICATION_TEMPLATES = {
+  // ── Personal account events ─────────────────────────────────────────────
+  "user.profile_updated": {
+    action: "update" as const,
+    entityType: "USER",
+    render: (_p?: Record<string, never>) => ({
+      title: "پروفایل شما به‌روزرسانی شد",
+      message: "اطلاعات حساب کاربری شما توسط مدیریت ویرایش شد.",
+    }),
+  },
+  "user.password_reset": {
+    action: "password_reset" as const,
+    entityType: "USER",
+    render: (_p?: Record<string, never>) => ({
+      title: "رمز عبور شما بازنشانی شد",
+      message: "رمز عبور حساب کاربری شما توسط مدیریت تغییر یافت.",
+    }),
+  },
+  "user.restored": {
+    action: "restore" as const,
+    entityType: "USER",
+    render: (_p?: Record<string, never>) => ({
+      title: "حساب کاربری شما بازیابی شد",
+      message: "حساب کاربری شما مجدداً فعال و بازیابی شد.",
+    }),
+  },
+
+  // ── Organization events ─────────────────────────────────────────────────
+  "organization.manager_assigned": {
+    action: "create" as const,
+    entityType: "ORGANIZATION",
+    render: (p: { orgName: string }) => ({
+      title: "انتصاب به عنوان مدیر سازمان",
+      message: `شما به عنوان مدیر سازمان «${p.orgName}» ثبت شدید.`,
+    }),
+  },
+  "organization.updated": {
+    action: "update" as const,
+    entityType: "ORGANIZATION",
+    render: (p: { orgName: string }) => ({
+      title: "اطلاعات سازمان به‌روزرسانی شد",
+      message: `اطلاعات سازمان «${p.orgName}» ویرایش شد.`,
+    }),
+  },
+
+  // ── Team & Roster events ────────────────────────────────────────────────
+  "roster.added_to_team": {
+    action: "create" as const,
+    entityType: "TEAM",
+    render: (p: { teamName: string; role: "COACH" | "PLAYER" }) => ({
+      title: "عضویت در تیم جدید",
+      message: `شما به عنوان ${p.role === "COACH" ? "مربی" : "بازیکن"} به راستر تیم «${p.teamName}» اضافه شدید.`,
+    }),
+  },
+  "roster.updated_in_team": {
+    action: "update" as const,
+    entityType: "TEAM",
+    render: (p: { teamName: string }) => ({
+      title: "ویرایش اطلاعات عضویت در تیم",
+      message: `اطلاعات عضویت شما در راستر تیم «${p.teamName}» به‌روزرسانی شد.`,
+    }),
+  },
+  "roster.removed_from_team": {
+    action: "delete" as const,
+    entityType: "TEAM",
+    render: (p: { teamName: string }) => ({
+      title: "حذف از راستر تیم",
+      message: `عضویت شما در راستر تیم «${p.teamName}» لغو شد.`,
+    }),
+  },
+
+  // ── League Team & League Roster events ──────────────────────────────────
+  "league_team.registered": {
+    action: "create" as const,
+    entityType: "LEAGUE_EDITION",
+    render: (p: { teamName: string; leagueName: string }) => ({
+      title: "ثبت‌نام تیم در لیگ",
+      message: `تیم «${p.teamName}» در لیگ «${p.leagueName}» ثبت‌نام شد.`,
+    }),
+  },
+  "league_team.unregistered": {
+    action: "delete" as const,
+    entityType: "LEAGUE_EDITION",
+    render: (p: { teamName: string; leagueName: string }) => ({
+      title: "حذف تیم از لیگ",
+      message: `تیم «${p.teamName}» از لیگ «${p.leagueName}» حذف شد.`,
+    }),
+  },
+  "league_roster.added": {
+    action: "create" as const,
+    entityType: "LEAGUE_EDITION",
+    render: (p: { teamName: string; leagueName: string }) => ({
+      title: "افزوده شدن به راستر لیگ",
+      message: `نام شما در راستر تیم «${p.teamName}» برای لیگ «${p.leagueName}» ثبت شد.`,
+    }),
+  },
+  "league_roster.removed": {
+    action: "delete" as const,
+    entityType: "LEAGUE_EDITION",
+    render: (p: { teamName: string; leagueName: string }) => ({
+      title: "حذف از راستر لیگ",
+      message: `نام شما از راستر تیم «${p.teamName}» در لیگ «${p.leagueName}» حذف شد.`,
+    }),
+  },
+  "league_edition.status_updated": {
+    action: "status_change" as const,
+    entityType: "LEAGUE_EDITION",
+    render: (p: { leagueName: string; status: string }) => ({
+      title: "تغییر وضعیت لیگ",
+      message: `وضعیت لیگ «${p.leagueName}» به «${LEAGUE_STATUS_FA[p.status] ?? p.status}» تغییر کرد.`,
+    }),
+  },
+
+  // ── Game events (own team & same-group league games) ────────────────────
+  "game.scheduled": {
+    action: "create" as const,
+    entityType: "GAME",
+    render: (p: { homeTeam: string; awayTeam: string; isGroupMate?: boolean }) => ({
+      title: p.isGroupMate ? "ثبت بازی هم‌گروهی‌ها" : "ثبت بازی جدید تیم شما",
+      message: `بازی «${p.homeTeam}» مقابل «${p.awayTeam}» برنامه‌ریزی شد.`,
+    }),
+  },
+  "game.schedule_updated": {
+    action: "update" as const,
+    entityType: "GAME",
+    render: (p: { homeTeam: string; awayTeam: string; isGroupMate?: boolean }) => ({
+      title: p.isGroupMate ? "تغییر زمان بازی گروه" : "تغییر زمان بازی تیم شما",
+      message: `زمان برگزاری بازی «${p.homeTeam}» مقابل «${p.awayTeam}» به‌روزرسانی شد.`,
+    }),
+  },
+  "game.started": {
+    action: "status_change" as const,
+    entityType: "GAME",
+    render: (p: { homeTeam: string; awayTeam: string; isGroupMate?: boolean }) => ({
+      title: p.isGroupMate ? "شروع بازی گروه" : "مسابقه تیم شما شروع شد",
+      message: `مسابقه «${p.homeTeam}» مقابل «${p.awayTeam}» هم‌اکنون در حال برگزاری است.`,
+    }),
+  },
+  "game.canceled": {
+    action: "status_change" as const,
+    entityType: "GAME",
+    render: (p: { homeTeam: string; awayTeam: string; isGroupMate?: boolean }) => ({
+      title: p.isGroupMate ? "لغو بازی گروه" : "مسابقه تیم شما لغو شد",
+      message: `مسابقه «${p.homeTeam}» مقابل «${p.awayTeam}» لغو شد.`,
+    }),
+  },
+  "game.finished": {
+    action: "result" as const,
+    entityType: "GAME",
+    render: (p: {
+      homeTeam: string;
+      awayTeam: string;
+      homeScore: number;
+      awayScore: number;
+      isGroupMate?: boolean;
+    }) => ({
+      title: p.isGroupMate ? "نتیجه بازی گروه ثبت شد" : "نتیجه بازی تیم شما ثبت شد",
+      message: `بازی «${p.homeTeam}» (${p.homeScore}) - «${p.awayTeam}» (${p.awayScore}) به پایان رسید.`,
+    }),
+  },
+} as const;
+
+export type UserNotificationType = keyof typeof USER_NOTIFICATION_TEMPLATES;
+export type UserTemplateParams<K extends UserNotificationType> = Parameters<
+  (typeof USER_NOTIFICATION_TEMPLATES)[K]["render"]
+>[0];

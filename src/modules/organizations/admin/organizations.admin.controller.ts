@@ -2,7 +2,11 @@ import type { Request, Response, NextFunction } from "express";
 import organizationsAdminService from "./organizations.admin.service.ts";
 import { messages } from "../../../language/message.ts";
 import apiResponse from "../../../utils/apiResponse.ts";
-import { notifyAdminEvent } from "../../notifications/lib/notification.dispatcher.ts";
+import {
+  notifyAdminEvent,
+  notifyUserEvent,
+} from "../../notifications/lib/notification.dispatcher.ts";
+import { getOrganizationManagerUserIds } from "../../notifications/lib/notification.recipients.ts";
 
 async function list(req: Request, res: Response, next: NextFunction) {
   try {
@@ -47,6 +51,12 @@ async function create(req: Request, res: Response, next: NextFunction) {
       entityId: organization.id,
       params: { name: organization.name },
     });
+    await notifyUserEvent("organization.manager_assigned", {
+      recipientUserIds: [input.managerId],
+      actorUserId: req.userId,
+      entityId: organization.id,
+      params: { orgName: organization.name },
+    });
     return apiResponse.sendResponse(res, 201, messages.success.organization.created, organization);
   } catch (err) {
     next(err);
@@ -72,6 +82,13 @@ async function update(req: Request, res: Response, next: NextFunction) {
       actorUserId: req.userId,
       entityId: organization.id,
       params: { name: organization.name },
+    });
+    const managerIds = await getOrganizationManagerUserIds([organization.id]);
+    await notifyUserEvent("organization.updated", {
+      recipientUserIds: managerIds,
+      actorUserId: req.userId,
+      entityId: organization.id,
+      params: { orgName: organization.name },
     });
     return apiResponse.sendResponse(res, 200, messages.success.organization.updated, organization);
   } catch (err) {

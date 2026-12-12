@@ -2,7 +2,11 @@ import type { Request, Response, NextFunction } from "express";
 import { messages } from "../../../../../language/message.ts";
 import apiResponse from "../../../../../utils/apiResponse.ts";
 import leagueEditionsAdminService from "./league-editions.admin.service.ts";
-import { notifyAdminEvent } from "../../../../notifications/lib/notification.dispatcher.ts";
+import {
+  notifyAdminEvent,
+  notifyUserEvent,
+} from "../../../../notifications/lib/notification.dispatcher.ts";
+import { getLeagueEditionStakeholderUserIds } from "../../../../notifications/lib/notification.recipients.ts";
 
 async function list(req: Request, res: Response, next: NextFunction) {
   try {
@@ -112,6 +116,16 @@ async function updateStatus(req: Request, res: Response, next: NextFunction) {
       entityId: leagueEdition.id,
       metadata: { status: input.status },
       params: { editionId: leagueEdition.id, status: input.status },
+    });
+    const { userIds, leagueName } = await getLeagueEditionStakeholderUserIds(
+      leagueEdition.id,
+    );
+    await notifyUserEvent("league_edition.status_updated", {
+      recipientUserIds: userIds,
+      actorUserId: req.userId,
+      entityId: leagueEdition.id,
+      metadata: { editionId: leagueEdition.id, status: input.status },
+      params: { leagueName, status: input.status },
     });
     return apiResponse.sendResponse(
       res,

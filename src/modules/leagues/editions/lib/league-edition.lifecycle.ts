@@ -5,7 +5,11 @@ import {
   isRosterWindowOpen,
   type ActiveRequirementReason,
 } from "./league-edition.rules.ts";
-import { notifyAdminEvent } from "../../../notifications/lib/notification.dispatcher.ts";
+import {
+  notifyAdminEvent,
+  notifyUserEvent,
+} from "../../../notifications/lib/notification.dispatcher.ts";
+import { getLeagueEditionStakeholderUserIds } from "../../../notifications/lib/notification.recipients.ts";
 
 export { evaluateActiveRequirements };
 export type { ActiveRequirementReason };
@@ -124,6 +128,15 @@ export async function advanceExpiredRegistrations(
         entityId: editionId,
         metadata: { editionId, status: "ACTIVE", automated: true },
         params: { editionId },
+      });
+      const { userIds, leagueName } =
+        await getLeagueEditionStakeholderUserIds(editionId);
+      await notifyUserEvent("league_edition.status_updated", {
+        recipientUserIds: userIds,
+        actorUserId: null,
+        entityId: editionId,
+        metadata: { editionId, status: "ACTIVE", automated: true },
+        params: { leagueName, status: "ACTIVE" },
       });
     }
   }

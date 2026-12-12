@@ -4,7 +4,11 @@ import teamsService from "../teams.service.ts";
 import { adminActor } from "../../../authz/actor.ts";
 import { messages } from "../../../language/message.ts";
 import apiResponse from "../../../utils/apiResponse.ts";
-import { notifyAdminEvent } from "../../notifications/lib/notification.dispatcher.ts";
+import {
+  notifyAdminEvent,
+  notifyUserEvent,
+} from "../../notifications/lib/notification.dispatcher.ts";
+import prisma from "../../../config/db.config.ts";
 
 async function list(req: Request, res: Response, next: NextFunction) {
   try {
@@ -140,6 +144,17 @@ async function addRosterMember(req: Request, res: Response, next: NextFunction) 
       metadata: { teamId, seasonId: input.seasonId, memberId: member.id, role: input.role },
       params: { teamId },
     });
+    const teamRow = await prisma.team.findUnique({
+      where: { id: teamId },
+      select: { name: true },
+    });
+    await notifyUserEvent("roster.added_to_team", {
+      recipientUserIds: [input.userId],
+      actorUserId: req.userId,
+      entityId: teamId,
+      metadata: { teamId, seasonId: input.seasonId },
+      params: { teamName: teamRow?.name ?? `#${teamId}`, role: input.role },
+    });
     return apiResponse.sendResponse(res, 201, messages.success.team.rosterMemberAdded, member);
   } catch (err) {
     next(err);
@@ -168,6 +183,19 @@ async function updateRosterMember(req: Request, res: Response, next: NextFunctio
       metadata: { teamId, seasonId: input.seasonId, memberId },
       params: { teamId, memberId },
     });
+    if (member.userId) {
+      const teamRow = await prisma.team.findUnique({
+        where: { id: teamId },
+        select: { name: true },
+      });
+      await notifyUserEvent("roster.updated_in_team", {
+        recipientUserIds: [member.userId],
+        actorUserId: req.userId,
+        entityId: teamId,
+        metadata: { teamId, seasonId: input.seasonId },
+        params: { teamName: teamRow?.name ?? `#${teamId}` },
+      });
+    }
     return apiResponse.sendResponse(res, 200, messages.success.team.rosterMemberUpdated, member);
   } catch (err) {
     next(err);
@@ -179,6 +207,10 @@ async function removeRosterMember(req: Request, res: Response, next: NextFunctio
     const { seasonId } = (req.validatedBody ?? req.body) as { seasonId: number };
     const teamId = Number(req.params.teamId);
     const memberId = Number(req.params.memberId);
+    const removedMember = await prisma.teamSeasonMember.findUnique({
+      where: { id: memberId },
+      select: { userId: true, team: { select: { name: true } } },
+    });
     await teamsService.removeRosterMember(
       teamId,
       memberId,
@@ -191,6 +223,15 @@ async function removeRosterMember(req: Request, res: Response, next: NextFunctio
       metadata: { teamId, seasonId, memberId },
       params: { teamId, memberId },
     });
+    if (removedMember) {
+      await notifyUserEvent("roster.removed_from_team", {
+        recipientUserIds: [removedMember.userId],
+        actorUserId: req.userId,
+        entityId: teamId,
+        metadata: { teamId, seasonId },
+        params: { teamName: removedMember.team.name },
+      });
+    }
     return apiResponse.sendResponse(res, 200, messages.success.team.rosterMemberRemoved);
   } catch (err) {
     next(err);

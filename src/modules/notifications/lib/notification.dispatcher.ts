@@ -9,8 +9,11 @@ import type { NotificationPayload } from "../../../realtime/realtime.types.ts";
 import { toNotificationPayload } from "./notification.mapper.ts";
 import {
   ADMIN_NOTIFICATION_TEMPLATES,
+  USER_NOTIFICATION_TEMPLATES,
   type AdminNotificationType,
   type AdminTemplateParams,
+  type UserNotificationType,
+  type UserTemplateParams,
 } from "./notification.templates.ts";
 
 /**
@@ -222,6 +225,40 @@ export async function notifyAdminEvent<K extends AdminNotificationType>(
 
   return notifyAdmin({
     requiredPermission: template.requiredPermission,
+    actorUserId: options.actorUserId,
+    type,
+    action: template.action,
+    entityType: template.entityType,
+    entityId: options.entityId,
+    title,
+    message,
+    metadata: options.metadata,
+  });
+}
+
+export interface NotifyUserEventOptions<K extends UserNotificationType> {
+  recipientUserIds: readonly number[];
+  actorUserId?: number | null;
+  entityId?: number | null;
+  metadata?: Record<string, unknown> | null;
+  params: UserTemplateParams<K>;
+}
+
+/**
+ * Type-safe template-based helper for emitting personal user notifications.
+ */
+export async function notifyUserEvent<K extends UserNotificationType>(
+  type: K,
+  options: NotifyUserEventOptions<K>,
+): Promise<NotificationPayload[]> {
+  const template = USER_NOTIFICATION_TEMPLATES[type];
+  const render = template.render as (
+    params: UserTemplateParams<K>,
+  ) => { title: string; message: string };
+  const { title, message } = render(options.params);
+
+  return notifyUsers({
+    recipientUserIds: options.recipientUserIds,
     actorUserId: options.actorUserId,
     type,
     action: template.action,

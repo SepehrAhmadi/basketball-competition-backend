@@ -9,7 +9,10 @@ import type {
   UpdateUserByAdminInput,
 } from "../user.types.ts";
 import type { Permission } from "../../../../shared/permissions.ts";
-import { notifyAdminEvent } from "../../../notifications/lib/notification.dispatcher.ts";
+import {
+  notifyAdminEvent,
+  notifyUserEvent,
+} from "../../../notifications/lib/notification.dispatcher.ts";
 import { disconnectUserSockets } from "../../../../realtime/socket.server.ts";
 
 async function createUser(req: Request, res: Response, next: NextFunction) {
@@ -75,6 +78,12 @@ async function updateUser(req: Request, res: Response, next: NextFunction) {
       entityId: params.id,
       params: { fullName: profile.fullName },
     });
+    await notifyUserEvent("user.profile_updated", {
+      recipientUserIds: [params.id],
+      actorUserId: req.userId,
+      entityId: params.id,
+      params: {},
+    });
     return apiResponse.sendResponse(
       res,
       200,
@@ -118,6 +127,12 @@ async function restoreUser(req: Request, res: Response, next: NextFunction) {
       entityId: params.id,
       params: { fullName: profile.fullName },
     });
+    await notifyUserEvent("user.restored", {
+      recipientUserIds: [params.id],
+      actorUserId: req.userId,
+      entityId: params.id,
+      params: {},
+    });
     return apiResponse.sendResponse(
       res,
       200,
@@ -146,6 +161,12 @@ async function resetPassword(
       actorUserId: req.userId,
       entityId: params.id,
       params: { userId: params.id },
+    });
+    await notifyUserEvent("user.password_reset", {
+      recipientUserIds: [params.id],
+      actorUserId: req.userId,
+      entityId: params.id,
+      params: {},
     });
     return apiResponse.sendResponse(
       res,

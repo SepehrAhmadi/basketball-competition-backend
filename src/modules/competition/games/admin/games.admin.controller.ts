@@ -4,7 +4,68 @@ import apiResponse from "../../../../utils/apiResponse.ts";
 import gamesAdminService from "./games.admin.service.ts";
 import type { GamesListQuery } from "../lib/games.queries.ts";
 import type { ResultInput } from "../lib/games.rules.ts";
-import { notifyAdminEvent } from "../../../notifications/lib/notification.dispatcher.ts";
+import {
+  notifyAdminEvent,
+  notifyUserEvent,
+} from "../../../notifications/lib/notification.dispatcher.ts";
+import { getGameAudienceUserIds } from "../../../notifications/lib/notification.recipients.ts";
+
+async function notifyGameUsers(
+  type:
+    | "game.scheduled"
+    | "game.schedule_updated"
+    | "game.started"
+    | "game.canceled"
+    | "game.finished",
+  args: {
+    editionId: number;
+    gameId: number;
+    homeLeagueTeamId: number;
+    awayLeagueTeamId: number;
+    groupId: number | null;
+    homeTeam: string;
+    awayTeam: string;
+    homeScore?: number;
+    awayScore?: number;
+    actorUserId?: number;
+  },
+) {
+  const { participantUserIds, groupMateUserIds } = await getGameAudienceUserIds({
+    homeLeagueTeamId: args.homeLeagueTeamId,
+    awayLeagueTeamId: args.awayLeagueTeamId,
+    groupId: args.groupId,
+  });
+
+  const metadata = { editionId: args.editionId, gameId: args.gameId };
+  const baseParams =
+    type === "game.finished"
+      ? {
+          homeTeam: args.homeTeam,
+          awayTeam: args.awayTeam,
+          homeScore: args.homeScore ?? 0,
+          awayScore: args.awayScore ?? 0,
+        }
+      : { homeTeam: args.homeTeam, awayTeam: args.awayTeam };
+
+  if (participantUserIds.length > 0) {
+    await notifyUserEvent(type, {
+      recipientUserIds: participantUserIds,
+      actorUserId: args.actorUserId,
+      entityId: args.gameId,
+      metadata,
+      params: { ...baseParams, isGroupMate: false } as never,
+    });
+  }
+  if (groupMateUserIds.length > 0) {
+    await notifyUserEvent(type, {
+      recipientUserIds: groupMateUserIds,
+      actorUserId: args.actorUserId,
+      entityId: args.gameId,
+      metadata,
+      params: { ...baseParams, isGroupMate: true } as never,
+    });
+  }
+}
 
 async function list(req: Request, res: Response, next: NextFunction) {
   try {
@@ -53,6 +114,16 @@ async function create(req: Request, res: Response, next: NextFunction) {
         editionId,
       },
     });
+    await notifyGameUsers("game.scheduled", {
+      editionId,
+      gameId: data.id,
+      homeLeagueTeamId: data.homeTeam.leagueTeamId,
+      awayLeagueTeamId: data.awayTeam.leagueTeamId,
+      groupId: data.group?.id ?? null,
+      homeTeam: data.homeTeam.team.name,
+      awayTeam: data.awayTeam.team.name,
+      actorUserId: req.userId,
+    });
     return apiResponse.sendResponse(
       res,
       201,
@@ -81,6 +152,16 @@ async function updateSchedule(req: Request, res: Response, next: NextFunction) {
         homeTeam: data.homeTeam.team.name,
         awayTeam: data.awayTeam.team.name,
       },
+    });
+    await notifyGameUsers("game.schedule_updated", {
+      editionId,
+      gameId,
+      homeLeagueTeamId: data.homeTeam.leagueTeamId,
+      awayLeagueTeamId: data.awayTeam.leagueTeamId,
+      groupId: data.group?.id ?? null,
+      homeTeam: data.homeTeam.team.name,
+      awayTeam: data.awayTeam.team.name,
+      actorUserId: req.userId,
     });
     return apiResponse.sendResponse(
       res,
@@ -114,6 +195,19 @@ async function updateStatus(req: Request, res: Response, next: NextFunction) {
         },
       },
     );
+    await notifyGameUsers(
+      input.status === "LIVE" ? "game.started" : "game.canceled",
+      {
+        editionId,
+        gameId,
+        homeLeagueTeamId: data.homeTeam.leagueTeamId,
+        awayLeagueTeamId: data.awayTeam.leagueTeamId,
+        groupId: data.group?.id ?? null,
+        homeTeam: data.homeTeam.team.name,
+        awayTeam: data.awayTeam.team.name,
+        actorUserId: req.userId,
+      },
+    );
     return apiResponse.sendResponse(
       res,
       200,
@@ -141,6 +235,18 @@ async function enterResult(req: Request, res: Response, next: NextFunction) {
         homeScore: data.homeScore ?? 0,
         awayScore: data.awayScore ?? 0,
       },
+    });
+    await notifyGameUsers("game.finished", {
+      editionId,
+      gameId,
+      homeLeagueTeamId: data.homeTeam.leagueTeamId,
+      awayLeagueTeamId: data.awayTeam.leagueTeamId,
+      groupId: data.group?.id ?? null,
+      homeTeam: data.homeTeam.team.name,
+      awayTeam: data.awayTeam.team.name,
+      homeScore: data.homeScore ?? 0,
+      awayScore: data.awayScore ?? 0,
+      actorUserId: req.userId,
     });
     return apiResponse.sendResponse(
       res,

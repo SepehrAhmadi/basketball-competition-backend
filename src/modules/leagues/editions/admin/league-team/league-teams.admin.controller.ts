@@ -11,7 +11,17 @@ import leagueRosterService, {
   type MembersQuery,
 } from "../../services/league-roster.service.ts";
 import type { CandidatesQuery } from "../../lib/league-edition.candidates.ts";
-import { notifyAdminEvent } from "../../../../notifications/lib/notification.dispatcher.ts";
+import {
+  notifyAdminEvent,
+  notifyUserEvent,
+} from "../../../../notifications/lib/notification.dispatcher.ts";
+import {
+  getLeagueTeamLabel,
+  getLeagueTeamsStakeholderUserIds,
+  getTeamStakeholderUserIds,
+  getUserIdsFromTeamSeasonMembers,
+} from "../../../../notifications/lib/notification.recipients.ts";
+import prisma from "../../../../../config/db.config.ts";
 
 function asAdmin(req: Request) {
   return adminActor(req.userId!);
@@ -71,6 +81,20 @@ async function register(req: Request, res: Response, next: NextFunction) {
       metadata: { editionId, teamId: input.teamId, leagueTeamId: result.id },
       params: { teamId: input.teamId, editionId },
     });
+    const [teamStakeholders, label] = await Promise.all([
+      getTeamStakeholderUserIds(input.teamId),
+      getLeagueTeamLabel(result.id),
+    ]);
+    await notifyUserEvent("league_team.registered", {
+      recipientUserIds: teamStakeholders.userIds,
+      actorUserId: req.userId,
+      entityId: editionId,
+      metadata: { editionId, teamId: input.teamId, leagueTeamId: result.id },
+      params: {
+        teamName: label?.teamName ?? teamStakeholders.teamName ?? `#${input.teamId}`,
+        leagueName: label?.leagueName ?? `#${editionId}`,
+      },
+    });
     return apiResponse.sendResponse(
       res,
       201,
@@ -86,6 +110,10 @@ async function unregister(req: Request, res: Response, next: NextFunction) {
   try {
     const editionId = Number(req.params.editionId);
     const leagueTeamId = Number(req.params.leagueTeamId);
+    const [prevStakeholders, prevLabel] = await Promise.all([
+      getLeagueTeamsStakeholderUserIds([leagueTeamId]),
+      getLeagueTeamLabel(leagueTeamId),
+    ]);
     await leagueTeamsService.unregisterTeam(
       editionId,
       leagueTeamId,
@@ -98,6 +126,18 @@ async function unregister(req: Request, res: Response, next: NextFunction) {
       metadata: { editionId, leagueTeamId },
       params: { leagueTeamId, editionId },
     });
+    if (prevLabel) {
+      await notifyUserEvent("league_team.unregistered", {
+        recipientUserIds: prevStakeholders,
+        actorUserId: req.userId,
+        entityId: editionId,
+        metadata: { editionId, leagueTeamId },
+        params: {
+          teamName: prevLabel.teamName,
+          leagueName: prevLabel.leagueName,
+        },
+      });
+    }
     return apiResponse.sendResponse(
       res,
       200,
@@ -167,6 +207,19 @@ async function addMembers(req: Request, res: Response, next: NextFunction) {
       metadata: { editionId, leagueTeamId, count: input.teamSeasonMemberIds.length },
       params: { count: input.teamSeasonMemberIds.length, leagueTeamId, editionId },
     });
+    const [addedUserIds, label] = await Promise.all([
+      getUserIdsFromTeamSeasonMembers(input.teamSeasonMemberIds),
+      getLeagueTeamLabel(leagueTeamId),
+    ]);
+    if (label) {
+      await notifyUserEvent("league_roster.added", {
+        recipientUserIds: addedUserIds,
+        actorUserId: req.userId,
+        entityId: editionId,
+        metadata: { editionId, leagueTeamId },
+        params: { teamName: label.teamName, leagueName: label.leagueName },
+      });
+    }
     return apiResponse.sendResponse(
       res,
       201,
@@ -183,6 +236,13 @@ async function removeMember(req: Request, res: Response, next: NextFunction) {
     const editionId = Number(req.params.editionId);
     const leagueTeamId = Number(req.params.leagueTeamId);
     const memberId = Number(req.params.memberId);
+    const [removedLeagueMember, label] = await Promise.all([
+      prisma.leagueTeamMember.findUnique({
+        where: { id: memberId },
+        select: { teamSeasonMember: { select: { userId: true } } },
+      }),
+      getLeagueTeamLabel(leagueTeamId),
+    ]);
     await leagueRosterService.removeMember(
       editionId,
       leagueTeamId,
@@ -196,6 +256,15 @@ async function removeMember(req: Request, res: Response, next: NextFunction) {
       metadata: { editionId, leagueTeamId, memberId },
       params: { memberId, leagueTeamId, editionId },
     });
+    if (removedLeagueMember && label) {
+      await notifyUserEvent("league_roster.removed", {
+        recipientUserIds: [removedLeagueMember.teamSeasonMember.userId],
+        actorUserId: req.userId,
+        entityId: editionId,
+        metadata: { editionId, leagueTeamId },
+        params: { teamName: label.teamName, leagueName: label.leagueName },
+      });
+    }
     return apiResponse.sendResponse(
       res,
       200,

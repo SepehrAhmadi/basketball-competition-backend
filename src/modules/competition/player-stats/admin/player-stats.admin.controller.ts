@@ -3,7 +3,11 @@ import { messages } from "../../../../language/message.ts";
 import apiResponse from "../../../../utils/apiResponse.ts";
 import playerStatsAdminService from "./player-stats.admin.service.ts";
 import type { StatCounters, StatEventType } from "../lib/stats.rules.ts";
-import { notifyAdminEvent } from "../../../notifications/lib/notification.dispatcher.ts";
+import {
+  notifyAdminEvent,
+  notifyUserEvent,
+} from "../../../notifications/lib/notification.dispatcher.ts";
+import { getGameAudienceUserIds } from "../../../notifications/lib/notification.recipients.ts";
 
 async function get(req: Request, res: Response, next: NextFunction) {
   try {
@@ -132,6 +136,36 @@ async function finish(req: Request, res: Response, next: NextFunction) {
         awayScore: data.game.awayScore ?? 0,
       },
     });
+    const { participantUserIds, groupMateUserIds } =
+      await getGameAudienceUserIds({
+        homeLeagueTeamId: data.game.homeTeam.leagueTeamId,
+        awayLeagueTeamId: data.game.awayTeam.leagueTeamId,
+        groupId: data.game.group?.id ?? null,
+      });
+    const baseFinishedParams = {
+      homeTeam: data.game.homeTeam.team.name,
+      awayTeam: data.game.awayTeam.team.name,
+      homeScore: data.game.homeScore ?? 0,
+      awayScore: data.game.awayScore ?? 0,
+    };
+    if (participantUserIds.length > 0) {
+      await notifyUserEvent("game.finished", {
+        recipientUserIds: participantUserIds,
+        actorUserId: req.userId,
+        entityId: gameId,
+        metadata: { editionId, gameId },
+        params: { ...baseFinishedParams, isGroupMate: false },
+      });
+    }
+    if (groupMateUserIds.length > 0) {
+      await notifyUserEvent("game.finished", {
+        recipientUserIds: groupMateUserIds,
+        actorUserId: req.userId,
+        entityId: gameId,
+        metadata: { editionId, gameId },
+        params: { ...baseFinishedParams, isGroupMate: true },
+      });
+    }
     return apiResponse.sendResponse(
       res,
       200,
