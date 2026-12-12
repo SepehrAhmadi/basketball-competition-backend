@@ -116,7 +116,7 @@ export const PERMISSION_CATALOG = [
       { code: "games.view", label: "مشاهده بازی‌ها" },
       { code: "games.create", label: "ایجاد بازی" },
       { code: "games.update", label: "ویرایش بازی" },
-      { code: "games.result", label: "ثبت نتیجه بازی" },
+      { code: "games.result", label: "ثبت نتیجه و آمار بازی" },
       { code: "games.delete", label: "حذف بازی" },
     ],
   },

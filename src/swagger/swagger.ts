@@ -24,6 +24,8 @@ import "../modules/competition/groups/groups.docs.ts";
 import "../modules/competition/groups/admin/groups.admin.docs.ts";
 import "../modules/competition/games/games.docs.ts";
 import "../modules/competition/games/admin/games.admin.docs.ts";
+import "../modules/competition/player-stats/player-stats.docs.ts";
+import "../modules/competition/player-stats/admin/player-stats.admin.docs.ts";
 import "../modules/competition/brackets/brackets.docs.ts";
 import "../modules/competition/brackets/admin/brackets.admin.docs.ts";
 import "../modules/shared/dropdowns/dropdowns.docs.ts";
@@ -34,6 +36,7 @@ import "../modules/shared/dropdowns/static/league-statuses/league-statuses.docs.
 import "../modules/shared/dropdowns/static/league-formats/league-formats.docs.ts";
 import "../modules/shared/dropdowns/static/group-round-types/group-round-types.docs.ts";
 import "../modules/shared/dropdowns/static/game-statuses/game-statuses.docs.ts";
+import "../modules/shared/dropdowns/static/game-event-types/game-event-types.docs.ts";
 import "../modules/shared/dropdowns/dropdowns.public.docs.ts";
 
 const generator = new OpenApiGeneratorV3(registry.definitions);
