@@ -56,4 +56,21 @@ export function tehranDayStart(now: Date = new Date()): Date {
   return new Date(`${todayInTehran(now)}T00:00:00Z`);
 }
 
+/**
+ * Converts a Jalali YYYY/MM/DD string into a UTC Date representing the
+ * start (00:00:00.000) or end (23:59:59.999) of that day in Asia/Tehran.
+ */
+export function jalaliDateToTehranBoundary(
+  value: string,
+  boundary: "start" | "end",
+): Date {
+  const noonUtc = jalaliToGregorian(value);
+  const isoDate = noonUtc.toISOString().slice(0, 10);
+  return new Date(
+    boundary === "start"
+      ? `${isoDate}T00:00:00.000+03:30`
+      : `${isoDate}T23:59:59.999+03:30`,
+  );
+}
+
 

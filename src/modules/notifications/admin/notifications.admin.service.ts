@@ -3,6 +3,7 @@ import AppError from "../../../utils/appError.ts";
 import { messages } from "../../../language/message.ts";
 import { expandPermissions } from "../../../shared/permissions.ts";
 import type { Prisma } from "../../../prisma/generated/prisma/client.ts";
+import { jalaliDateToTehranBoundary } from "../../../utils/date.util.ts";
 import { toNotificationPayload } from "../lib/notification.mapper.ts";
 import type { ListNotificationsQuery } from "../notifications.validation.ts";
 
@@ -59,11 +60,33 @@ async function listAdminNotifications(
     };
   }
 
-  const unreadWhere: Prisma.NotificationWhereInput = {
+  const createdAtFilter: Prisma.DateTimeFilter = {
+    ...(baseWhere.createdAt && typeof baseWhere.createdAt === "object"
+      ? (baseWhere.createdAt as Prisma.DateTimeFilter)
+      : {}),
+  };
+  if (query.fromDate) {
+    const start = jalaliDateToTehranBoundary(query.fromDate, "start");
+    if (!createdAtFilter.gte || start > new Date(createdAtFilter.gte)) {
+      createdAtFilter.gte = start;
+    }
+  }
+  if (query.toDate) {
+    createdAtFilter.lte = jalaliDateToTehranBoundary(query.toDate, "end");
+  }
+
+  const scopedWhere: Prisma.NotificationWhereInput = {
     ...baseWhere,
+    ...(Object.keys(createdAtFilter).length > 0
+      ? { createdAt: createdAtFilter }
+      : {}),
+  };
+
+  const unreadWhere: Prisma.NotificationWhereInput = {
+    ...scopedWhere,
     reads: { none: { userId } },
   };
-  const listWhere = query.unreadOnly ? unreadWhere : baseWhere;
+  const listWhere = query.unreadOnly ? unreadWhere : scopedWhere;
 
   const [rows, total, unreadCount] = await prisma.$transaction([
     prisma.notification.findMany({

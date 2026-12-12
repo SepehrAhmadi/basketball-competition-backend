@@ -608,7 +608,15 @@ export const USER_NOTIFICATION_TEMPLATES = {
     entityType: "USER",
     render: (_p?: Record<string, never>) => ({
       title: "پروفایل شما به‌روزرسانی شد",
-      message: "اطلاعات حساب کاربری شما توسط مدیریت ویرایش شد.",
+      message: "اطلاعات حساب کاربری شما با موفقیت ویرایش شد.",
+    }),
+  },
+  "user.password_changed": {
+    action: "password_reset" as const,
+    entityType: "USER",
+    render: (_p?: Record<string, never>) => ({
+      title: "رمز عبور شما تغییر کرد",
+      message: "رمز عبور حساب کاربری شما با موفقیت تغییر یافت.",
     }),
   },
   "user.password_reset": {
