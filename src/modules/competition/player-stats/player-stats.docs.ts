@@ -106,6 +106,7 @@ export const boxScoreRowSchema = z
     fg2Pct: z.number().nullable().openapi({ example: 57.1 }),
     fg3Pct: z.number().nullable().openapi({ example: 50 }),
     ftPct: z.number().nullable().openapi({ example: 100 }),
+    eff: z.number().openapi({ example: 22 }),
   })
   .openapi("BoxScoreRow");
 
@@ -132,6 +133,7 @@ export const teamStatTotalsSchema = z
     fg2Pct: z.number().nullable(),
     fg3Pct: z.number().nullable(),
     ftPct: z.number().nullable(),
+    eff: z.number(),
     currentPeriodFouls: z.number().nullable(),
   })
   .openapi("TeamStatTotals");

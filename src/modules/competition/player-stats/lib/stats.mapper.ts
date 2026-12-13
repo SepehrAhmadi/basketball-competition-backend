@@ -1,4 +1,4 @@
-import getPublicFileUrl from "../../../../utils/getFileUrl.ts";
+﻿import getPublicFileUrl from "../../../../utils/getFileUrl.ts";
 import type { GameEvent, PlayerGameStat } from "../../../../prisma/generated/prisma/client.ts";
 import type { GameResultType, GameStatus } from "../../../../prisma/generated/prisma/enums.ts";
 import type { CompetitionEdition } from "../../lib/competition.access.ts";
@@ -257,7 +257,7 @@ export function toAdminScoresheet(input: {
 
   const recentEvents = [...input.events]
     .reverse()
-    .slice(0, 30)
+    .slice(0, 50)
     .map((ev) => {
       const member = core.playerByMember.get(ev.leagueTeamMemberId);
       return {

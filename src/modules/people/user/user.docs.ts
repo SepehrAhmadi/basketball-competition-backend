@@ -12,7 +12,9 @@ import {
   updateProfileSchema,
   changePasswordSchema,
   searchUsersQuerySchema,
+  myGamesQuerySchema,
 } from "./user.validation.ts";
+import { crossLeagueGameSchema } from "../../competition/games/games.schedule.docs.ts";
 
 const roleEnum = z.enum(["COACH", "PLAYER", "REFEREE"]).openapi("Role");
 
@@ -359,6 +361,43 @@ registry.registerPath({
         "application/json": {
           schema: successResponseSchema(searchUsersResponseSchema, {
             messageExample: "Users found",
+          }),
+        },
+      },
+    },
+    "401": {
+      description: "Missing or invalid access token",
+      content: {
+        "application/json": { schema: unauthorizedError },
+      },
+    },
+  },
+});
+
+// ---- My games ----
+
+const myGamesResponseSchema = z.object({
+  upcoming: z.array(crossLeagueGameSchema),
+  results: paginatedResponseSchema(crossLeagueGameSchema),
+});
+
+registry.registerPath({
+  method: "get",
+  path: "/users/me/games",
+  tags: ["Users"],
+  summary: "List authenticated user's upcoming and past games",
+  description:
+    "Returns live and upcoming games (for the slider) plus paginated finished results across leagues where the user is an active team member or organization manager.",
+  request: {
+    query: myGamesQuerySchema,
+  },
+  responses: {
+    "200": {
+      description: "User games fetched",
+      content: {
+        "application/json": {
+          schema: successResponseSchema(myGamesResponseSchema, {
+            messageExample: messages.success.game.myList,
           }),
         },
       },

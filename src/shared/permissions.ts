@@ -129,6 +129,13 @@ export const PERMISSION_CATALOG = [
       { code: "brackets.delete", label: "حذف براکت" },
     ],
   },
+  {
+    title: "گزارشات",
+    permissions: [
+      { code: "reports.view", label: "مشاهده گزارش‌ها" },
+      { code: "reports.audit.view", label: "مشاهده گزارش عملیاتی و سلامت داده‌ها" },
+    ],
+  },
 ] as const;
 
 // Union of the exact code literals — derived from the catalog itself (NOT from

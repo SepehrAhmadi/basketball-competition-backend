@@ -4,7 +4,11 @@ import type {
   GameStatus,
   LeagueStatus,
 } from "../../../../prisma/generated/prisma/enums.ts";
-import type { GameRow, GameTeamRow } from "./games.queries.ts";
+import type {
+  CrossLeagueGameRow,
+  GameRow,
+  GameTeamRow,
+} from "./games.queries.ts";
 import { buildGameLocks, buildGameWarnings } from "./games.advisories.ts";
 import {
   evaluateGameActions,
@@ -142,3 +146,97 @@ export function toAdminGameItem(row: GameRow, ctx: AdminGameContext) {
 }
 
 export type AdminGameItem = ReturnType<typeof toAdminGameItem>;
+
+export interface MinimalGameTeamItem {
+  leagueTeamId: number;
+  teamId: number;
+  name: string;
+  logoUrl: string | null;
+}
+
+export interface MinimalGameLeagueInfo {
+  seriesId: number;
+  seriesName: string;
+  editionId: number;
+  ageCategory: { id: number; name: string };
+  season: { id: number; name: string };
+}
+
+export interface MinimalGameItem {
+  id: number;
+  leagueEditionId: number;
+  status: string;
+  resultType: string | null;
+  scheduledDate: string | null;
+  scheduledTime: string | null;
+  currentPeriod: number | null;
+  homeScore: number | null;
+  awayScore: number | null;
+  winnerLeagueTeamId: number | null;
+  homeTeam: MinimalGameTeamItem;
+  awayTeam: MinimalGameTeamItem;
+  league: MinimalGameLeagueInfo;
+}
+
+function toMinimalGameTeam(row: GameTeamRow): MinimalGameTeamItem {
+  return {
+    leagueTeamId: row.id,
+    teamId: row.team.id,
+    name: row.team.name,
+    logoUrl: getPublicFileUrl(row.team.logoUrl, process.env.BASE_URL),
+  };
+}
+
+function toCrossLeagueInfo(row: CrossLeagueGameRow) {
+  return {
+    seriesId: row.leagueEdition.series.id,
+    seriesName: row.leagueEdition.series.name,
+    editionId: row.leagueEdition.id,
+    ageCategory: row.leagueEdition.series.ageCategory,
+    season: row.leagueEdition.ageCategoryCutoff.season,
+  };
+}
+
+export function toMinimalGameItem(row: CrossLeagueGameRow): MinimalGameItem {
+  return {
+    id: row.id,
+    leagueEditionId: row.leagueEditionId,
+    status: row.status,
+    resultType: row.resultType,
+    scheduledDate: gregorianToJalali(row.scheduledDate),
+    scheduledTime: row.scheduledTime,
+    currentPeriod: row.currentPeriod,
+    homeScore: row.homeScore,
+    awayScore: row.awayScore,
+    winnerLeagueTeamId: winnerOf(row),
+    homeTeam: toMinimalGameTeam(row.homeTeam),
+    awayTeam: toMinimalGameTeam(row.awayTeam),
+    league: toCrossLeagueInfo(row),
+  };
+}
+
+export interface CrossLeagueGameItem extends PublicGameItem {
+  league: MinimalGameLeagueInfo & {
+    seriesLogoUrl: string | null;
+    editionStatus: string;
+  };
+}
+
+export function toCrossLeagueGameItem(
+  row: CrossLeagueGameRow,
+): CrossLeagueGameItem {
+  const base = toPublicGameItem(row, {
+    includeTeamStatus: row.leagueEdition.status === "FINISHED",
+  });
+  return {
+    ...base,
+    league: {
+      ...toCrossLeagueInfo(row),
+      seriesLogoUrl: getPublicFileUrl(
+        row.leagueEdition.series.logoUrl,
+        process.env.BASE_URL,
+      ),
+      editionStatus: row.leagueEdition.status,
+    },
+  };
+}

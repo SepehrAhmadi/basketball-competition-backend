@@ -9,6 +9,7 @@ import type {
   UpdateProfileInput,
 } from "./user.types.ts";
 import { notifyUserEvent } from "../../notifications/lib/notification.dispatcher.ts";
+import type { MyGamesQuery } from "./user.validation.ts";
 
 const isProd = process.env.NODE_ENV === "production";
 
@@ -123,6 +124,25 @@ async function searchUsers(req: Request, res: Response, next: NextFunction) {
   }
 }
 
+async function getMyGames(req: Request, res: Response, next: NextFunction) {
+  try {
+    const query = (req.validatedQuery ?? req.query) as MyGamesQuery;
+    const data = await userService.getMyGames(
+      req.userId as number,
+      req.actor!,
+      query,
+    );
+    return apiResponse.sendResponse(
+      res,
+      200,
+      messages.success.game.myList,
+      data,
+    );
+  } catch (err) {
+    next(err);
+  }
+}
+
 export default {
   getMe,
   updateMe,
@@ -131,4 +151,5 @@ export default {
   changePassword,
   deleteMe,
   searchUsers,
+  getMyGames,
 };
