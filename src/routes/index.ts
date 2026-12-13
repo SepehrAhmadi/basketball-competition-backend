@@ -26,6 +26,7 @@ import formatAdminRoutes from "../modules/competition/format/admin/format.admin.
 import groupsRoutes from "../modules/competition/groups/groups.routes.ts";
 import groupsAdminRoutes from "../modules/competition/groups/admin/groups.admin.routes.ts";
 import gamesRoutes from "../modules/competition/games/games.routes.ts";
+import gamesScheduleRoutes from "../modules/competition/games/games.schedule.routes.ts";
 import gamesAdminRoutes from "../modules/competition/games/admin/games.admin.routes.ts";
 import playerStatsRoutes from "../modules/competition/player-stats/player-stats.routes.ts";
 import playerStatsAdminRoutes from "../modules/competition/player-stats/admin/player-stats.admin.routes.ts";
@@ -33,6 +34,11 @@ import bracketsRoutes from "../modules/competition/brackets/brackets.routes.ts";
 import bracketsAdminRoutes from "../modules/competition/brackets/admin/brackets.admin.routes.ts";
 import notificationsRoutes from "../modules/notifications/notifications.routes.ts";
 import notificationsAdminRoutes from "../modules/notifications/admin/notifications.admin.routes.ts";
+import homeRoutes from "../modules/home/home.routes.ts";
+import directoryRoutes from "../modules/directory/directory.routes.ts";
+import organizationsPublicRoutes from "../modules/organizations/public/organizations.public.routes.ts";
+import teamsPublicRoutes from "../modules/teams/public/teams.public.routes.ts";
+import usersPublicRoutes from "../modules/people/user/public/users.public.routes.ts";
 
 const router = Router();
 
@@ -69,5 +75,11 @@ router.use("/admin/league-editions/:editionId/bracket", bracketsAdminRoutes);
 router.use("/admin/league-editions", leagueEditionsAdminRoutes);
 router.use("/notifications", notificationsRoutes);
 router.use("/admin/notifications", notificationsAdminRoutes);
+router.use("/home", homeRoutes);
+router.use("/directory", directoryRoutes);
+router.use("/games", gamesScheduleRoutes);
+router.use("/public/organizations", organizationsPublicRoutes);
+router.use("/public/teams", teamsPublicRoutes);
+router.use("/public/users", usersPublicRoutes);
 
 export default router;
