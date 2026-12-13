@@ -1,6 +1,7 @@
 import { Router } from "express";
 import validate from "../../../middleware/validate.ts";
 import verifyJWT from "../../../middleware/auth/verifyJWT.middleware.ts";
+import { attachActor } from "../../../middleware/auth/attachActor.middleware.ts";
 import createUploader from "../../../middleware/upload/createUploader.ts";
 import uploadConfig from "../../../config/upload.config.ts";
 import userValidation from "./user.validation.ts";
@@ -17,6 +18,13 @@ const avatarUpload = createUploader({
 });
 
 router.get("/me", userController.getMe);
+
+router.get(
+  "/me/games",
+  attachActor,
+  validate(userValidation.myGamesQuerySchema, "query"),
+  userController.getMyGames,
+);
 
 router.patch(
   "/me",

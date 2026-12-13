@@ -41,6 +41,56 @@ export const gameInclude = {
 
 export type GameRow = Prisma.GameGetPayload<{ include: typeof gameInclude }>;
 
+export const publicCrossLeagueGameWhere: Prisma.GameWhereInput = {
+  leagueEdition: {
+    status: { not: "INACTIVE" },
+    series: { status: "ACTIVE" },
+  },
+  OR: [
+    { bracketSeriesId: null },
+    { bracketSeries: { bracket: { status: "PUBLISHED" } } },
+  ],
+};
+
+export const crossLeagueGameInclude = {
+  ...gameInclude,
+  leagueEdition: {
+    select: {
+      id: true,
+      status: true,
+      series: {
+        select: {
+          id: true,
+          name: true,
+          logoUrl: true,
+          ageCategory: { select: { id: true, name: true } },
+        },
+      },
+      ageCategoryCutoff: {
+        select: {
+          season: { select: { id: true, name: true } },
+        },
+      },
+    },
+  },
+} satisfies Prisma.GameInclude;
+
+export type CrossLeagueGameRow = Prisma.GameGetPayload<{
+  include: typeof crossLeagueGameInclude;
+}>;
+
+export const upcomingGamesOrderBy: Prisma.GameOrderByWithRelationInput[] = [
+  { scheduledDate: { sort: "asc", nulls: "last" } },
+  { scheduledTime: { sort: "asc", nulls: "last" } },
+  { id: "asc" },
+];
+
+export const recentResultsOrderBy: Prisma.GameOrderByWithRelationInput[] = [
+  { scheduledDate: { sort: "desc", nulls: "last" } },
+  { scheduledTime: { sort: "desc", nulls: "last" } },
+  { id: "desc" },
+];
+
 export interface GamesListQuery {
   page: number;
   pageSize: number;

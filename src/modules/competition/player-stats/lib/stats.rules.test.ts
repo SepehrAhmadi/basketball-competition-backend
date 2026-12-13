@@ -3,14 +3,17 @@ import assert from "node:assert/strict";
 import {
   computeAge,
   computeDerivedStats,
+  computeEfficiency,
   computePoints,
   computeQuarterScores,
   computeTeamTotals,
+  didPlayerAppear,
   evaluateLiveLock,
   evaluateScoreMismatch,
   evaluateStatsLock,
   formatPeriodLabel,
   getEventDelta,
+  hasNonZeroStats,
   ZERO_STAT_COUNTERS,
 } from "./stats.rules.ts";
 
@@ -191,5 +194,94 @@ describe("stats.rules", () => {
     const birth = new Date("2003-08-15T12:00:00.000Z");
     assert.equal(computeAge(birth, new Date("2026-08-14T12:00:00.000Z")), 22);
     assert.equal(computeAge(birth, new Date("2026-08-15T12:00:00.000Z")), 23);
+  });
+
+  it("computes efficiency (EFF) for positive, zero, and negative lines and team totals", () => {
+    const positiveLine = {
+      ...ZERO_STAT_COUNTERS,
+      fg2m: 4,
+      fg2a: 7,
+      fg3m: 3,
+      fg3a: 6,
+      ftm: 1,
+      fta: 2,
+      orb: 1,
+      drb: 4,
+      ast: 4,
+      stl: 2,
+      blk: 1,
+      tov: 2,
+    };
+    assert.equal(computeEfficiency(positiveLine), 21);
+    assert.equal(computeDerivedStats(positiveLine).eff, 21);
+
+    assert.equal(computeEfficiency(ZERO_STAT_COUNTERS), 0);
+    assert.equal(computeDerivedStats(ZERO_STAT_COUNTERS).eff, 0);
+
+    const negativeLine = {
+      ...ZERO_STAT_COUNTERS,
+      fg2m: 1,
+      fg2a: 6,
+      ftm: 0,
+      fta: 2,
+      tov: 3,
+    };
+    assert.equal(computeEfficiency(negativeLine), -8);
+
+    const totals = computeTeamTotals([positiveLine, negativeLine], 2);
+    assert.equal(totals.eff, 13);
+  });
+
+  it("evaluates non-zero stats and player appearance rules for GP", () => {
+    assert.equal(hasNonZeroStats(ZERO_STAT_COUNTERS), false);
+    assert.equal(
+      didPlayerAppear({
+        isStarter: false,
+        stats: ZERO_STAT_COUNTERS,
+        hasSubInEvent: false,
+      }),
+      false,
+    );
+    assert.equal(
+      didPlayerAppear({
+        isStarter: true,
+        stats: ZERO_STAT_COUNTERS,
+        hasSubInEvent: false,
+      }),
+      true,
+    );
+    assert.equal(
+      didPlayerAppear({
+        isStarter: false,
+        stats: ZERO_STAT_COUNTERS,
+        hasSubInEvent: true,
+      }),
+      true,
+    );
+    assert.equal(
+      hasNonZeroStats({ ...ZERO_STAT_COUNTERS, drb: 1 }),
+      true,
+    );
+    assert.equal(
+      didPlayerAppear({
+        isStarter: false,
+        stats: { ...ZERO_STAT_COUNTERS, stl: 1 },
+      }),
+      true,
+    );
+    assert.equal(
+      didPlayerAppear({
+        isStarter: false,
+        stats: { ...ZERO_STAT_COUNTERS, pf: 1 },
+      }),
+      true,
+    );
+    assert.equal(
+      didPlayerAppear({
+        isStarter: false,
+        stats: { ...ZERO_STAT_COUNTERS, fg3a: 1 },
+      }),
+      true,
+    );
   });
 });

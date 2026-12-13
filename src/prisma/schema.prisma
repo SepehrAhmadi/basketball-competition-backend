@@ -227,6 +227,7 @@ model Organization {
   teams    Team[]
   teamSeasonMembers TeamSeasonMember[]
 
+  @@index([status, name])
   @@map("organizations")
 }
 
@@ -296,6 +297,8 @@ model Team {
   leagueTeams  LeagueTeam[]
 
   @@index([ageCategoryId])
+  @@index([organizationId, status])
+  @@index([status, name])
   @@map("teams")
 }
 
@@ -364,6 +367,7 @@ model TeamSeasonMember {
   @@unique([teamId, seasonId, userId, role])
   @@unique([teamId, seasonId, jerseyNumber])
   @@index([organizationId, userId])
+  @@index([userId, status])
   @@map("team_season_members")
 }
 
@@ -462,6 +466,7 @@ model LeagueTeam {
   gameEvents           GameEvent[]
 
   @@unique([leagueEditionId, teamId])
+  @@index([teamId])
   @@map("league_teams")
 }
 
@@ -585,6 +590,8 @@ model Game {
   @@index([bracketSeriesId])
   @@index([homeLeagueTeamId])
   @@index([awayLeagueTeamId])
+  @@index([status, scheduledDate, scheduledTime])
+  @@index([leagueEditionId, status, scheduledDate])
   @@map("games")
 }
 
@@ -619,6 +626,7 @@ model PlayerGameStat {
   @@unique([gameId, leagueTeamMemberId])
   @@index([gameId, leagueTeamId])
   @@index([leagueTeamMemberId])
+  @@index([leagueTeamId, gameId])
   @@map("player_game_stats")
 }
 

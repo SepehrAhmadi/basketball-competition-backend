@@ -28,6 +28,16 @@ import {
 } from "../../teams/lib/team.age.ts";
 import { LEAGUE_STATUSES_BLOCKING_TEAM_DELETE } from "../../leagues/editions/lib/league-edition.rules.ts";
 import { makeAdvisory, type Advisory } from "../../../shared/advisory.ts";
+import type { Actor } from "../../../authz/actor.ts";
+import { myLeagueTeamConditions } from "../../leagues/editions/lib/league-edition.my-scope.ts";
+import {
+  crossLeagueGameInclude,
+  publicCrossLeagueGameWhere,
+  recentResultsOrderBy,
+  upcomingGamesOrderBy,
+} from "../../competition/games/lib/games.queries.ts";
+import { toCrossLeagueGameItem } from "../../competition/games/lib/games.mapper.ts";
+import type { MyGamesQuery } from "./user.validation.ts";
 
 const AVATAR_URL_PREFIX = "/uploads/avatars/";
 
@@ -502,6 +512,101 @@ async function searchUsers(searchQuery: SearchUsersQuery) {
   };
 }
 
+async function getMyGames(
+  userId: number,
+  actor: Actor,
+  query: MyGamesQuery,
+) {
+  const myTeams = await prisma.leagueTeam.findMany({
+    where: myLeagueTeamConditions(userId, actor),
+    select: { id: true },
+  });
+  const myLeagueTeamIds = myTeams.map((t) => t.id);
+
+  if (myLeagueTeamIds.length === 0) {
+    return {
+      upcoming: [],
+      results: {
+        items: [],
+        total: 0,
+        page: query.page,
+        pageSize: query.pageSize,
+      },
+    };
+  }
+
+  const filters: Prisma.GameWhereInput[] = [
+    publicCrossLeagueGameWhere,
+    {
+      OR: [
+        { homeLeagueTeamId: { in: myLeagueTeamIds } },
+        { awayLeagueTeamId: { in: myLeagueTeamIds } },
+      ],
+    },
+  ];
+  if (query.editionId !== undefined) {
+    filters.push({ leagueEditionId: query.editionId });
+  }
+  if (
+    query.seriesId !== undefined ||
+    query.ageCategoryId !== undefined ||
+    query.seasonId !== undefined
+  ) {
+    filters.push({
+      leagueEdition: {
+        ...(query.seriesId !== undefined ? { seriesId: query.seriesId } : {}),
+        ...(query.ageCategoryId !== undefined
+          ? { series: { ageCategoryId: query.ageCategoryId } }
+          : {}),
+        ...(query.seasonId !== undefined
+          ? { ageCategoryCutoff: { seasonId: query.seasonId } }
+          : {}),
+      },
+    });
+  }
+
+  const baseWhere: Prisma.GameWhereInput = { AND: filters };
+  const resultsWhere: Prisma.GameWhereInput = {
+    AND: [baseWhere, { status: "FINISHED" }],
+  };
+
+  const [liveRows, scheduledRows, resultRows, resultsTotal] =
+    await prisma.$transaction([
+      prisma.game.findMany({
+        where: { AND: [baseWhere, { status: "LIVE" }] },
+        orderBy: upcomingGamesOrderBy,
+        take: 10,
+        include: crossLeagueGameInclude,
+      }),
+      prisma.game.findMany({
+        where: { AND: [baseWhere, { status: "SCHEDULED" }] },
+        orderBy: upcomingGamesOrderBy,
+        take: 20,
+        include: crossLeagueGameInclude,
+      }),
+      prisma.game.findMany({
+        where: resultsWhere,
+        orderBy: recentResultsOrderBy,
+        skip: (query.page - 1) * query.pageSize,
+        take: query.pageSize,
+        include: crossLeagueGameInclude,
+      }),
+      prisma.game.count({ where: resultsWhere }),
+    ]);
+
+  const upcomingRows = [...liveRows, ...scheduledRows].slice(0, 20);
+
+  return {
+    upcoming: upcomingRows.map(toCrossLeagueGameItem),
+    results: {
+      items: resultRows.map(toCrossLeagueGameItem),
+      total: resultsTotal,
+      page: query.page,
+      pageSize: query.pageSize,
+    },
+  };
+}
+
 export default {
   getOwnProfile,
   updateOwnProfile,
@@ -511,4 +616,5 @@ export default {
   deleteOwnAccount,
   searchUsers,
   getUserById,
+  getMyGames,
 };

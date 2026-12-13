@@ -92,8 +92,18 @@ export const searchUsersQuerySchema = paginationQuerySchema.extend({
     .optional(),
 });
 
+export const myGamesQuerySchema = paginationQuerySchema.extend({
+  seasonId: z.coerce.number().int().positive().optional(),
+  ageCategoryId: z.coerce.number().int().positive().optional(),
+  seriesId: z.coerce.number().int().positive().optional(),
+  editionId: z.coerce.number().int().positive().optional(),
+});
+
+export type MyGamesQuery = z.infer<typeof myGamesQuerySchema>;
+
 export default {
   updateProfileSchema,
   changePasswordSchema,
   searchUsersQuerySchema,
+  myGamesQuerySchema,
 };
