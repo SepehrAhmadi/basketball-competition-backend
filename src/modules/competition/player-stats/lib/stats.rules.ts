@@ -104,6 +104,51 @@ export function computePct(made: number, attempted: number): number | null {
   return Math.round((made / attempted) * 1000) / 10;
 }
 
+export function computeEfficiency(raw: StatCounters): number {
+  const points = computePoints(raw);
+  const fgm = raw.fg2m + raw.fg3m;
+  const fga = raw.fg2a + raw.fg3a;
+  const trb = raw.orb + raw.drb;
+  return (
+    points +
+    trb +
+    raw.ast +
+    raw.stl +
+    raw.blk -
+    (fga - fgm + (raw.fta - raw.ftm) + raw.tov)
+  );
+}
+
+export function hasNonZeroStats(raw: StatCounters): boolean {
+  return (
+    raw.fg2m > 0 ||
+    raw.fg2a > 0 ||
+    raw.fg3m > 0 ||
+    raw.fg3a > 0 ||
+    raw.ftm > 0 ||
+    raw.fta > 0 ||
+    raw.orb > 0 ||
+    raw.drb > 0 ||
+    raw.ast > 0 ||
+    raw.stl > 0 ||
+    raw.blk > 0 ||
+    raw.tov > 0 ||
+    raw.pf > 0
+  );
+}
+
+export function didPlayerAppear(input: {
+  isStarter: boolean;
+  stats: StatCounters;
+  hasSubInEvent?: boolean;
+}): boolean {
+  return (
+    input.isStarter ||
+    Boolean(input.hasSubInEvent) ||
+    hasNonZeroStats(input.stats)
+  );
+}
+
 export function computeDerivedStats(raw: StatCounters) {
   const points = computePoints(raw);
   const fgm = raw.fg2m + raw.fg3m;
@@ -119,6 +164,7 @@ export function computeDerivedStats(raw: StatCounters) {
     fg2Pct: computePct(raw.fg2m, raw.fg2a),
     fg3Pct: computePct(raw.fg3m, raw.fg3a),
     ftPct: computePct(raw.ftm, raw.fta),
+    eff: computeEfficiency(raw),
   };
 }
 
