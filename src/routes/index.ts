@@ -39,6 +39,8 @@ import directoryRoutes from "../modules/directory/directory.routes.ts";
 import organizationsPublicRoutes from "../modules/organizations/public/organizations.public.routes.ts";
 import teamsPublicRoutes from "../modules/teams/public/teams.public.routes.ts";
 import usersPublicRoutes from "../modules/people/user/public/users.public.routes.ts";
+import reportsRoutes from "../modules/reports/reports.routes.ts";
+import reportsAdminRoutes from "../modules/reports/admin/reports.admin.routes.ts";
 
 const router = Router();
 
@@ -81,5 +83,7 @@ router.use("/games", gamesScheduleRoutes);
 router.use("/public/organizations", organizationsPublicRoutes);
 router.use("/public/teams", teamsPublicRoutes);
 router.use("/public/users", usersPublicRoutes);
+router.use("/reports", reportsRoutes);
+router.use("/admin/reports", reportsAdminRoutes);
 
 export default router;

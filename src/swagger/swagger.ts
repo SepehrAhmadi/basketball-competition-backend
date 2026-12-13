@@ -36,6 +36,8 @@ import "../modules/organizations/public/organizations.public.docs.ts";
 import "../modules/teams/public/teams.public.docs.ts";
 import "../modules/people/user/public/users.public.docs.ts";
 import "../modules/home/home.docs.ts";
+import "../modules/reports/reports.docs.ts";
+import "../modules/reports/admin/reports.admin.docs.ts";
 import "../modules/shared/dropdowns/dropdowns.docs.ts";
 import "../modules/shared/dropdowns/static/roles/roles.docs.ts";
 import "../modules/shared/dropdowns/static/coach-degrees/coach-degrees.docs.ts";

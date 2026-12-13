@@ -19,12 +19,19 @@ import type {
   HomeTopLeadersResult,
   PlayerAggregateStats,
   PlayerGameLogItem,
+  PlayerLeaderItem,
+  PublicPlayerLeaderMetric,
+  PublicTeamLeaderMetric,
+  RecordsReportResult,
   ReportScopeFilter,
+  SingleGameMatchRecord,
+  SingleGamePlayerRecord,
   SingleTeamStatsResult,
+  TeamLeaderItem,
   TeamTopPlayerHighlight,
 } from "./reports.types.ts";
 
-const PUBLIC_GAME_SQL = Prisma.sql`
+export const PUBLIC_GAME_SQL = Prisma.sql`
   le.status <> 'INACTIVE'
   AND ls.status = 'ACTIVE'
   AND (
@@ -38,7 +45,7 @@ const PUBLIC_GAME_SQL = Prisma.sql`
   )
 `;
 
-const PLAYER_APPEARED_SQL = Prisma.sql`(
+export const PLAYER_APPEARED_SQL = Prisma.sql`(
   pgs.is_starter = 1
   OR (
     pgs.fg2m + pgs.fg2a + pgs.fg3m + pgs.fg3a + pgs.ftm + pgs.fta +
@@ -53,12 +60,16 @@ const PLAYER_APPEARED_SQL = Prisma.sql`(
   )
 )`;
 
-const EFF_ROW_EXPR = Prisma.sql`(
+export const EFF_ROW_EXPR = Prisma.sql`(
   (pgs.points + pgs.orb + pgs.drb + pgs.ast + pgs.stl + pgs.blk) -
   (((pgs.fg2a + pgs.fg3a) - (pgs.fg2m + pgs.fg3m)) + (pgs.fta - pgs.ftm) + pgs.tov)
 )`;
 
-function buildScopeSql(scope: ReportScopeFilter): Prisma.Sql {
+export function escapeLike(term: string): string {
+  return `%${term.replace(/[|%_]/g, "|$&")}%`;
+}
+
+export function buildScopeSql(scope: ReportScopeFilter): Prisma.Sql {
   const clauses: Prisma.Sql[] = [];
   if (scope.seasonId !== undefined) {
     clauses.push(Prisma.sql`AND acc.season_id = ${scope.seasonId}`);
@@ -204,7 +215,7 @@ export async function queryPlayerAvailableScopes(
   return toAvailableScopes(mapRawEditions(rows));
 }
 
-interface RawStatTotalsRow {
+export interface RawStatTotalsRow {
   gamesPlayed: bigint | number;
   gamesStarted?: bigint | number;
   fg2m: bigint | number | null;
@@ -222,7 +233,7 @@ interface RawStatTotalsRow {
   pf: bigint | number | null;
 }
 
-function rowToCounters(row?: RawStatTotalsRow): StatCounters {
+export function rowToCounters(row?: RawStatTotalsRow): StatCounters {
   if (!row) return { ...ZERO_STAT_COUNTERS };
   return {
     fg2m: Number(row.fg2m ?? 0),
@@ -832,5 +843,844 @@ export async function queryHomeTopLeaders(
     topScorer: byCategory.get("PPG") ?? null,
     topRebounder: byCategory.get("RPG") ?? null,
     topAssister: byCategory.get("APG") ?? null,
+  };
+}
+
+interface RawPublicPlayerLeaderRow extends RawStatTotalsRow {
+  userId: number;
+  fullName: string;
+  rawPhoto: string | null;
+}
+
+const PLAYER_LEADER_ORDER_SQL: Record<PublicPlayerLeaderMetric, Prisma.Sql> = {
+  eff: Prisma.sql`(SUM(${EFF_ROW_EXPR}) / COUNT(DISTINCT pgs.game_id)) DESC, gp DESC, u.id ASC`,
+  ppg: Prisma.sql`(SUM(pgs.points) / COUNT(DISTINCT pgs.game_id)) DESC, gp DESC, u.id ASC`,
+  rpg: Prisma.sql`(SUM(pgs.orb + pgs.drb) / COUNT(DISTINCT pgs.game_id)) DESC, gp DESC, u.id ASC`,
+  apg: Prisma.sql`(SUM(pgs.ast) / COUNT(DISTINCT pgs.game_id)) DESC, gp DESC, u.id ASC`,
+  spg: Prisma.sql`(SUM(pgs.stl) / COUNT(DISTINCT pgs.game_id)) DESC, gp DESC, u.id ASC`,
+  bpg: Prisma.sql`(SUM(pgs.blk) / COUNT(DISTINCT pgs.game_id)) DESC, gp DESC, u.id ASC`,
+  fgPct: Prisma.sql`((SUM(pgs.fg2m) + SUM(pgs.fg3m)) / NULLIF(SUM(pgs.fg2a) + SUM(pgs.fg3a), 0)) DESC, (SUM(pgs.fg2a) + SUM(pgs.fg3a)) DESC, gp DESC, u.id ASC`,
+  fg3Pct: Prisma.sql`(SUM(pgs.fg3m) / NULLIF(SUM(pgs.fg3a), 0)) DESC, SUM(pgs.fg3a) DESC, gp DESC, u.id ASC`,
+  ftPct: Prisma.sql`(SUM(pgs.ftm) / NULLIF(SUM(pgs.fta), 0)) DESC, SUM(pgs.fta) DESC, gp DESC, u.id ASC`,
+};
+
+function defaultMinAttemptsForMetric(metric: PublicPlayerLeaderMetric): number {
+  if (metric === "fgPct") return 5;
+  if (metric === "fg3Pct") return 3;
+  if (metric === "ftPct") return 3;
+  return 0;
+}
+
+function pickPlayerMetricValue(
+  metric: PublicPlayerLeaderMetric,
+  summary: PlayerAggregateStats,
+): number {
+  switch (metric) {
+    case "eff":
+      return summary.perGame.eff;
+    case "ppg":
+      return summary.perGame.points;
+    case "rpg":
+      return summary.perGame.trb;
+    case "apg":
+      return summary.perGame.ast;
+    case "spg":
+      return summary.perGame.stl;
+    case "bpg":
+      return summary.perGame.blk;
+    case "fgPct":
+      return summary.totals.fgPct ?? 0;
+    case "fg3Pct":
+      return summary.totals.fg3Pct ?? 0;
+    case "ftPct":
+      return summary.totals.ftPct ?? 0;
+  }
+}
+
+export async function queryPublicPlayerLeaders(params: {
+  scope: ReportScopeFilter;
+  metric: PublicPlayerLeaderMetric;
+  minGames: number;
+  minAttempts?: number;
+  page: number;
+  pageSize: number;
+}): Promise<{
+  items: PlayerLeaderItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+}> {
+  const baseUrl = process.env.BASE_URL;
+  const scopeSql = buildScopeSql(params.scope);
+  const offset = (params.page - 1) * params.pageSize;
+  const orderSql = PLAYER_LEADER_ORDER_SQL[params.metric];
+  const minAtt =
+    params.minAttempts !== undefined
+      ? params.minAttempts
+      : defaultMinAttemptsForMetric(params.metric);
+
+  let havingExtraSql = Prisma.empty;
+  if (params.metric === "fgPct") {
+    const threshold = Math.max(1, minAtt);
+    havingExtraSql = Prisma.sql`AND (SUM(pgs.fg2a) + SUM(pgs.fg3a)) >= ${threshold}`;
+  } else if (params.metric === "fg3Pct") {
+    const threshold = Math.max(1, minAtt);
+    havingExtraSql = Prisma.sql`AND SUM(pgs.fg3a) >= ${threshold}`;
+  } else if (params.metric === "ftPct") {
+    const threshold = Math.max(1, minAtt);
+    havingExtraSql = Prisma.sql`AND SUM(pgs.fta) >= ${threshold}`;
+  }
+
+  const [rows, countRows] = await Promise.all([
+    prisma.$queryRaw<RawPublicPlayerLeaderRow[]>`
+      SELECT
+        u.id AS userId,
+        MAX(u.full_name) AS fullName,
+        MAX(COALESCE(p.photo_url, u.avatar_url)) AS rawPhoto,
+        COUNT(DISTINCT pgs.game_id) AS gp,
+        COUNT(DISTINCT pgs.game_id) AS gamesPlayed,
+        COALESCE(SUM(CASE WHEN pgs.is_starter = 1 THEN 1 ELSE 0 END), 0) AS gamesStarted,
+        COALESCE(SUM(pgs.fg2m), 0) AS fg2m,
+        COALESCE(SUM(pgs.fg2a), 0) AS fg2a,
+        COALESCE(SUM(pgs.fg3m), 0) AS fg3m,
+        COALESCE(SUM(pgs.fg3a), 0) AS fg3a,
+        COALESCE(SUM(pgs.ftm), 0) AS ftm,
+        COALESCE(SUM(pgs.fta), 0) AS fta,
+        COALESCE(SUM(pgs.orb), 0) AS orb,
+        COALESCE(SUM(pgs.drb), 0) AS drb,
+        COALESCE(SUM(pgs.ast), 0) AS ast,
+        COALESCE(SUM(pgs.stl), 0) AS stl,
+        COALESCE(SUM(pgs.blk), 0) AS blk,
+        COALESCE(SUM(pgs.tov), 0) AS tov,
+        COALESCE(SUM(pgs.pf), 0) AS pf
+      FROM player_game_stats pgs
+      INNER JOIN league_team_members ltm ON ltm.id = pgs.league_team_member_id
+      INNER JOIN team_season_members tsm ON tsm.id = ltm.team_season_member_id
+      INNER JOIN league_teams lt ON lt.id = ltm.league_team_id
+      INNER JOIN teams t ON t.id = lt.team_id
+      INNER JOIN organizations o ON o.id = t.organization_id
+      INNER JOIN users u ON u.id = tsm.user_id
+      LEFT JOIN players p ON p.user_id = u.id
+      INNER JOIN games g ON g.id = pgs.game_id
+      INNER JOIN league_editions le ON le.id = g.league_edition_id
+      INNER JOIN league_series ls ON ls.id = le.series_id
+      INNER JOIN age_category_cutoffs acc ON acc.id = le.age_category_cutoff_id
+      WHERE u.status = 'ACTIVE'
+        AND t.status = 'ACTIVE'
+        AND o.status = 'ACTIVE'
+        AND lt.status = 'ACTIVE'
+        AND ltm.status = 'ACTIVE'
+        AND tsm.status = 'ACTIVE'
+        AND g.status = 'FINISHED'
+        AND g.result_type = 'NORMAL'
+        AND ${PUBLIC_GAME_SQL}
+        AND ${PLAYER_APPEARED_SQL}
+        ${scopeSql}
+      GROUP BY u.id
+      HAVING gp >= ${params.minGames}
+        ${havingExtraSql}
+      ORDER BY ${orderSql}
+      LIMIT ${params.pageSize} OFFSET ${offset}
+    `,
+    prisma.$queryRaw<{ total: bigint | number }[]>`
+      SELECT COUNT(*) AS total
+      FROM (
+        SELECT
+          u.id AS userId,
+          COUNT(DISTINCT pgs.game_id) AS gp
+        FROM player_game_stats pgs
+        INNER JOIN league_team_members ltm ON ltm.id = pgs.league_team_member_id
+        INNER JOIN team_season_members tsm ON tsm.id = ltm.team_season_member_id
+        INNER JOIN league_teams lt ON lt.id = ltm.league_team_id
+        INNER JOIN teams t ON t.id = lt.team_id
+        INNER JOIN organizations o ON o.id = t.organization_id
+        INNER JOIN users u ON u.id = tsm.user_id
+        INNER JOIN games g ON g.id = pgs.game_id
+        INNER JOIN league_editions le ON le.id = g.league_edition_id
+        INNER JOIN league_series ls ON ls.id = le.series_id
+        INNER JOIN age_category_cutoffs acc ON acc.id = le.age_category_cutoff_id
+        WHERE u.status = 'ACTIVE'
+          AND t.status = 'ACTIVE'
+          AND o.status = 'ACTIVE'
+          AND lt.status = 'ACTIVE'
+          AND ltm.status = 'ACTIVE'
+          AND tsm.status = 'ACTIVE'
+          AND g.status = 'FINISHED'
+          AND g.result_type = 'NORMAL'
+          AND ${PUBLIC_GAME_SQL}
+          AND ${PLAYER_APPEARED_SQL}
+          ${scopeSql}
+        GROUP BY u.id
+        HAVING gp >= ${params.minGames}
+          ${havingExtraSql}
+      ) grouped_players
+    `,
+  ]);
+
+  const userIds = rows.map((r) => Number(r.userId));
+  const teamByUserId = new Map<
+    number,
+    {
+      id: number;
+      name: string;
+      logoUrl: string | null;
+      organization: { id: number; name: string };
+    }
+  >();
+
+  if (userIds.length > 0) {
+    const memberships = await prisma.teamSeasonMember.findMany({
+      where: {
+        userId: { in: userIds },
+        status: "ACTIVE",
+        role: "PLAYER",
+        ...(params.scope.seasonId !== undefined
+          ? { seasonId: params.scope.seasonId }
+          : {}),
+        team: { status: "ACTIVE", organization: { status: "ACTIVE" } },
+      },
+      orderBy: [{ season: { startDate: "desc" } }, { id: "desc" }],
+      select: {
+        userId: true,
+        team: {
+          select: {
+            id: true,
+            name: true,
+            logoUrl: true,
+            organization: { select: { id: true, name: true } },
+          },
+        },
+      },
+    });
+    for (const m of memberships) {
+      if (!teamByUserId.has(m.userId)) {
+        teamByUserId.set(m.userId, {
+          id: m.team.id,
+          name: m.team.name,
+          logoUrl: getPublicFileUrl(m.team.logoUrl, baseUrl),
+          organization: m.team.organization,
+        });
+      }
+    }
+  }
+
+  const items: PlayerLeaderItem[] = rows.map((r, idx) => {
+    const uid = Number(r.userId);
+    const summary = buildPlayerStatsSummary(
+      rowToCounters(r),
+      Number(r.gamesPlayed),
+      Number(r.gamesStarted ?? 0),
+    );
+    return {
+      rank: offset + idx + 1,
+      userId: uid,
+      fullName: r.fullName,
+      photoUrl: getPublicFileUrl(r.rawPhoto, baseUrl),
+      team: teamByUserId.get(uid) ?? null,
+      gamesPlayed: summary.gamesPlayed,
+      gamesStarted: summary.gamesStarted,
+      metricValue: pickPlayerMetricValue(params.metric, summary),
+      perGame: summary.perGame,
+      totals: summary.totals,
+    };
+  });
+
+  return {
+    items,
+    total: Number(countRows[0]?.total ?? 0),
+    page: params.page,
+    pageSize: params.pageSize,
+  };
+}
+
+interface RawPublicTeamLeaderRow extends RawStatTotalsRow {
+  teamId: number;
+  teamName: string;
+  teamLogoUrl: string | null;
+  orgId: number;
+  orgName: string;
+  ageCategoryId: number | null;
+  ageCategoryName: string | null;
+  outcomeGames: bigint | number;
+  wins: bigint | number;
+  losses: bigint | number;
+  forfeitLosses: bigint | number;
+  pointsFor: bigint | number;
+  pointsAgainst: bigint | number;
+  boxScoreGames: bigint | number;
+}
+
+const TEAM_LEADER_ORDER_SQL: Record<PublicTeamLeaderMetric, Prisma.Sql> = {
+  winPct: Prisma.sql`(tout.wins / NULLIF(tout.gamesPlayed, 0)) DESC, tout.wins DESC, ((tout.pointsFor - tout.pointsAgainst) / NULLIF(tout.gamesPlayed, 0)) DESC, t.id ASC`,
+  ppgFor: Prisma.sql`(tout.pointsFor / NULLIF(tout.gamesPlayed, 0)) DESC, tout.wins DESC, t.id ASC`,
+  ppgAgainst: Prisma.sql`(tout.pointsAgainst / NULLIF(tout.gamesPlayed, 0)) ASC, tout.wins DESC, t.id ASC`,
+  pointDiff: Prisma.sql`((tout.pointsFor - tout.pointsAgainst) / NULLIF(tout.gamesPlayed, 0)) DESC, tout.wins DESC, t.id ASC`,
+  trb: Prisma.sql`((COALESCE(tb.orb, 0) + COALESCE(tb.drb, 0)) / NULLIF(tb.boxScoreGames, 0)) DESC, tout.wins DESC, t.id ASC`,
+  ast: Prisma.sql`(COALESCE(tb.ast, 0) / NULLIF(tb.boxScoreGames, 0)) DESC, tout.wins DESC, t.id ASC`,
+  fgPct: Prisma.sql`((COALESCE(tb.fg2m, 0) + COALESCE(tb.fg3m, 0)) / NULLIF(COALESCE(tb.fg2a, 0) + COALESCE(tb.fg3a, 0), 0)) DESC, (COALESCE(tb.fg2a, 0) + COALESCE(tb.fg3a, 0)) DESC, t.id ASC`,
+  fg3Pct: Prisma.sql`(COALESCE(tb.fg3m, 0) / NULLIF(COALESCE(tb.fg3a, 0), 0)) DESC, COALESCE(tb.fg3a, 0) DESC, t.id ASC`,
+};
+
+function pickTeamMetricValue(
+  metric: PublicTeamLeaderMetric,
+  summary: ReturnType<typeof buildTeamStatsSummary>,
+): number {
+  switch (metric) {
+    case "winPct":
+      return summary.winPct ?? 0;
+    case "ppgFor":
+      return summary.ppgFor;
+    case "ppgAgainst":
+      return summary.ppgAgainst;
+    case "pointDiff":
+      return summary.pointDiff;
+    case "trb":
+      return summary.perGame.trb;
+    case "ast":
+      return summary.perGame.ast;
+    case "fgPct":
+      return summary.totals.fgPct ?? 0;
+    case "fg3Pct":
+      return summary.totals.fg3Pct ?? 0;
+  }
+}
+
+export async function queryPublicTeamLeaders(params: {
+  scope: ReportScopeFilter;
+  metric: PublicTeamLeaderMetric;
+  minGames: number;
+  page: number;
+  pageSize: number;
+}): Promise<{
+  items: TeamLeaderItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+}> {
+  const baseUrl = process.env.BASE_URL;
+  const scopeSql = buildScopeSql(params.scope);
+  const offset = (params.page - 1) * params.pageSize;
+  const orderSql = TEAM_LEADER_ORDER_SQL[params.metric];
+
+  let extraFilterSql = Prisma.empty;
+  if (params.metric === "trb" || params.metric === "ast") {
+    extraFilterSql = Prisma.sql`AND COALESCE(tb.boxScoreGames, 0) >= 1`;
+  } else if (params.metric === "fgPct") {
+    extraFilterSql = Prisma.sql`AND COALESCE(tb.boxScoreGames, 0) >= 1 AND (COALESCE(tb.fg2a, 0) + COALESCE(tb.fg3a, 0)) > 0`;
+  } else if (params.metric === "fg3Pct") {
+    extraFilterSql = Prisma.sql`AND COALESCE(tb.boxScoreGames, 0) >= 1 AND COALESCE(tb.fg3a, 0) > 0`;
+  }
+
+  const [rows, countRows] = await Promise.all([
+    prisma.$queryRaw<RawPublicTeamLeaderRow[]>`
+      WITH team_outcomes AS (
+        SELECT
+          teamId,
+          COUNT(*) AS gamesPlayed,
+          COALESCE(SUM(isWin), 0) AS wins,
+          COALESCE(SUM(isLoss), 0) AS losses,
+          COALESCE(SUM(isForfeitLoss), 0) AS forfeitLosses,
+          COALESCE(SUM(pointsFor), 0) AS pointsFor,
+          COALESCE(SUM(pointsAgainst), 0) AS pointsAgainst
+        FROM (
+          SELECT
+            lt.team_id AS teamId,
+            COALESCE(g.home_score, 0) AS pointsFor,
+            COALESCE(g.away_score, 0) AS pointsAgainst,
+            CASE WHEN g.home_score > g.away_score THEN 1 ELSE 0 END AS isWin,
+            CASE WHEN g.away_score > g.home_score THEN 1 ELSE 0 END AS isLoss,
+            CASE WHEN g.result_type = 'FORFEIT' AND g.forfeit_league_team_id = lt.id THEN 1 ELSE 0 END AS isForfeitLoss
+          FROM league_teams lt
+          INNER JOIN games g ON g.home_league_team_id = lt.id
+          INNER JOIN league_editions le ON le.id = g.league_edition_id
+          INNER JOIN league_series ls ON ls.id = le.series_id
+          INNER JOIN age_category_cutoffs acc ON acc.id = le.age_category_cutoff_id
+          WHERE lt.status = 'ACTIVE'
+            AND g.status = 'FINISHED'
+            AND ${PUBLIC_GAME_SQL}
+            ${scopeSql}
+          UNION ALL
+          SELECT
+            lt.team_id AS teamId,
+            COALESCE(g.away_score, 0) AS pointsFor,
+            COALESCE(g.home_score, 0) AS pointsAgainst,
+            CASE WHEN g.away_score > g.home_score THEN 1 ELSE 0 END AS isWin,
+            CASE WHEN g.home_score > g.away_score THEN 1 ELSE 0 END AS isLoss,
+            CASE WHEN g.result_type = 'FORFEIT' AND g.forfeit_league_team_id = lt.id THEN 1 ELSE 0 END AS isForfeitLoss
+          FROM league_teams lt
+          INNER JOIN games g ON g.away_league_team_id = lt.id
+          INNER JOIN league_editions le ON le.id = g.league_edition_id
+          INNER JOIN league_series ls ON ls.id = le.series_id
+          INNER JOIN age_category_cutoffs acc ON acc.id = le.age_category_cutoff_id
+          WHERE lt.status = 'ACTIVE'
+            AND g.status = 'FINISHED'
+            AND ${PUBLIC_GAME_SQL}
+            ${scopeSql}
+        ) raw_team_games
+        GROUP BY teamId
+      ),
+      team_box AS (
+        SELECT
+          lt.team_id AS teamId,
+          COUNT(DISTINCT CASE WHEN ${PLAYER_APPEARED_SQL} THEN pgs.game_id END) AS boxScoreGames,
+          COALESCE(SUM(pgs.fg2m), 0) AS fg2m,
+          COALESCE(SUM(pgs.fg2a), 0) AS fg2a,
+          COALESCE(SUM(pgs.fg3m), 0) AS fg3m,
+          COALESCE(SUM(pgs.fg3a), 0) AS fg3a,
+          COALESCE(SUM(pgs.ftm), 0) AS ftm,
+          COALESCE(SUM(pgs.fta), 0) AS fta,
+          COALESCE(SUM(pgs.orb), 0) AS orb,
+          COALESCE(SUM(pgs.drb), 0) AS drb,
+          COALESCE(SUM(pgs.ast), 0) AS ast,
+          COALESCE(SUM(pgs.stl), 0) AS stl,
+          COALESCE(SUM(pgs.blk), 0) AS blk,
+          COALESCE(SUM(pgs.tov), 0) AS tov,
+          COALESCE(SUM(pgs.pf), 0) AS pf
+        FROM league_teams lt
+        INNER JOIN player_game_stats pgs ON pgs.league_team_id = lt.id
+        INNER JOIN games g ON g.id = pgs.game_id
+        INNER JOIN league_editions le ON le.id = g.league_edition_id
+        INNER JOIN league_series ls ON ls.id = le.series_id
+        INNER JOIN age_category_cutoffs acc ON acc.id = le.age_category_cutoff_id
+        WHERE lt.status = 'ACTIVE'
+          AND g.status = 'FINISHED'
+          AND g.result_type = 'NORMAL'
+          AND ${PUBLIC_GAME_SQL}
+          ${scopeSql}
+        GROUP BY lt.team_id
+      )
+      SELECT
+        t.id AS teamId,
+        t.name AS teamName,
+        t.logo_url AS teamLogoUrl,
+        o.id AS orgId,
+        o.name AS orgName,
+        ac.id AS ageCategoryId,
+        ac.name AS ageCategoryName,
+        tout.gamesPlayed AS outcomeGames,
+        tout.wins,
+        tout.losses,
+        tout.forfeitLosses,
+        tout.pointsFor,
+        tout.pointsAgainst,
+        COALESCE(tb.boxScoreGames, 0) AS boxScoreGames,
+        COALESCE(tb.boxScoreGames, 0) AS gamesPlayed,
+        COALESCE(tb.fg2m, 0) AS fg2m,
+        COALESCE(tb.fg2a, 0) AS fg2a,
+        COALESCE(tb.fg3m, 0) AS fg3m,
+        COALESCE(tb.fg3a, 0) AS fg3a,
+        COALESCE(tb.ftm, 0) AS ftm,
+        COALESCE(tb.fta, 0) AS fta,
+        COALESCE(tb.orb, 0) AS orb,
+        COALESCE(tb.drb, 0) AS drb,
+        COALESCE(tb.ast, 0) AS ast,
+        COALESCE(tb.stl, 0) AS stl,
+        COALESCE(tb.blk, 0) AS blk,
+        COALESCE(tb.tov, 0) AS tov,
+        COALESCE(tb.pf, 0) AS pf
+      FROM team_outcomes tout
+      INNER JOIN teams t ON t.id = tout.teamId
+      INNER JOIN organizations o ON o.id = t.organization_id
+      LEFT JOIN age_categories ac ON ac.id = t.age_category_id
+      LEFT JOIN team_box tb ON tb.teamId = t.id
+      WHERE t.status = 'ACTIVE'
+        AND o.status = 'ACTIVE'
+        AND tout.gamesPlayed >= ${params.minGames}
+        ${extraFilterSql}
+      ORDER BY ${orderSql}
+      LIMIT ${params.pageSize} OFFSET ${offset}
+    `,
+    prisma.$queryRaw<{ total: bigint | number }[]>`
+      WITH team_outcomes AS (
+        SELECT
+          teamId,
+          COUNT(*) AS gamesPlayed
+        FROM (
+          SELECT lt.team_id AS teamId
+          FROM league_teams lt
+          INNER JOIN games g ON g.home_league_team_id = lt.id
+          INNER JOIN league_editions le ON le.id = g.league_edition_id
+          INNER JOIN league_series ls ON ls.id = le.series_id
+          INNER JOIN age_category_cutoffs acc ON acc.id = le.age_category_cutoff_id
+          WHERE lt.status = 'ACTIVE'
+            AND g.status = 'FINISHED'
+            AND ${PUBLIC_GAME_SQL}
+            ${scopeSql}
+          UNION ALL
+          SELECT lt.team_id AS teamId
+          FROM league_teams lt
+          INNER JOIN games g ON g.away_league_team_id = lt.id
+          INNER JOIN league_editions le ON le.id = g.league_edition_id
+          INNER JOIN league_series ls ON ls.id = le.series_id
+          INNER JOIN age_category_cutoffs acc ON acc.id = le.age_category_cutoff_id
+          WHERE lt.status = 'ACTIVE'
+            AND g.status = 'FINISHED'
+            AND ${PUBLIC_GAME_SQL}
+            ${scopeSql}
+        ) raw_team_games
+        GROUP BY teamId
+      ),
+      team_box AS (
+        SELECT
+          lt.team_id AS teamId,
+          COUNT(DISTINCT CASE WHEN ${PLAYER_APPEARED_SQL} THEN pgs.game_id END) AS boxScoreGames,
+          COALESCE(SUM(pgs.fg2a), 0) AS fg2a,
+          COALESCE(SUM(pgs.fg3a), 0) AS fg3a
+        FROM league_teams lt
+        INNER JOIN player_game_stats pgs ON pgs.league_team_id = lt.id
+        INNER JOIN games g ON g.id = pgs.game_id
+        INNER JOIN league_editions le ON le.id = g.league_edition_id
+        INNER JOIN league_series ls ON ls.id = le.series_id
+        INNER JOIN age_category_cutoffs acc ON acc.id = le.age_category_cutoff_id
+        WHERE lt.status = 'ACTIVE'
+          AND g.status = 'FINISHED'
+          AND g.result_type = 'NORMAL'
+          AND ${PUBLIC_GAME_SQL}
+          ${scopeSql}
+        GROUP BY lt.team_id
+      )
+      SELECT COUNT(*) AS total
+      FROM team_outcomes tout
+      INNER JOIN teams t ON t.id = tout.teamId
+      INNER JOIN organizations o ON o.id = t.organization_id
+      LEFT JOIN team_box tb ON tb.teamId = t.id
+      WHERE t.status = 'ACTIVE'
+        AND o.status = 'ACTIVE'
+        AND tout.gamesPlayed >= ${params.minGames}
+        ${extraFilterSql}
+    `,
+  ]);
+
+  const items: TeamLeaderItem[] = rows.map((r, idx) => {
+    const summary = buildTeamStatsSummary(
+      {
+        gamesPlayed: Number(r.outcomeGames),
+        wins: Number(r.wins),
+        losses: Number(r.losses),
+        forfeitLosses: Number(r.forfeitLosses),
+        pointsFor: Number(r.pointsFor),
+        pointsAgainst: Number(r.pointsAgainst),
+      },
+      rowToCounters(r),
+      Number(r.boxScoreGames),
+    );
+
+    return {
+      rank: offset + idx + 1,
+      teamId: Number(r.teamId),
+      name: r.teamName,
+      logoUrl: getPublicFileUrl(r.teamLogoUrl, baseUrl),
+      organization: {
+        id: Number(r.orgId),
+        name: r.orgName,
+      },
+      ageCategory:
+        r.ageCategoryId !== null
+          ? { id: Number(r.ageCategoryId), name: r.ageCategoryName ?? "" }
+          : null,
+      metricValue: pickTeamMetricValue(params.metric, summary),
+      summary,
+    };
+  });
+
+  return {
+    items,
+    total: Number(countRows[0]?.total ?? 0),
+    page: params.page,
+    pageSize: params.pageSize,
+  };
+}
+
+interface RawSingleGamePlayerRecordRow {
+  recordType: string;
+  userId: number;
+  fullName: string;
+  rawPhoto: string | null;
+  teamId: number;
+  teamName: string;
+  teamLogoUrl: string | null;
+  oppTeamId: number;
+  oppTeamName: string;
+  oppTeamLogoUrl: string | null;
+  gameId: number;
+  leagueEditionId: number;
+  scheduledDate: Date | null;
+  seriesId: number;
+  seriesName: string;
+  ageCategoryId: number;
+  ageCategoryName: string;
+  seasonId: number;
+  seasonName: string;
+  val: bigint | number;
+}
+
+interface RawSingleGameMatchRecordRow {
+  recordType: string;
+  gameId: number;
+  leagueEditionId: number;
+  scheduledDate: Date | null;
+  scheduledTime: string | null;
+  homeTeamId: number;
+  homeTeamName: string;
+  homeTeamLogoUrl: string | null;
+  awayTeamId: number;
+  awayTeamName: string;
+  awayTeamLogoUrl: string | null;
+  homeScore: number;
+  awayScore: number;
+  totalPoints: bigint | number;
+  margin: bigint | number;
+  seriesId: number;
+  seriesName: string;
+  ageCategoryId: number;
+  ageCategoryName: string;
+  seasonId: number;
+  seasonName: string;
+}
+
+export async function querySingleGameRecords(
+  scope: ReportScopeFilter = {},
+  options: { includeDraftAndInactive?: boolean } = {},
+): Promise<RecordsReportResult> {
+  const baseUrl = process.env.BASE_URL;
+  const scopeSql = buildScopeSql(scope);
+  const visibilitySql = options.includeDraftAndInactive
+    ? Prisma.empty
+    : Prisma.sql`AND ${PUBLIC_GAME_SQL}`;
+  const activeEntitiesSql = options.includeDraftAndInactive
+    ? Prisma.empty
+    : Prisma.sql`AND u.status = 'ACTIVE' AND my_t.status = 'ACTIVE' AND my_o.status = 'ACTIVE'`;
+
+  const [playerRows, matchRows] = await Promise.all([
+    prisma.$queryRaw<RawSingleGamePlayerRecordRow[]>`
+      WITH single_game_lines AS (
+        SELECT
+          u.id AS userId,
+          u.full_name AS fullName,
+          COALESCE(p.photo_url, u.avatar_url) AS rawPhoto,
+          my_t.id AS teamId,
+          my_t.name AS teamName,
+          my_t.logo_url AS teamLogoUrl,
+          opp_t.id AS oppTeamId,
+          opp_t.name AS oppTeamName,
+          opp_t.logo_url AS oppTeamLogoUrl,
+          g.id AS gameId,
+          g.league_edition_id AS leagueEditionId,
+          g.scheduled_date AS scheduledDate,
+          ls.id AS seriesId,
+          ls.name AS seriesName,
+          ac.id AS ageCategoryId,
+          ac.name AS ageCategoryName,
+          s.id AS seasonId,
+          s.name AS seasonName,
+          pgs.points AS pts,
+          (pgs.orb + pgs.drb) AS trb,
+          pgs.ast AS ast,
+          pgs.stl AS stl,
+          pgs.blk AS blk,
+          pgs.fg3m AS fg3m,
+          ${EFF_ROW_EXPR} AS eff
+        FROM player_game_stats pgs
+        INNER JOIN league_team_members ltm ON ltm.id = pgs.league_team_member_id
+        INNER JOIN team_season_members tsm ON tsm.id = ltm.team_season_member_id
+        INNER JOIN users u ON u.id = tsm.user_id
+        LEFT JOIN players p ON p.user_id = u.id
+        INNER JOIN games g ON g.id = pgs.game_id
+        INNER JOIN league_teams my_lt ON my_lt.id = pgs.league_team_id
+        INNER JOIN teams my_t ON my_t.id = my_lt.team_id
+        INNER JOIN organizations my_o ON my_o.id = my_t.organization_id
+        INNER JOIN league_teams opp_lt ON opp_lt.id = CASE
+          WHEN g.home_league_team_id = pgs.league_team_id THEN g.away_league_team_id
+          ELSE g.home_league_team_id
+        END
+        INNER JOIN teams opp_t ON opp_t.id = opp_lt.team_id
+        INNER JOIN league_editions le ON le.id = g.league_edition_id
+        INNER JOIN league_series ls ON ls.id = le.series_id
+        INNER JOIN age_category_cutoffs acc ON acc.id = le.age_category_cutoff_id
+        INNER JOIN age_categories ac ON ac.id = ls.age_category_id
+        INNER JOIN seasons s ON s.id = acc.season_id
+        WHERE g.status = 'FINISHED'
+          AND g.result_type = 'NORMAL'
+          AND ltm.status = 'ACTIVE'
+          AND tsm.status = 'ACTIVE'
+          AND my_lt.status = 'ACTIVE'
+          ${activeEntitiesSql}
+          ${visibilitySql}
+          ${scopeSql}
+      ),
+      ranked AS (
+        SELECT 'PTS' AS recordType, userId, fullName, rawPhoto, teamId, teamName, teamLogoUrl, oppTeamId, oppTeamName, oppTeamLogoUrl, gameId, leagueEditionId, scheduledDate, seriesId, seriesName, ageCategoryId, ageCategoryName, seasonId, seasonName, pts AS val,
+               ROW_NUMBER() OVER (ORDER BY pts DESC, eff DESC, gameId DESC, userId ASC) AS rn
+        FROM single_game_lines WHERE pts > 0
+        UNION ALL
+        SELECT 'REB' AS recordType, userId, fullName, rawPhoto, teamId, teamName, teamLogoUrl, oppTeamId, oppTeamName, oppTeamLogoUrl, gameId, leagueEditionId, scheduledDate, seriesId, seriesName, ageCategoryId, ageCategoryName, seasonId, seasonName, trb AS val,
+               ROW_NUMBER() OVER (ORDER BY trb DESC, pts DESC, gameId DESC, userId ASC) AS rn
+        FROM single_game_lines WHERE trb > 0
+        UNION ALL
+        SELECT 'AST' AS recordType, userId, fullName, rawPhoto, teamId, teamName, teamLogoUrl, oppTeamId, oppTeamName, oppTeamLogoUrl, gameId, leagueEditionId, scheduledDate, seriesId, seriesName, ageCategoryId, ageCategoryName, seasonId, seasonName, ast AS val,
+               ROW_NUMBER() OVER (ORDER BY ast DESC, pts DESC, gameId DESC, userId ASC) AS rn
+        FROM single_game_lines WHERE ast > 0
+        UNION ALL
+        SELECT 'STL' AS recordType, userId, fullName, rawPhoto, teamId, teamName, teamLogoUrl, oppTeamId, oppTeamName, oppTeamLogoUrl, gameId, leagueEditionId, scheduledDate, seriesId, seriesName, ageCategoryId, ageCategoryName, seasonId, seasonName, stl AS val,
+               ROW_NUMBER() OVER (ORDER BY stl DESC, pts DESC, gameId DESC, userId ASC) AS rn
+        FROM single_game_lines WHERE stl > 0
+        UNION ALL
+        SELECT 'BLK' AS recordType, userId, fullName, rawPhoto, teamId, teamName, teamLogoUrl, oppTeamId, oppTeamName, oppTeamLogoUrl, gameId, leagueEditionId, scheduledDate, seriesId, seriesName, ageCategoryId, ageCategoryName, seasonId, seasonName, blk AS val,
+               ROW_NUMBER() OVER (ORDER BY blk DESC, pts DESC, gameId DESC, userId ASC) AS rn
+        FROM single_game_lines WHERE blk > 0
+        UNION ALL
+        SELECT 'FG3M' AS recordType, userId, fullName, rawPhoto, teamId, teamName, teamLogoUrl, oppTeamId, oppTeamName, oppTeamLogoUrl, gameId, leagueEditionId, scheduledDate, seriesId, seriesName, ageCategoryId, ageCategoryName, seasonId, seasonName, fg3m AS val,
+               ROW_NUMBER() OVER (ORDER BY fg3m DESC, pts DESC, gameId DESC, userId ASC) AS rn
+        FROM single_game_lines WHERE fg3m > 0
+        UNION ALL
+        SELECT 'EFF' AS recordType, userId, fullName, rawPhoto, teamId, teamName, teamLogoUrl, oppTeamId, oppTeamName, oppTeamLogoUrl, gameId, leagueEditionId, scheduledDate, seriesId, seriesName, ageCategoryId, ageCategoryName, seasonId, seasonName, eff AS val,
+               ROW_NUMBER() OVER (ORDER BY eff DESC, pts DESC, gameId DESC, userId ASC) AS rn
+        FROM single_game_lines WHERE eff > 0
+      )
+      SELECT * FROM ranked WHERE rn = 1
+    `,
+    prisma.$queryRaw<RawSingleGameMatchRecordRow[]>`
+      WITH match_lines AS (
+        SELECT
+          g.id AS gameId,
+          g.league_edition_id AS leagueEditionId,
+          g.scheduled_date AS scheduledDate,
+          g.scheduled_time AS scheduledTime,
+          ht.id AS homeTeamId,
+          ht.name AS homeTeamName,
+          ht.logo_url AS homeTeamLogoUrl,
+          at.id AS awayTeamId,
+          at.name AS awayTeamName,
+          at.logo_url AS awayTeamLogoUrl,
+          g.home_score AS homeScore,
+          g.away_score AS awayScore,
+          (g.home_score + g.away_score) AS totalPoints,
+          ABS(g.home_score - g.away_score) AS margin,
+          ls.id AS seriesId,
+          ls.name AS seriesName,
+          ac.id AS ageCategoryId,
+          ac.name AS ageCategoryName,
+          s.id AS seasonId,
+          s.name AS seasonName
+        FROM games g
+        INNER JOIN league_teams hlt ON hlt.id = g.home_league_team_id
+        INNER JOIN teams ht ON ht.id = hlt.team_id
+        INNER JOIN league_teams alt ON alt.id = g.away_league_team_id
+        INNER JOIN teams at ON at.id = alt.team_id
+        INNER JOIN league_editions le ON le.id = g.league_edition_id
+        INNER JOIN league_series ls ON ls.id = le.series_id
+        INNER JOIN age_category_cutoffs acc ON acc.id = le.age_category_cutoff_id
+        INNER JOIN age_categories ac ON ac.id = ls.age_category_id
+        INNER JOIN seasons s ON s.id = acc.season_id
+        WHERE g.status = 'FINISHED'
+          AND g.result_type = 'NORMAL'
+          AND g.home_score IS NOT NULL
+          AND g.away_score IS NOT NULL
+          ${visibilitySql}
+          ${scopeSql}
+      ),
+      ranked_matches AS (
+        SELECT 'HIGHEST_SCORING' AS recordType, gameId, leagueEditionId, scheduledDate, scheduledTime, homeTeamId, homeTeamName, homeTeamLogoUrl, awayTeamId, awayTeamName, awayTeamLogoUrl, homeScore, awayScore, totalPoints, margin, seriesId, seriesName, ageCategoryId, ageCategoryName, seasonId, seasonName,
+               ROW_NUMBER() OVER (ORDER BY totalPoints DESC, gameId DESC) AS rn
+        FROM match_lines
+        UNION ALL
+        SELECT 'CLOSEST' AS recordType, gameId, leagueEditionId, scheduledDate, scheduledTime, homeTeamId, homeTeamName, homeTeamLogoUrl, awayTeamId, awayTeamName, awayTeamLogoUrl, homeScore, awayScore, totalPoints, margin, seriesId, seriesName, ageCategoryId, ageCategoryName, seasonId, seasonName,
+               ROW_NUMBER() OVER (ORDER BY margin ASC, totalPoints DESC, gameId DESC) AS rn
+        FROM match_lines
+        UNION ALL
+        SELECT 'LARGEST_MARGIN' AS recordType, gameId, leagueEditionId, scheduledDate, scheduledTime, homeTeamId, homeTeamName, homeTeamLogoUrl, awayTeamId, awayTeamName, awayTeamLogoUrl, homeScore, awayScore, totalPoints, margin, seriesId, seriesName, ageCategoryId, ageCategoryName, seasonId, seasonName,
+               ROW_NUMBER() OVER (ORDER BY margin DESC, totalPoints DESC, gameId DESC) AS rn
+        FROM match_lines
+      )
+      SELECT * FROM ranked_matches WHERE rn = 1
+    `,
+  ]);
+
+  const playerMap = new Map<string, SingleGamePlayerRecord>();
+  for (const r of playerRows) {
+    playerMap.set(r.recordType, {
+      userId: Number(r.userId),
+      fullName: r.fullName,
+      photoUrl: getPublicFileUrl(r.rawPhoto, baseUrl),
+      team: {
+        id: Number(r.teamId),
+        name: r.teamName,
+        logoUrl: getPublicFileUrl(r.teamLogoUrl, baseUrl),
+      },
+      opponent: {
+        id: Number(r.oppTeamId),
+        name: r.oppTeamName,
+        logoUrl: getPublicFileUrl(r.oppTeamLogoUrl, baseUrl),
+      },
+      gameId: Number(r.gameId),
+      leagueEditionId: Number(r.leagueEditionId),
+      scheduledDate: gregorianToJalali(r.scheduledDate),
+      league: {
+        seriesId: Number(r.seriesId),
+        seriesName: r.seriesName,
+        ageCategory: {
+          id: Number(r.ageCategoryId),
+          name: r.ageCategoryName,
+        },
+        season: {
+          id: Number(r.seasonId),
+          name: r.seasonName,
+        },
+      },
+      value: Number(r.val),
+    });
+  }
+
+  const matchMap = new Map<string, SingleGameMatchRecord>();
+  for (const r of matchRows) {
+    matchMap.set(r.recordType, {
+      gameId: Number(r.gameId),
+      leagueEditionId: Number(r.leagueEditionId),
+      scheduledDate: gregorianToJalali(r.scheduledDate),
+      scheduledTime: r.scheduledTime,
+      homeTeam: {
+        id: Number(r.homeTeamId),
+        name: r.homeTeamName,
+        logoUrl: getPublicFileUrl(r.homeTeamLogoUrl, baseUrl),
+      },
+      awayTeam: {
+        id: Number(r.awayTeamId),
+        name: r.awayTeamName,
+        logoUrl: getPublicFileUrl(r.awayTeamLogoUrl, baseUrl),
+      },
+      homeScore: Number(r.homeScore),
+      awayScore: Number(r.awayScore),
+      totalPoints: Number(r.totalPoints),
+      margin: Number(r.margin),
+      league: {
+        seriesId: Number(r.seriesId),
+        seriesName: r.seriesName,
+        ageCategory: {
+          id: Number(r.ageCategoryId),
+          name: r.ageCategoryName,
+        },
+        season: {
+          id: Number(r.seasonId),
+          name: r.seasonName,
+        },
+      },
+    });
+  }
+
+  return {
+    playerHighs: {
+      mostPoints: playerMap.get("PTS") ?? null,
+      mostRebounds: playerMap.get("REB") ?? null,
+      mostAssists: playerMap.get("AST") ?? null,
+      mostSteals: playerMap.get("STL") ?? null,
+      mostBlocks: playerMap.get("BLK") ?? null,
+      mostThreePointers: playerMap.get("FG3M") ?? null,
+      highestEfficiency: playerMap.get("EFF") ?? null,
+    },
+    gameHighs: {
+      highestScoringGame: matchMap.get("HIGHEST_SCORING") ?? null,
+      closestGame: matchMap.get("CLOSEST") ?? null,
+      largestMarginGame: matchMap.get("LARGEST_MARGIN") ?? null,
+    },
   };
 }
