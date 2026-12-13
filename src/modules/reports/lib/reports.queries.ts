@@ -902,6 +902,7 @@ export async function queryPublicPlayerLeaders(params: {
   metric: PublicPlayerLeaderMetric;
   minGames: number;
   minAttempts?: number;
+  search?: string;
   page: number;
   pageSize: number;
 }): Promise<{
@@ -912,6 +913,10 @@ export async function queryPublicPlayerLeaders(params: {
 }> {
   const baseUrl = process.env.BASE_URL;
   const scopeSql = buildScopeSql(params.scope);
+  const trimmedSearch = params.search?.trim();
+  const searchSql = trimmedSearch
+    ? Prisma.sql`AND u.full_name LIKE ${escapeLike(trimmedSearch)} ESCAPE '|'`
+    : Prisma.empty;
   const offset = (params.page - 1) * params.pageSize;
   const orderSql = PLAYER_LEADER_ORDER_SQL[params.metric];
   const minAtt =
@@ -976,6 +981,7 @@ export async function queryPublicPlayerLeaders(params: {
         AND ${PUBLIC_GAME_SQL}
         AND ${PLAYER_APPEARED_SQL}
         ${scopeSql}
+        ${searchSql}
       GROUP BY u.id
       HAVING gp >= ${params.minGames}
         ${havingExtraSql}
@@ -1010,6 +1016,7 @@ export async function queryPublicPlayerLeaders(params: {
           AND ${PUBLIC_GAME_SQL}
           AND ${PLAYER_APPEARED_SQL}
           ${scopeSql}
+          ${searchSql}
         GROUP BY u.id
         HAVING gp >= ${params.minGames}
           ${havingExtraSql}
@@ -1149,6 +1156,7 @@ export async function queryPublicTeamLeaders(params: {
   scope: ReportScopeFilter;
   metric: PublicTeamLeaderMetric;
   minGames: number;
+  search?: string;
   page: number;
   pageSize: number;
 }): Promise<{
@@ -1159,6 +1167,10 @@ export async function queryPublicTeamLeaders(params: {
 }> {
   const baseUrl = process.env.BASE_URL;
   const scopeSql = buildScopeSql(params.scope);
+  const trimmedSearch = params.search?.trim();
+  const searchSql = trimmedSearch
+    ? Prisma.sql`AND (t.name LIKE ${escapeLike(trimmedSearch)} ESCAPE '|' OR o.name LIKE ${escapeLike(trimmedSearch)} ESCAPE '|')`
+    : Prisma.empty;
   const offset = (params.page - 1) * params.pageSize;
   const orderSql = TEAM_LEADER_ORDER_SQL[params.metric];
 
@@ -1287,6 +1299,7 @@ export async function queryPublicTeamLeaders(params: {
         AND o.status = 'ACTIVE'
         AND tout.gamesPlayed >= ${params.minGames}
         ${extraFilterSql}
+        ${searchSql}
       ORDER BY ${orderSql}
       LIMIT ${params.pageSize} OFFSET ${offset}
     `,
@@ -1348,6 +1361,7 @@ export async function queryPublicTeamLeaders(params: {
         AND o.status = 'ACTIVE'
         AND tout.gamesPlayed >= ${params.minGames}
         ${extraFilterSql}
+        ${searchSql}
     `,
   ]);
 

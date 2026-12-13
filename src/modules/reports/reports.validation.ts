@@ -1,6 +1,9 @@
 import "../../swagger/zod-extend.ts";
 import { z } from "zod";
-import { paginationQuerySchema } from "../../shared/schemas.validation.ts";
+import {
+  optionalSearchSchema,
+  paginationQuerySchema,
+} from "../../shared/schemas.validation.ts";
 import {
   PUBLIC_PLAYER_LEADER_METRICS,
   PUBLIC_TEAM_LEADER_METRICS,
@@ -19,6 +22,7 @@ export const publicPlayerLeadersQuerySchema = paginationQuerySchema
     metric: z.enum(PUBLIC_PLAYER_LEADER_METRICS).default("eff"),
     minGames: z.coerce.number().int().min(1).default(1),
     minAttempts: z.coerce.number().int().min(0).optional(),
+    search: optionalSearchSchema,
   });
 
 export const publicTeamLeadersQuerySchema = paginationQuerySchema
@@ -26,6 +30,7 @@ export const publicTeamLeadersQuerySchema = paginationQuerySchema
   .extend({
     metric: z.enum(PUBLIC_TEAM_LEADER_METRICS).default("winPct"),
     minGames: z.coerce.number().int().min(1).default(1),
+    search: optionalSearchSchema,
   });
 
 export const publicRecordsQuerySchema = publicReportScopeQuerySchema;

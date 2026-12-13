@@ -20,6 +20,7 @@ async function getPlayerLeaders(query: PublicPlayerLeadersQuery) {
     metric: query.metric,
     minGames: query.minGames,
     minAttempts: query.minAttempts,
+    search: query.search,
     page: query.page,
     pageSize: query.pageSize,
   });
@@ -35,6 +36,7 @@ async function getTeamLeaders(query: PublicTeamLeadersQuery) {
     },
     metric: query.metric,
     minGames: query.minGames,
+    search: query.search,
     page: query.page,
     pageSize: query.pageSize,
   });
