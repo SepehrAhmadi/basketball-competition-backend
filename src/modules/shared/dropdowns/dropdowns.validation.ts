@@ -27,6 +27,7 @@ export const usersDropdownQuerySchema = dropdownSearchQuerySchema.extend({
     }),
   ageCategoryId: z.coerce.number().int().positive().optional().openapi({ example: 1 }),
   seasonId: z.coerce.number().int().positive().optional().openapi({ example: 1 }),
+  teamId: z.coerce.number().int().positive().optional().openapi({ example: 1 }),
   onlyEligible: z
     .enum(["true", "false"])
     .transform((value) => value === "true")

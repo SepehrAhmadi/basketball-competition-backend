@@ -1,5 +1,8 @@
 import type { Permission } from "../../../shared/permissions.ts";
-import type { NotificationAction } from "./notification.dispatcher.ts";
+import type {
+  NotificationAction,
+  NotificationChannelName,
+} from "./notification.dispatcher.ts";
 
 export interface AdminTemplateEntry<P = Record<string, never>> {
   readonly requiredPermission: Permission;
@@ -11,7 +14,17 @@ export interface AdminTemplateEntry<P = Record<string, never>> {
 export interface UserTemplateEntry<P = Record<string, never>> {
   readonly action: NotificationAction;
   readonly entityType: string;
+  readonly channels?: readonly NotificationChannelName[];
+  readonly smsTemplate?: string;
   readonly render: (params: P) => { title: string; message: string };
+}
+
+function formatMembershipRoleFa(
+  role: "COACH" | "PLAYER",
+  isHeadCoach?: boolean,
+): string {
+  if (role === "PLAYER") return "بازیکن";
+  return isHeadCoach ? "سرمربی" : "مربی";
 }
 
 const LEAGUE_STATUS_FA: Record<string, string> = {
@@ -679,6 +692,20 @@ export const USER_NOTIFICATION_TEMPLATES = {
       message: `عضویت شما در راستر تیم «${p.teamName}» لغو شد.`,
     }),
   },
+  "roster.member_left": {
+    action: "delete" as const,
+    entityType: "TEAM",
+    channels: ["in_app", "push"] as const,
+    render: (p: {
+      userName: string;
+      teamName: string;
+      role: "COACH" | "PLAYER";
+      isHeadCoach?: boolean;
+    }) => ({
+      title: "خروج عضو از تیم",
+      message: `«${p.userName}» از سمت ${formatMembershipRoleFa(p.role, p.isHeadCoach)} در تیم «${p.teamName}» خارج شد.`,
+    }),
+  },
 
   // ── League Team & League Roster events ──────────────────────────────────
   "league_team.registered": {
@@ -767,6 +794,66 @@ export const USER_NOTIFICATION_TEMPLATES = {
     }) => ({
       title: p.isGroupMate ? "نتیجه بازی گروه ثبت شد" : "نتیجه بازی تیم شما ثبت شد",
       message: `بازی «${p.homeTeam}» (${p.homeScore}) - «${p.awayTeam}» (${p.awayScore}) به پایان رسید.`,
+    }),
+  },
+
+  // ── Team Membership Requests ────────────────────────────────────────────
+  "team_request.received": {
+    action: "invite" as const,
+    entityType: "MEMBERSHIP_REQUEST",
+    channels: ["in_app", "push", "sms"] as const,
+    smsTemplate: "team-invite",
+    render: (p: {
+      teamName: string;
+      role: "COACH" | "PLAYER";
+      isHeadCoach?: boolean;
+    }) => ({
+      title: "درخواست جدید عضویت در تیم",
+      message: `شما به عنوان ${formatMembershipRoleFa(p.role, p.isHeadCoach)} به تیم «${p.teamName}» دعوت شده‌اید.`,
+    }),
+  },
+  "team_request.accepted": {
+    action: "accept" as const,
+    entityType: "MEMBERSHIP_REQUEST",
+    channels: ["in_app", "push"] as const,
+    render: (p: {
+      userName: string;
+      teamName: string;
+      role: "COACH" | "PLAYER";
+      isHeadCoach?: boolean;
+      jerseyCleared?: boolean;
+    }) => ({
+      title: "درخواست عضویت پذیرفته شد",
+      message: p.jerseyCleared
+        ? `«${p.userName}» درخواست عضویت به عنوان ${formatMembershipRoleFa(p.role, p.isHeadCoach)} در تیم «${p.teamName}» را پذیرفت (شماره پیراهن پیشنهادی قبلاً اشغال شده بود و بدون شماره ثبت شد).`
+        : `«${p.userName}» درخواست عضویت به عنوان ${formatMembershipRoleFa(p.role, p.isHeadCoach)} در تیم «${p.teamName}» را پذیرفت.`,
+    }),
+  },
+  "team_request.rejected": {
+    action: "reject" as const,
+    entityType: "MEMBERSHIP_REQUEST",
+    channels: ["in_app", "push"] as const,
+    render: (p: {
+      userName: string;
+      teamName: string;
+      role: "COACH" | "PLAYER";
+      isHeadCoach?: boolean;
+    }) => ({
+      title: "درخواست عضویت رد شد",
+      message: `«${p.userName}» درخواست عضویت به عنوان ${formatMembershipRoleFa(p.role, p.isHeadCoach)} در تیم «${p.teamName}» را رد کرد.`,
+    }),
+  },
+  "team_request.canceled": {
+    action: "cancel" as const,
+    entityType: "MEMBERSHIP_REQUEST",
+    channels: ["in_app"] as const,
+    render: (p: {
+      teamName: string;
+      role: "COACH" | "PLAYER";
+      isHeadCoach?: boolean;
+    }) => ({
+      title: "درخواست عضویت لغو شد",
+      message: `درخواست عضویت شما به عنوان ${formatMembershipRoleFa(p.role, p.isHeadCoach)} در تیم «${p.teamName}» لغو شد.`,
     }),
   },
 } as const;

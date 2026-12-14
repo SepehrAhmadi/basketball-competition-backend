@@ -8,6 +8,7 @@
 | Database | MySQL / MariaDB | Connection URL built in `prisma.config.ts`; schema in `src/prisma/schema.prisma` |
 | Validation | Zod 3.25.76 | Per-module `*.validation.ts` schemas, run via `validate` middleware |
 | API docs | `@asteasolutions/zod-to-openapi` + `swagger-ui-express` | Served at `/docs` (non-production) from `src/swagger/swagger.ts` |
+| Logging | `pino` + `pino-http` + `pino-roll` | Structured NDJSON logs + `/dev/logs` dashboard (`docs/10-logging.md`) |
 | Uploads | multer 2.3.0 | Per-route instances via `createUploader` factory |
 | Auth | `jsonwebtoken` + `bcrypt` | 15-min access token, 1-day refresh token persisted on `User` |
 | Dates | `moment-jalaali` | Jalali `YYYY/MM/DD` input ↔ Gregorian `Date` storage |

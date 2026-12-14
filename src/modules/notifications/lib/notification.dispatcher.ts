@@ -19,22 +19,38 @@ import {
   type UserTemplateParams,
 } from "./notification.templates.ts";
 
+export type NotificationChannelName = "in_app" | "push" | "sms";
+
+export interface NotificationDeliveryContext {
+  templateKey?: string;
+  templateParams?: Record<string, unknown>;
+  channels?: readonly NotificationChannelName[];
+  smsTemplate?: string;
+}
+
 /**
  * Pluggable delivery channel abstraction.
  * Today only the Socket.IO channel is registered; future channels such as
- * PWA Web Push can be registered here without modifying any domain service.
+ * PWA Web Push or SMS can be registered here without modifying any domain service.
  */
 export interface NotificationDeliveryChannel {
   readonly name: string;
-  sendUser?(userId: number, payload: NotificationPayload): void | Promise<void>;
+  readonly channelType?: NotificationChannelName;
+  sendUser?(
+    userId: number,
+    payload: NotificationPayload,
+    context?: NotificationDeliveryContext,
+  ): void | Promise<void>;
   sendAdmin?(
     requiredPermission: Permission,
     payload: NotificationPayload,
+    context?: NotificationDeliveryContext,
   ): void | Promise<void>;
 }
 
 const socketDeliveryChannel: NotificationDeliveryChannel = {
   name: "socket.io",
+  channelType: "in_app",
   sendUser(userId, payload) {
     emitUserNotification(userId, payload);
   },
@@ -47,8 +63,12 @@ const deliveryChannels: NotificationDeliveryChannel[] = [socketDeliveryChannel];
 
 export function registerNotificationChannel(
   channel: NotificationDeliveryChannel,
-): void {
+): () => void {
   deliveryChannels.push(channel);
+  return () => {
+    const idx = deliveryChannels.indexOf(channel);
+    if (idx !== -1) deliveryChannels.splice(idx, 1);
+  };
 }
 
 export type NotificationAction =
@@ -59,7 +79,11 @@ export type NotificationAction =
   | "status_change"
   | "result"
   | "permission_change"
-  | "password_reset";
+  | "password_reset"
+  | "invite"
+  | "accept"
+  | "reject"
+  | "cancel";
 
 export interface AdminNotificationInput {
   requiredPermission: Permission;
@@ -71,6 +95,7 @@ export interface AdminNotificationInput {
   title: string;
   message: string;
   metadata?: Record<string, unknown> | null;
+  deliveryContext?: NotificationDeliveryContext;
 }
 
 export interface UserNotificationInput {
@@ -83,21 +108,36 @@ export interface UserNotificationInput {
   title: string;
   message: string;
   metadata?: Record<string, unknown> | null;
+  deliveryContext?: NotificationDeliveryContext;
 }
 
-async function dispatchToChannels(
+export function isChannelAllowed(
+  channel: NotificationDeliveryChannel,
+  allowedChannels?: readonly NotificationChannelName[],
+): boolean {
+  if (!allowedChannels || allowedChannels.length === 0) return true;
+  if (!channel.channelType) return true;
+  return allowedChannels.includes(channel.channelType);
+}
+
+export async function dispatchToChannels(
   fn: (channel: NotificationDeliveryChannel) => void | Promise<void>,
+  allowedChannels?: readonly NotificationChannelName[],
 ): Promise<void> {
-  for (const channel of deliveryChannels) {
-    try {
-      await fn(channel);
-    } catch (err) {
+  const targets = deliveryChannels.filter((ch) =>
+    isChannelAllowed(ch, allowedChannels),
+  );
+  if (targets.length === 0) return;
+
+  const results = await Promise.allSettled(targets.map((ch) => Promise.resolve(fn(ch))));
+  results.forEach((res, idx) => {
+    if (res.status === "rejected") {
       notificationLogger.error(
-        { err, channel: channel.name },
+        { err: res.reason, channel: targets[idx]?.name },
         "Notification channel delivery failed",
       );
     }
-  }
+  });
 }
 
 /**
@@ -132,8 +172,10 @@ export async function notifyAdmin(
 
     const payload = toNotificationPayload(created, false);
 
-    await dispatchToChannels((ch) =>
-      ch.sendAdmin?.(input.requiredPermission, payload),
+    await dispatchToChannels(
+      (ch) =>
+        ch.sendAdmin?.(input.requiredPermission, payload, input.deliveryContext),
+      input.deliveryContext?.channels,
     );
 
     return payload;
@@ -197,7 +239,10 @@ export async function notifyUsers(
       );
       payloads.push(payload);
 
-      await dispatchToChannels((ch) => ch.sendUser?.(recipientUserId, payload));
+      await dispatchToChannels(
+        (ch) => ch.sendUser?.(recipientUserId, payload, input.deliveryContext),
+        input.deliveryContext?.channels,
+      );
     }
 
     return payloads;
@@ -242,6 +287,10 @@ export async function notifyAdminEvent<K extends AdminNotificationType>(
     title,
     message,
     metadata: options.metadata,
+    deliveryContext: {
+      templateKey: type,
+      templateParams: (options.params ?? {}) as Record<string, unknown>,
+    },
   });
 }
 
@@ -266,6 +315,11 @@ export async function notifyUserEvent<K extends UserNotificationType>(
   ) => { title: string; message: string };
   const { title, message } = render(options.params);
 
+  const templateMeta = template as {
+    readonly channels?: readonly NotificationChannelName[];
+    readonly smsTemplate?: string;
+  };
+
   return notifyUsers({
     recipientUserIds: options.recipientUserIds,
     actorUserId: options.actorUserId,
@@ -276,5 +330,11 @@ export async function notifyUserEvent<K extends UserNotificationType>(
     title,
     message,
     metadata: options.metadata,
+    deliveryContext: {
+      templateKey: type,
+      templateParams: (options.params ?? {}) as Record<string, unknown>,
+      channels: templateMeta.channels,
+      smsTemplate: templateMeta.smsTemplate,
+    },
   });
 }

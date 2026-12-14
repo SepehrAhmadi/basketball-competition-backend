@@ -10,6 +10,10 @@ import {
 import type { Actor } from "../../authz/actor.ts";
 import { assertAllowed } from "../../authz/assert.ts";
 import { organizationPolicy } from "./organizations.policy.ts";
+import { loadMemberLeaveDenials } from "../teams/lib/team.locks.ts";
+import { buildMemberLeaveLock } from "../teams/lib/team.advisories.ts";
+import type { Advisory } from "../../shared/advisory.ts";
+import type { MemberLeaveLockCode } from "../teams/lib/team.advisories.ts";
 
 const ORGANIZATION_LOGO_URL_PREFIX = "/uploads/organizations/";
 
@@ -41,12 +45,15 @@ interface ListOrganizationsQuery {
 }
 
 type MembershipInfo = {
+  id: number;
   seasonId: number;
   seasonName: string;
   teamId: number;
   teamName: string;
   role: string;
   isHeadCoach: boolean;
+  can: { leave: boolean };
+  leaveLock: Advisory<MemberLeaveLockCode> | null;
 };
 
 async function getMembershipInfoForOrgs(userId: number, orgIds: number[]) {
@@ -59,23 +66,38 @@ async function getMembershipInfoForOrgs(userId: number, orgIds: number[]) {
       where: { userId, status: "ACTIVE", organizationId: { in: orgIds } },
       include: {
         team: { select: { id: true, name: true } },
-        season: { select: { id: true, name: true } },
+        season: { select: { id: true, name: true, isActive: true, endDate: true } },
       },
     }),
   ]);
+
+  const leaveDenials = await loadMemberLeaveDenials(
+    memberRows.map((m) => ({
+      id: m.id,
+      teamId: m.teamId,
+      seasonId: m.seasonId,
+      role: m.role,
+      isHeadCoach: m.isHeadCoach,
+      season: { isActive: m.season.isActive, endDate: m.season.endDate },
+    })),
+  );
 
   const managedOrgIds = new Set(managerRows.map((r) => r.organizationId));
   const membershipsByOrgId = new Map<number, MembershipInfo[]>();
 
   for (const m of memberRows) {
     if (!membershipsByOrgId.has(m.organizationId)) membershipsByOrgId.set(m.organizationId, []);
+    const denial = leaveDenials.get(m.id) ?? null;
     membershipsByOrgId.get(m.organizationId)!.push({
+      id: m.id,
       seasonId: m.season.id,
       seasonName: m.season.name,
       teamId: m.team.id,
       teamName: m.team.name,
       role: m.role,
       isHeadCoach: m.isHeadCoach,
+      can: { leave: denial === null },
+      leaveLock: buildMemberLeaveLock(denial),
     });
   }
 

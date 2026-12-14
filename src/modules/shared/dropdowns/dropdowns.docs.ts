@@ -50,6 +50,15 @@ const userDropdownItemSchema = idLabelItemSchema
   .extend({
     roles: z.array(z.string()).openapi({ example: ["COACH"] }),
     ageAdvisory: z.union([advisorySchema, z.null()]).optional().openapi({ example: null }),
+    teamRelation: z
+      .enum(["MEMBER", "PENDING_INVITE"])
+      .nullable()
+      .optional()
+      .openapi({ example: null }),
+    otherSeasonTeams: z
+      .array(z.object({ id: z.number().int(), name: z.string() }))
+      .optional()
+      .openapi({ example: [] }),
   })
   .openapi("UserDropdownItem");
 

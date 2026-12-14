@@ -698,3 +698,53 @@ registry.registerPath({
     },
   },
 });
+
+registry.registerPath({
+  method: "post",
+  path: "/teams/{teamId}/roster/{memberId}/leave",
+  tags: ["Teams"],
+  summary: "Leave a team roster voluntarily",
+  description:
+    "Allows an active team member (player or coach) to leave their own team membership for a season, unless locked by season closure, league roster registration, game records, or sole head coach status.",
+  security: [{ bearerAuth: [] }],
+  request: {
+    params: rosterMemberParamSchema,
+    body: {
+      content: {
+        "application/json": { schema: removeRosterMemberRequestSchema },
+      },
+    },
+  },
+  responses: {
+    "200": {
+      description: "Member left team",
+      content: {
+        "application/json": {
+          schema: successResponseSchema(z.null(), {
+            messageExample: messages.success.team.rosterMemberLeft,
+          }),
+        },
+      },
+    },
+    "401": {
+      description: "Missing or invalid access token",
+      content: { "application/json": { schema: unauthorizedError } },
+    },
+    "403": {
+      description: "Cannot leave another user's membership",
+      content: { "application/json": { schema: forbiddenError } },
+    },
+    "404": {
+      description: "Team, season, or roster member not found",
+      content: { "application/json": { schema: notFoundError() } },
+    },
+    "409": {
+      description: "Locked by league roster, season closure, game records, or sole head coach",
+      content: {
+        "application/json": {
+          schema: errorResponseSchema(409, messages.error.team.leaveInRegistrationLeague),
+        },
+      },
+    },
+  },
+});

@@ -5,6 +5,7 @@ import apiResponse from "../../utils/apiResponse.ts";
 import AppError from "../../utils/appError.ts";
 import prisma from "../../config/db.config.ts";
 import { notifyUserEvent } from "../notifications/lib/notification.dispatcher.ts";
+import { getOrganizationManagerUserIds } from "../notifications/lib/notification.recipients.ts";
 
 async function listTeams(req: Request, res: Response, next: NextFunction) {
   try {
@@ -186,6 +187,65 @@ async function updateRosterMember(req: Request, res: Response, next: NextFunctio
   }
 }
 
+async function leaveRosterMember(req: Request, res: Response, next: NextFunction) {
+  try {
+    const { seasonId } = (req.validatedBody ?? req.body) as { seasonId: number };
+    const teamId = Number(req.params.teamId);
+    const memberId = Number(req.params.memberId);
+
+    const result = await teamsService.leaveRosterMember(
+      teamId,
+      memberId,
+      seasonId,
+      req.actor!,
+    );
+
+    const managerIds = await getOrganizationManagerUserIds([result.organizationId]);
+    let headCoachIds: number[] = [];
+    if (result.member.role === "PLAYER") {
+      const headCoach = await prisma.teamSeasonMember.findFirst({
+        where: {
+          teamId,
+          seasonId,
+          role: "COACH",
+          isHeadCoach: true,
+          status: "ACTIVE",
+        },
+        select: { userId: true },
+      });
+      if (headCoach) {
+        headCoachIds = [headCoach.userId];
+      }
+    }
+
+    const recipients = [...new Set([...managerIds, ...headCoachIds])].filter(
+      (id) => id !== req.userId,
+    );
+    if (recipients.length > 0) {
+      await notifyUserEvent("roster.member_left", {
+        recipientUserIds: recipients,
+        actorUserId: req.userId,
+        entityId: teamId,
+        metadata: { teamId, seasonId, role: result.member.role },
+        params: {
+          userName: result.userName,
+          teamName: result.teamName,
+          role: result.member.role,
+          isHeadCoach: result.member.isHeadCoach,
+        },
+      });
+    }
+
+    return apiResponse.sendResponse(
+      res,
+      200,
+      messages.success.team.rosterMemberLeft,
+    );
+  } catch (err) {
+    next(err);
+  }
+}
+
 export default {
   listTeams,
   getTeam,
@@ -197,4 +257,5 @@ export default {
   addRosterMember,
   updateRosterMember,
   removeRosterMember,
+  leaveRosterMember,
 };
