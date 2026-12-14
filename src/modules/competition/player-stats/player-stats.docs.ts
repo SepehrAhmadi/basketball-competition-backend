@@ -7,6 +7,7 @@ import {
 } from "../../../swagger/helpers.ts";
 import { editionSummarySchema } from "../../../swagger/edition-summary.docs.ts";
 import { gameIdParamSchema } from "./player-stats.validation.ts";
+import { PLAYER_POSITION_ORDER } from "../../../shared/player-positions.ts";
 
 const scoresheetTeamSchema = z.object({
   leagueTeamId: z.number().openapi({ example: 11 }),
@@ -80,7 +81,9 @@ export const boxScoreRowSchema = z
     fullName: z.string().openapi({ example: "علی رضایی" }),
     photoUrl: z.string().nullable().openapi({ example: null }),
     age: z.number().nullable().openapi({ example: 23 }),
-    position: z.string().nullable().openapi({ example: "PG" }),
+    positions: z
+      .array(z.enum(PLAYER_POSITION_ORDER))
+      .openapi({ example: ["PG"] }),
     height: z.number().nullable().openapi({ example: 185 }),
     jerseyNumber: z.number().nullable().openapi({ example: 7 }),
     isStarter: z.boolean().openapi({ example: true }),

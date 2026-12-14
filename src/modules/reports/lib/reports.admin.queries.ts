@@ -1,6 +1,8 @@
 import prisma from "../../../config/db.config.ts";
 import { messages } from "../../../language/message.ts";
 import { Prisma } from "../../../prisma/generated/prisma/client.ts";
+import type { PlayerPosition } from "../../../prisma/generated/prisma/enums.ts";
+import { mapPlayerPositionEntries } from "../../../shared/player-positions.ts";
 import AppError from "../../../utils/appError.ts";
 import {
   gregorianToJalali,
@@ -142,7 +144,6 @@ interface RawAdminPlayerRow extends RawStatTotalsRow {
   userId: number;
   fullName: string;
   rawPhoto: string | null;
-  position: string | null;
 }
 
 export async function queryAdminPlayersReport(params: {
@@ -185,7 +186,6 @@ export async function queryAdminPlayersReport(params: {
         u.id AS userId,
         MAX(u.full_name) AS fullName,
         MAX(COALESCE(p.photo_url, u.avatar_url)) AS rawPhoto,
-        MAX(p.position) AS position,
         COUNT(DISTINCT pgs.game_id) AS gp,
         COUNT(DISTINCT pgs.game_id) AS gamesPlayed,
         COALESCE(SUM(CASE WHEN pgs.is_starter = 1 THEN 1 ELSE 0 END), 0) AS gamesStarted,
@@ -270,36 +270,47 @@ export async function queryAdminPlayersReport(params: {
     }
   >();
 
+  const positionsByUserId = new Map<number, PlayerPosition[]>();
+
   if (userIds.length > 0) {
-    const memberships = await prisma.teamSeasonMember.findMany({
-      where: {
-        userId: { in: userIds },
-        status: "ACTIVE",
-        role: "PLAYER",
-        ...(params.scope.seasonId !== undefined
-          ? { seasonId: params.scope.seasonId }
-          : {}),
-        ...(params.scope.teamId !== undefined
-          ? { teamId: params.scope.teamId }
-          : {}),
-        ...(params.scope.organizationId !== undefined
-          ? { organizationId: params.scope.organizationId }
-          : {}),
-      },
-      orderBy: [{ season: { startDate: "desc" } }, { id: "desc" }],
-      select: {
-        userId: true,
-        team: {
-          select: {
-            id: true,
-            name: true,
-            logoUrl: true,
-            organization: { select: { id: true, name: true } },
-            ageCategory: { select: { id: true, name: true } },
+    const [memberships, playerRows] = await Promise.all([
+      prisma.teamSeasonMember.findMany({
+        where: {
+          userId: { in: userIds },
+          status: "ACTIVE",
+          role: "PLAYER",
+          ...(params.scope.seasonId !== undefined
+            ? { seasonId: params.scope.seasonId }
+            : {}),
+          ...(params.scope.teamId !== undefined
+            ? { teamId: params.scope.teamId }
+            : {}),
+          ...(params.scope.organizationId !== undefined
+            ? { organizationId: params.scope.organizationId }
+            : {}),
+        },
+        orderBy: [{ season: { startDate: "desc" } }, { id: "desc" }],
+        select: {
+          userId: true,
+          team: {
+            select: {
+              id: true,
+              name: true,
+              logoUrl: true,
+              organization: { select: { id: true, name: true } },
+              ageCategory: { select: { id: true, name: true } },
+            },
           },
         },
-      },
-    });
+      }),
+      prisma.player.findMany({
+        where: { userId: { in: userIds } },
+        select: {
+          userId: true,
+          positions: { select: { position: true } },
+        },
+      }),
+    ]);
 
     for (const m of memberships) {
       if (!contextByUserId.has(m.userId)) {
@@ -313,6 +324,10 @@ export async function queryAdminPlayersReport(params: {
           ageCategory: m.team.ageCategory,
         });
       }
+    }
+
+    for (const p of playerRows) {
+      positionsByUserId.set(p.userId, mapPlayerPositionEntries(p.positions));
     }
   }
 
@@ -328,7 +343,7 @@ export async function queryAdminPlayersReport(params: {
       userId: uid,
       fullName: r.fullName,
       photoUrl: getPublicFileUrl(r.rawPhoto, baseUrl),
-      position: r.position,
+      positions: positionsByUserId.get(uid) ?? [],
       team: ctx?.team ?? null,
       organization: ctx?.organization ?? null,
       ageCategory: ctx?.ageCategory ?? null,
@@ -1750,6 +1765,73 @@ export async function queryAdminAuditReport(
   };
 }
 
+const DASHBOARD_GAME_SELECT = {
+  id: true,
+  leagueEditionId: true,
+  status: true,
+  resultType: true,
+  scheduledDate: true,
+  scheduledTime: true,
+  homeScore: true,
+  awayScore: true,
+  homeTeam: {
+    select: { team: { select: { id: true, name: true, logoUrl: true } } },
+  },
+  awayTeam: {
+    select: { team: { select: { id: true, name: true, logoUrl: true } } },
+  },
+  leagueEdition: {
+    select: {
+      series: {
+        select: {
+          id: true,
+          name: true,
+          ageCategory: { select: { id: true, name: true } },
+        },
+      },
+      ageCategoryCutoff: {
+        select: { season: { select: { id: true, name: true } } },
+      },
+    },
+  },
+} satisfies Prisma.GameSelect;
+
+type DashboardGameRow = Prisma.GameGetPayload<{
+  select: typeof DASHBOARD_GAME_SELECT;
+}>;
+
+function mapDashboardGame(
+  g: DashboardGameRow,
+  baseUrl: string | undefined,
+): AuditGameItem {
+  return {
+    gameId: g.id,
+    leagueEditionId: g.leagueEditionId,
+    status: g.status,
+    resultType: g.resultType,
+    scheduledDate: gregorianToJalali(g.scheduledDate),
+    scheduledTime: g.scheduledTime,
+    homeScore: g.homeScore,
+    awayScore: g.awayScore,
+    homeTeam: {
+      id: g.homeTeam.team.id,
+      name: g.homeTeam.team.name,
+      logoUrl: getPublicFileUrl(g.homeTeam.team.logoUrl, baseUrl),
+    },
+    awayTeam: {
+      id: g.awayTeam.team.id,
+      name: g.awayTeam.team.name,
+      logoUrl: getPublicFileUrl(g.awayTeam.team.logoUrl, baseUrl),
+    },
+    league: {
+      seriesId: g.leagueEdition.series.id,
+      seriesName: g.leagueEdition.series.name,
+      ageCategory: g.leagueEdition.series.ageCategory,
+      season: g.leagueEdition.ageCategoryCutoff.season,
+    },
+  };
+}
+
 export async function queryAdminDashboard(): Promise<AdminDashboardReport> {
   const baseUrl = process.env.BASE_URL;
   const activeSeason =
@@ -1775,12 +1857,16 @@ export async function queryAdminDashboard(): Promise<AdminDashboardReport> {
     activeOrganizationsCount,
     activeTeamsCount,
     activePlayersCount,
+    activeCoachesCount,
     openEditionsCount,
     registrationEditionsCount,
     liveGamesCount,
     finishedGamesInActiveSeason,
     auditReport,
     todayGameRows,
+    liveGameRows,
+    upcomingGameRows,
+    finishedGameRows,
   ] = await Promise.all([
     prisma.organization.count({ where: { status: "ACTIVE" } }),
     prisma.team.count({
@@ -1790,6 +1876,12 @@ export async function queryAdminDashboard(): Promise<AdminDashboardReport> {
       where: {
         status: "ACTIVE",
         roles: { some: { role: "PLAYER" } },
+      },
+    }),
+    prisma.user.count({
+      where: {
+        status: "ACTIVE",
+        roles: { some: { role: "COACH" } },
       },
     }),
     prisma.leagueEdition.count({ where: { status: "ACTIVE" } }),
@@ -1818,36 +1910,40 @@ export async function queryAdminDashboard(): Promise<AdminDashboardReport> {
       },
       orderBy: [{ scheduledTime: "asc" }, { id: "asc" }],
       take: 20,
-      select: {
-        id: true,
-        leagueEditionId: true,
-        status: true,
-        resultType: true,
-        scheduledDate: true,
-        scheduledTime: true,
-        homeScore: true,
-        awayScore: true,
-        homeTeam: {
-          select: { team: { select: { id: true, name: true, logoUrl: true } } },
-        },
-        awayTeam: {
-          select: { team: { select: { id: true, name: true, logoUrl: true } } },
-        },
-        leagueEdition: {
-          select: {
-            series: {
-              select: {
-                id: true,
-                name: true,
-                ageCategory: { select: { id: true, name: true } },
-              },
-            },
-            ageCategoryCutoff: {
-              select: { season: { select: { id: true, name: true } } },
-            },
-          },
-        },
+      select: DASHBOARD_GAME_SELECT,
+    }),
+    prisma.game.findMany({
+      where: { status: "LIVE" },
+      orderBy: [
+        { scheduledDate: { sort: "asc", nulls: "last" } },
+        { scheduledTime: { sort: "asc", nulls: "last" } },
+        { id: "asc" },
+      ],
+      take: 6,
+      select: DASHBOARD_GAME_SELECT,
+    }),
+    prisma.game.findMany({
+      where: {
+        status: "SCHEDULED",
+        OR: [{ scheduledDate: { gte: todayStart } }, { scheduledDate: null }],
       },
+      orderBy: [
+        { scheduledDate: { sort: "asc", nulls: "last" } },
+        { scheduledTime: { sort: "asc", nulls: "last" } },
+        { id: "asc" },
+      ],
+      take: 6,
+      select: DASHBOARD_GAME_SELECT,
+    }),
+    prisma.game.findMany({
+      where: { status: "FINISHED" },
+      orderBy: [
+        { scheduledDate: { sort: "desc", nulls: "last" } },
+        { scheduledTime: { sort: "desc", nulls: "last" } },
+        { id: "desc" },
+      ],
+      take: 6,
+      select: DASHBOARD_GAME_SELECT,
     }),
   ]);
 
@@ -1857,37 +1953,18 @@ export async function queryAdminDashboard(): Promise<AdminDashboardReport> {
       activeOrganizationsCount,
       activeTeamsCount,
       activePlayersCount,
+      activeCoachesCount,
       openEditionsCount,
       registrationEditionsCount,
       liveGamesCount,
       finishedGamesInActiveSeason,
     },
     auditAlerts: auditReport.summary,
-    todayGames: todayGameRows.map((g) => ({
-      gameId: g.id,
-      leagueEditionId: g.leagueEditionId,
-      status: g.status,
-      resultType: g.resultType,
-      scheduledDate: gregorianToJalali(g.scheduledDate),
-      scheduledTime: g.scheduledTime,
-      homeScore: g.homeScore,
-      awayScore: g.awayScore,
-      homeTeam: {
-        id: g.homeTeam.team.id,
-        name: g.homeTeam.team.name,
-        logoUrl: getPublicFileUrl(g.homeTeam.team.logoUrl, baseUrl),
-      },
-      awayTeam: {
-        id: g.awayTeam.team.id,
-        name: g.awayTeam.team.name,
-        logoUrl: getPublicFileUrl(g.awayTeam.team.logoUrl, baseUrl),
-      },
-      league: {
-        seriesId: g.leagueEdition.series.id,
-        seriesName: g.leagueEdition.series.name,
-        ageCategory: g.leagueEdition.series.ageCategory,
-        season: g.leagueEdition.ageCategoryCutoff.season,
-      },
-    })),
+    todayGames: todayGameRows.map((g) => mapDashboardGame(g, baseUrl)),
+    games: {
+      live: liveGameRows.map((g) => mapDashboardGame(g, baseUrl)),
+      upcoming: upcomingGameRows.map((g) => mapDashboardGame(g, baseUrl)),
+      finished: finishedGameRows.map((g) => mapDashboardGame(g, baseUrl)),
+    },
   };
 }

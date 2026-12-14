@@ -22,7 +22,7 @@ export const eligiblePlayerSelect = {
             select: {
               photoUrl: true,
               height: true,
-              position: true,
+              positions: { select: { position: true } },
             },
           },
         },

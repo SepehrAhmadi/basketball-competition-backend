@@ -435,6 +435,9 @@ export const messages = {
     refereeLevels: {
       fetched: "درجات داوری با موفقیت دریافت شد",
     },
+    playerPositions: {
+      fetched: "پست‌های بازیکن با موفقیت دریافت شد",
+    },
     dropdown: {
       fetched: "فهرست با موفقیت دریافت شد",
     },
