@@ -1,5 +1,8 @@
 import type { Permission } from "../shared/permissions.ts";
+import { createModuleLogger } from "../logger/logger.ts";
 import { getIO } from "./socket.server.ts";
+
+const socketLogger = createModuleLogger("socket");
 import {
   ADMIN_ALL_ROOM,
   adminPermRoom,
@@ -17,7 +20,7 @@ export function emitUserNotification(
   try {
     server.to(userRoom(userId)).emit("notification:new", payload);
   } catch (err) {
-    console.error("[socket] emitUserNotification failed:", err);
+    socketLogger.error({ err, userId }, "emitUserNotification failed");
   }
 }
 
@@ -33,6 +36,9 @@ export function emitAdminNotification(
       .to([ADMIN_ALL_ROOM, adminPermRoom(requiredPermission)])
       .emit("notification:new", payload);
   } catch (err) {
-    console.error("[socket] emitAdminNotification failed:", err);
+    socketLogger.error(
+      { err, requiredPermission },
+      "emitAdminNotification failed",
+    );
   }
 }

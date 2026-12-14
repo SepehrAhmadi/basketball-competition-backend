@@ -1,5 +1,8 @@
 import prisma from "../../../../../config/db.config.ts";
 import AppError from "../../../../../utils/appError.ts";
+import { createModuleLogger } from "../../../../../logger/logger.ts";
+
+const lifecycleLogger = createModuleLogger("league-lifecycle");
 import { messages } from "../../../../../language/message.ts";
 import type { Prisma } from "../../../../../prisma/generated/prisma/client.ts";
 import {
@@ -288,7 +291,10 @@ async function updateLeagueEdition(
     });
     // If the deadline moved to the past, promote once after the write.
     await advanceLeagueEditionIfExpired(updated.id).catch((err) =>
-      console.error("[league-lifecycle] advanceLeagueEditionIfExpired failed", err),
+      lifecycleLogger.error(
+        { err, editionId: updated.id },
+        "advanceLeagueEditionIfExpired failed",
+      ),
     );
     const fresh = await prisma.leagueEdition.findUnique({
       where: { id: editionId },

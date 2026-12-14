@@ -1,7 +1,10 @@
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
+import { createModuleLogger } from "../logger/logger.ts";
 import getPublicFileUrl from "./getFileUrl.ts";
+
+const filesLogger = createModuleLogger("files");
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -25,7 +28,7 @@ export function removeFileIfExists(filePath: string | null | undefined) {
     if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
   } catch (err) {
     // filesystem cleanup is best-effort — the DB is already consistent
-    console.error(`Failed to delete file at ${filePath}:`, err);
+    filesLogger.warn({ err, filePath }, "Failed to delete file");
   }
 }
 

@@ -1,5 +1,8 @@
 import prisma from "../../../config/db.config.ts";
+import { createModuleLogger } from "../../../logger/logger.ts";
 import type { Prisma } from "../../../prisma/generated/prisma/client.ts";
+
+const notificationLogger = createModuleLogger("notifications");
 import type { Permission } from "../../../shared/permissions.ts";
 import {
   emitAdminNotification,
@@ -89,9 +92,9 @@ async function dispatchToChannels(
     try {
       await fn(channel);
     } catch (err) {
-      console.error(
-        `[notifications] channel "${channel.name}" delivery failed:`,
-        err,
+      notificationLogger.error(
+        { err, channel: channel.name },
+        "Notification channel delivery failed",
       );
     }
   }
@@ -135,7 +138,10 @@ export async function notifyAdmin(
 
     return payload;
   } catch (err) {
-    console.error("[notifications] notifyAdmin failed:", err);
+    notificationLogger.error(
+      { err, type: input.type },
+      "notifyAdmin failed",
+    );
     return null;
   }
 }
@@ -196,7 +202,10 @@ export async function notifyUsers(
 
     return payloads;
   } catch (err) {
-    console.error("[notifications] notifyUsers failed:", err);
+    notificationLogger.error(
+      { err, type: input.type },
+      "notifyUsers failed",
+    );
     return [];
   }
 }

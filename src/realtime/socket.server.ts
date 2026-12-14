@@ -1,6 +1,7 @@
 import type { Server as HttpServer } from "node:http";
 import { Server as SocketIOServer } from "socket.io";
 import corsOptions from "../config/corsOptions.ts";
+import { createModuleLogger } from "../logger/logger.ts";
 import {
   getBearerToken,
   verifyAccessToken,
@@ -28,6 +29,7 @@ export type TypedIOServer = SocketIOServer<
 >;
 
 let io: TypedIOServer | null = null;
+const socketLogger = createModuleLogger("socket");
 
 function extractHandshakeToken(
   auth: Record<string, unknown> | undefined,
@@ -79,7 +81,11 @@ export function initSocket(httpServer: HttpServer): TypedIOServer {
         permissions: expandPermissions(decoded.permissions),
       };
       return next();
-    } catch {
+    } catch (err) {
+      socketLogger.warn(
+        { err, socketId: socket.id },
+        "Socket handshake authentication failed",
+      );
       return next(new Error("UNAUTHORIZED"));
     }
   });
@@ -122,7 +128,7 @@ export function initSocket(httpServer: HttpServer): TypedIOServer {
     });
 
     socket.on("error", (err) => {
-      console.error("[socket] socket error:", err.message);
+      socketLogger.error({ err, socketId: socket.id }, "Socket error");
     });
   });
 
@@ -189,7 +195,7 @@ export async function syncAdminSocketRooms(
       }
     }
   } catch (err) {
-    console.error("[socket] syncAdminSocketRooms failed:", err);
+    socketLogger.error({ err, userId }, "syncAdminSocketRooms failed");
   }
 }
 
@@ -203,6 +209,6 @@ export async function disconnectUserSockets(userId: number): Promise<void> {
   try {
     server.in(userRoom(userId)).disconnectSockets(true);
   } catch (err) {
-    console.error("[socket] disconnectUserSockets failed:", err);
+    socketLogger.error({ err, userId }, "disconnectUserSockets failed");
   }
 }

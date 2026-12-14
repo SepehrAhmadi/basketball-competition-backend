@@ -1,5 +1,8 @@
 import prisma from "../../../../config/db.config.ts";
 import AppError from "../../../../utils/appError.ts";
+import { createModuleLogger } from "../../../../logger/logger.ts";
+
+const socketLogger = createModuleLogger("socket");
 import { messages } from "../../../../language/message.ts";
 import { isGroupedFormat } from "../../format/lib/format.rules.ts";
 import {
@@ -188,7 +191,10 @@ async function broadcastGameLiveChange(
       });
     }
   } catch (err) {
-    console.error("[socket] broadcastGameLiveChange failed:", err);
+    socketLogger.error(
+      { err, gameId: game.id, reason },
+      "broadcastGameLiveChange failed",
+    );
   }
 }
 
