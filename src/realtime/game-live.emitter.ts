@@ -1,5 +1,8 @@
 import { getIO } from "./socket.server.ts";
+import { createModuleLogger } from "../logger/logger.ts";
 import { gameRoom, LIVE_GAMES_ROOM } from "./realtime.rooms.ts";
+
+const socketLogger = createModuleLogger("socket");
 import type {
   LiveGameSummaryPayload,
   LiveScoresheetPayload,
@@ -30,7 +33,10 @@ export function emitGameScoresheetUpdated(
       .to(gameRoom(payload.gameId))
       .emit("game:scoresheet_updated", payload);
   } catch (err) {
-    console.error("[socket] emitGameScoresheetUpdated failed:", err);
+    socketLogger.error(
+      { err, gameId: payload.gameId },
+      "emitGameScoresheetUpdated failed",
+    );
   }
 }
 
@@ -43,6 +49,9 @@ export function emitLiveGameSummaryUpdated(
   try {
     server.to(LIVE_GAMES_ROOM).emit("live-games:updated", payload);
   } catch (err) {
-    console.error("[socket] emitLiveGameSummaryUpdated failed:", err);
+    socketLogger.error(
+      { err, gameId: payload.gameId },
+      "emitLiveGameSummaryUpdated failed",
+    );
   }
 }

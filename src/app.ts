@@ -7,6 +7,8 @@ import swaggerUi from "swagger-ui-express";
 import errorHandler from "./middleware/errorHandler.ts";
 import corsOptions from "./config/corsOptions.ts";
 import credentials from "./middleware/credentials.ts";
+import httpLogger from "./middleware/httpLogger.middleware.ts";
+import logDashboardRoutes from "./logger/dashboard/dashboard.routes.ts";
 import routes from "./routes/index.ts";
 import { openApiDocument } from "./swagger/swagger.ts";
 
@@ -33,6 +35,10 @@ if (process.env.NODE_ENV !== "production") {
     }),
   );
 }
+
+app.use(httpLogger);
+
+app.use("/dev/logs", logDashboardRoutes);
 
 app.use("/api/v1", routes);
 

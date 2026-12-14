@@ -1,0 +1,1101 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Developer Log Viewer</title>
+  <style>
+    :root {
+      --bg: #0b101b;
+      --surface: #121926;
+      --surface-2: #182234;
+      --surface-3: #1f2b40;
+      --border: #26344d;
+      --text: #e2e8f0;
+      --text-muted: #94a3b8;
+      --text-dim: #64748b;
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.14);
+      --fatal: #f43f5e;
+      --fatal-bg: rgba(244, 63, 94, 0.16);
+      --error: #ef4444;
+      --error-bg: rgba(239, 68, 68, 0.14);
+      --warn: #f59e0b;
+      --warn-bg: rgba(245, 158, 11, 0.14);
+      --info: #38bdf8;
+      --info-bg: rgba(56, 189, 248, 0.14);
+      --debug: #a78bfa;
+      --debug-bg: rgba(167, 139, 250, 0.14);
+      --trace: #94a3b8;
+      --trace-bg: rgba(148, 163, 184, 0.14);
+      --ok: #22c55e;
+      --ok-bg: rgba(34, 197, 94, 0.14);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 1480px;
+      margin: 0 auto;
+      padding: 18px 20px 36px;
+    }
+
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 12px var(--accent);
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .brand-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      font-family: var(--mono);
+    }
+
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    select, input, button {
+      font-family: inherit;
+      font-size: 12.5px;
+      color: var(--text);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 7px 10px;
+      outline: none;
+      transition: border-color 0.15s, background-color 0.15s;
+    }
+
+    select:focus, input:focus {
+      border-color: var(--accent);
+    }
+
+    button {
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 500;
+      background: var(--surface-2);
+    }
+
+    button:hover:not(:disabled) {
+      background: var(--surface-3);
+      border-color: #36496b;
+    }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    button.btn-primary {
+      background: var(--accent-soft);
+      border-color: rgba(56, 189, 248, 0.4);
+      color: var(--accent);
+    }
+
+    button.btn-live.active {
+      background: var(--ok-bg);
+      border-color: rgba(34, 197, 94, 0.5);
+      color: var(--ok);
+    }
+
+    .live-indicator {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--text-dim);
+    }
+
+    button.btn-live.active .live-indicator {
+      background: var(--ok);
+      box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7);
+      animation: pulse 1.5s infinite;
+    }
+
+    @keyframes pulse {
+      0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7); }
+      70% { box-shadow: 0 0 0 7px rgba(34, 197, 94, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); }
+    }
+
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(110px, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    @media (max-width: 900px) {
+      .summary-grid { grid-template-columns: repeat(3, 1fr); }
+    }
+
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      cursor: pointer;
+      transition: border-color 0.15s, transform 0.1s;
+      text-align: left;
+    }
+
+    .stat-card:hover {
+      border-color: #3a4f73;
+      transform: translateY(-1px);
+    }
+
+    .stat-card.active {
+      border-color: var(--accent);
+      background: var(--surface-2);
+    }
+
+    .stat-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+
+    .stat-value {
+      font-size: 20px;
+      font-weight: 700;
+      font-family: var(--mono);
+    }
+
+    .stat-card[data-level="fatal"] .stat-value { color: var(--fatal); }
+    .stat-card[data-level="error"] .stat-value { color: var(--error); }
+    .stat-card[data-level="warn"] .stat-value { color: var(--warn); }
+    .stat-card[data-level="info"] .stat-value { color: var(--info); }
+    .stat-card[data-level="debug"] .stat-value { color: var(--debug); }
+
+    .filters-bar {
+      display: grid;
+      grid-template-columns: 2fr 1.2fr 0.7fr 0.9fr 0.8fr auto;
+      gap: 8px;
+      margin-bottom: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+    }
+
+    @media (max-width: 1050px) {
+      .filters-bar { grid-template-columns: 1fr 1fr; }
+    }
+
+    .meta-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+      color: var(--text-muted);
+      font-size: 12px;
+    }
+
+    .banner {
+      padding: 9px 12px;
+      border-radius: 7px;
+      margin-bottom: 10px;
+      font-size: 12.5px;
+      display: none;
+    }
+
+    .banner.warn {
+      display: block;
+      background: var(--warn-bg);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      color: #fcd34d;
+    }
+
+    .banner.error {
+      display: block;
+      background: var(--error-bg);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      color: #fca5a5;
+    }
+
+    .table-wrap {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 900px;
+    }
+
+    thead th {
+      text-align: left;
+      padding: 10px 12px;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      background: var(--surface-2);
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    tbody tr.log-row {
+      border-bottom: 1px solid rgba(38, 52, 77, 0.65);
+      cursor: pointer;
+      transition: background-color 0.1s;
+    }
+
+    tbody tr.log-row:hover {
+      background: rgba(56, 189, 248, 0.05);
+    }
+
+    tbody tr.log-row.expanded {
+      background: var(--surface-2);
+    }
+
+    tbody td {
+      padding: 8px 12px;
+      vertical-align: top;
+    }
+
+    .mono {
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+
+    .time-cell {
+      white-space: nowrap;
+      color: var(--text-muted);
+      font-family: var(--mono);
+      font-size: 11.5px;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 5px;
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+
+    .lvl-fatal { background: var(--fatal-bg); color: var(--fatal); }
+    .lvl-error { background: var(--error-bg); color: var(--error); }
+    .lvl-warn  { background: var(--warn-bg); color: var(--warn); }
+    .lvl-info  { background: var(--info-bg); color: var(--info); }
+    .lvl-debug { background: var(--debug-bg); color: var(--debug); }
+    .lvl-trace, .lvl-unknown { background: var(--trace-bg); color: var(--trace); }
+
+    .module-pill {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: var(--surface-3);
+      color: var(--text-muted);
+      font-family: var(--mono);
+      font-size: 11px;
+      white-space: nowrap;
+    }
+
+    .http-line {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 2px;
+    }
+
+    .http-method {
+      font-family: var(--mono);
+      font-weight: 700;
+      font-size: 11.5px;
+      color: var(--accent);
+    }
+
+    .http-url {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--text);
+      word-break: break-all;
+    }
+
+    .status-pill {
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 1px 6px;
+      border-radius: 4px;
+    }
+
+    .status-2xx { background: var(--ok-bg); color: var(--ok); }
+    .status-3xx { background: var(--info-bg); color: var(--info); }
+    .status-4xx { background: var(--warn-bg); color: var(--warn); }
+    .status-5xx { background: var(--error-bg); color: var(--error); }
+
+    .latency {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-dim);
+    }
+
+    .msg-text {
+      color: var(--text);
+      word-break: break-word;
+    }
+
+    .err-inline {
+      margin-top: 3px;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: #fca5a5;
+    }
+
+    .reqid-link {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: var(--accent);
+      background: transparent;
+      border: none;
+      padding: 0;
+      text-decoration: underline dotted;
+      cursor: pointer;
+    }
+
+    .reqid-link:hover {
+      color: #7dd3fc;
+      background: transparent;
+    }
+
+    tr.detail-row td {
+      padding: 0;
+      background: #0d1422;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .detail-panel {
+      padding: 14px 16px;
+    }
+
+    .detail-actions {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .detail-block-title {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      margin: 10px 0 6px;
+    }
+
+    pre.stack-box {
+      margin: 0;
+      padding: 12px;
+      border-radius: 6px;
+      background: rgba(239, 68, 68, 0.08);
+      border: 1px solid rgba(239, 68, 68, 0.3);
+      color: #fecaca;
+      font-family: var(--mono);
+      font-size: 12px;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    pre.json-box {
+      margin: 0;
+      padding: 12px;
+      border-radius: 6px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: #cbd5e1;
+      font-family: var(--mono);
+      font-size: 12px;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .pagination {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 12px;
+      gap: 10px;
+    }
+
+    .pagination-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .empty-state {
+      padding: 40px 20px;
+      text-align: center;
+      color: var(--text-muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <div>
+          <h1>Developer Log Viewer</h1>
+          <div class="brand-sub">Structured Pino NDJSON Logs &amp; Live Tail</div>
+        </div>
+      </div>
+      <div class="header-actions">
+        <select id="fileSelect" aria-label="Log file"></select>
+        <button id="refreshBtn" type="button">Refresh</button>
+        <button id="liveTailBtn" type="button" class="btn-live">
+          <span class="live-indicator"></span>
+          <span id="liveTailLabel">Live Tail</span>
+        </button>
+        <button id="downloadBtn" type="button">Download</button>
+      </div>
+    </header>
+
+    <section class="summary-grid" id="summaryGrid">
+      <button type="button" class="stat-card active" data-level="all">
+        <div class="stat-label">All</div>
+        <div class="stat-value" id="stat-total">0</div>
+      </button>
+      <button type="button" class="stat-card" data-level="fatal">
+        <div class="stat-label">Fatal</div>
+        <div class="stat-value" id="stat-fatal">0</div>
+      </button>
+      <button type="button" class="stat-card" data-level="error">
+        <div class="stat-label">Error</div>
+        <div class="stat-value" id="stat-error">0</div>
+      </button>
+      <button type="button" class="stat-card" data-level="warn">
+        <div class="stat-label">Warn</div>
+        <div class="stat-value" id="stat-warn">0</div>
+      </button>
+      <button type="button" class="stat-card" data-level="info">
+        <div class="stat-label">Info</div>
+        <div class="stat-value" id="stat-info">0</div>
+      </button>
+      <button type="button" class="stat-card" data-level="debug">
+        <div class="stat-label">Debug</div>
+        <div class="stat-value" id="stat-debug">0</div>
+      </button>
+    </section>
+
+    <section class="filters-bar">
+      <input id="searchInput" type="text" placeholder="Search message, URL, stack trace..." />
+      <input id="requestIdInput" type="text" placeholder="Filter by Request ID" />
+      <input id="userIdInput" type="text" placeholder="User ID" />
+      <input id="moduleInput" type="text" placeholder="Module (http, socket...)" />
+      <select id="levelSelect" aria-label="Log level">
+        <option value="all">All Levels</option>
+        <option value="fatal">Fatal</option>
+        <option value="error">Error</option>
+        <option value="warn">Warn</option>
+        <option value="info">Info</option>
+        <option value="debug">Debug</option>
+        <option value="trace">Trace</option>
+      </select>
+      <button id="clearFiltersBtn" type="button">Clear Filters</button>
+    </section>
+
+    <div id="truncatedBanner" class="banner warn">
+      Showing the most recent 10 MB of this log file. Download the file for older entries.
+    </div>
+    <div id="errorBanner" class="banner error"></div>
+
+    <div class="meta-strip">
+      <div id="metaInfo">Loading log files...</div>
+      <div id="liveStatus" class="mono"></div>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th style="width: 170px;">Time</th>
+            <th style="width: 82px;">Level</th>
+            <th style="width: 120px;">Module</th>
+            <th>HTTP / Message</th>
+            <th style="width: 80px;">User</th>
+            <th style="width: 155px;">Request ID</th>
+          </tr>
+        </thead>
+        <tbody id="logsBody">
+          <tr><td colspan="6" class="empty-state">Loading logs...</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="pagination">
+      <div id="pageSummary" class="mono" style="color: var(--text-muted);">Page 1 of 1</div>
+      <div class="pagination-controls">
+        <select id="limitSelect" aria-label="Entries per page">
+          <option value="25">25 / page</option>
+          <option value="50" selected>50 / page</option>
+          <option value="100">100 / page</option>
+          <option value="200">200 / page</option>
+        </select>
+        <button id="prevPageBtn" type="button">Previous</button>
+        <button id="nextPageBtn" type="button">Next</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const BASE_URL = window.location.pathname.replace(/\/+$/, "");
+
+      const state = {
+        files: [],
+        file: "",
+        level: "all",
+        q: "",
+        requestId: "",
+        userId: "",
+        module: "",
+        page: 1,
+        limit: 50,
+        totalPages: 1,
+        items: [],
+        expandedKeys: new Set(),
+        liveTail: false,
+        eventSource: null,
+        liveSeq: 0,
+      };
+
+      const el = {
+        fileSelect: document.getElementById("fileSelect"),
+        refreshBtn: document.getElementById("refreshBtn"),
+        liveTailBtn: document.getElementById("liveTailBtn"),
+        liveTailLabel: document.getElementById("liveTailLabel"),
+        downloadBtn: document.getElementById("downloadBtn"),
+        summaryGrid: document.getElementById("summaryGrid"),
+        searchInput: document.getElementById("searchInput"),
+        requestIdInput: document.getElementById("requestIdInput"),
+        userIdInput: document.getElementById("userIdInput"),
+        moduleInput: document.getElementById("moduleInput"),
+        levelSelect: document.getElementById("levelSelect"),
+        clearFiltersBtn: document.getElementById("clearFiltersBtn"),
+        truncatedBanner: document.getElementById("truncatedBanner"),
+        errorBanner: document.getElementById("errorBanner"),
+        metaInfo: document.getElementById("metaInfo"),
+        liveStatus: document.getElementById("liveStatus"),
+        logsBody: document.getElementById("logsBody"),
+        pageSummary: document.getElementById("pageSummary"),
+        limitSelect: document.getElementById("limitSelect"),
+        prevPageBtn: document.getElementById("prevPageBtn"),
+        nextPageBtn: document.getElementById("nextPageBtn"),
+      };
+
+      function escapeHtml(value) {
+        return String(value)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function formatBytes(bytes) {
+        if (bytes < 1024) return bytes + " B";
+        if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
+        return (bytes / (1024 * 1024)).toFixed(2) + " MB";
+      }
+
+      function formatTime(iso) {
+        if (!iso) return "-";
+        const d = new Date(iso);
+        if (Number.isNaN(d.getTime())) return iso;
+        const pad = (n, len = 2) => String(n).padStart(len, "0");
+        return (
+          d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) +
+          " " + pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds()) +
+          "." + pad(d.getMilliseconds(), 3)
+        );
+      }
+
+      function showError(msg) {
+        if (!msg) {
+          el.errorBanner.style.display = "none";
+          el.errorBanner.textContent = "";
+          return;
+        }
+        el.errorBanner.textContent = msg;
+        el.errorBanner.style.display = "block";
+      }
+
+      function statusClass(code) {
+        if (code >= 500) return "status-5xx";
+        if (code >= 400) return "status-4xx";
+        if (code >= 300) return "status-3xx";
+        return "status-2xx";
+      }
+
+      function rowKey(entry) {
+        return entry._liveKey || (state.file + ":" + entry.id);
+      }
+
+      function updateLevelUI() {
+        el.levelSelect.value = state.level;
+        el.summaryGrid.querySelectorAll(".stat-card").forEach((card) => {
+          card.classList.toggle("active", card.dataset.level === state.level);
+        });
+      }
+
+      function matchesClientFilters(entry) {
+        if (state.level !== "all" && entry.level !== state.level) return false;
+        if (state.requestId) {
+          if (!entry.requestId || !entry.requestId.toLowerCase().includes(state.requestId.toLowerCase())) {
+            return false;
+          }
+        }
+        if (state.userId) {
+          if (String(entry.userId ?? "") !== state.userId) return false;
+        }
+        if (state.module) {
+          if (!entry.module || !entry.module.toLowerCase().includes(state.module.toLowerCase())) {
+            return false;
+          }
+        }
+        if (state.q) {
+          const hay = [
+            entry.msg || "",
+            entry.url || "",
+            entry.method || "",
+            entry.requestId || "",
+            entry.module || "",
+            entry.err?.type || "",
+            entry.err?.message || "",
+            entry.err?.stack || "",
+          ].join("\n").toLowerCase();
+          if (!hay.includes(state.q.toLowerCase())) return false;
+        }
+        return true;
+      }
+
+      function renderSummary(summary) {
+        document.getElementById("stat-total").textContent = String(summary.total ?? 0);
+        document.getElementById("stat-fatal").textContent = String(summary.fatal ?? 0);
+        document.getElementById("stat-error").textContent = String(summary.error ?? 0);
+        document.getElementById("stat-warn").textContent = String(summary.warn ?? 0);
+        document.getElementById("stat-info").textContent = String(summary.info ?? 0);
+        document.getElementById("stat-debug").textContent = String(summary.debug ?? 0);
+      }
+
+      function renderTable() {
+        if (!state.items.length) {
+          el.logsBody.innerHTML =
+            '<tr><td colspan="6" class="empty-state">No log entries match the current filters.</td></tr>';
+          return;
+        }
+
+        const fragments = [];
+        for (const entry of state.items) {
+          const key = rowKey(entry);
+          const isExpanded = state.expandedKeys.has(key);
+          const shortReqId = entry.requestId
+            ? (entry.requestId.length > 16 ? entry.requestId.slice(0, 16) + "..." : entry.requestId)
+            : "-";
+
+          const httpHtml = entry.method || entry.url
+            ? `<div class="http-line">
+                ${entry.method ? `<span class="http-method">${escapeHtml(entry.method)}</span>` : ""}
+                ${entry.url ? `<span class="http-url">${escapeHtml(entry.url)}</span>` : ""}
+                ${entry.statusCode !== null ? `<span class="status-pill ${statusClass(entry.statusCode)}">${entry.statusCode}</span>` : ""}
+                ${entry.responseTime !== null ? `<span class="latency">${Math.round(entry.responseTime)}ms</span>` : ""}
+              </div>`
+            : "";
+
+          const errInlineHtml = entry.err && entry.err.message
+            ? `<div class="err-inline">${escapeHtml((entry.err.type ? entry.err.type + ": " : "") + entry.err.message)}</div>`
+            : "";
+
+          const reqCellHtml = entry.requestId
+            ? `<button type="button" class="reqid-link" data-reqid="${escapeHtml(entry.requestId)}" title="${escapeHtml(entry.requestId)}">${escapeHtml(shortReqId)}</button>`
+            : '<span class="mono" style="color: var(--text-dim)">-</span>';
+
+          fragments.push(`
+            <tr class="log-row ${isExpanded ? "expanded" : ""}" data-key="${escapeHtml(key)}">
+              <td class="time-cell">${escapeHtml(formatTime(entry.time))}</td>
+              <td><span class="badge lvl-${escapeHtml(entry.level)}">${escapeHtml(entry.level)}</span></td>
+              <td>${entry.module ? `<span class="module-pill">${escapeHtml(entry.module)}</span>` : '<span class="mono" style="color: var(--text-dim)">app</span>'}</td>
+              <td>
+                ${httpHtml}
+                <div class="msg-text">${escapeHtml(entry.msg || (entry.err ? entry.err.message || "Error" : "-"))}</div>
+                ${errInlineHtml}
+              </td>
+              <td class="mono">${entry.userId !== null && entry.userId !== undefined ? escapeHtml(entry.userId) : "-"}</td>
+              <td>${reqCellHtml}</td>
+            </tr>
+          `);
+
+          if (isExpanded) {
+            const stackHtml = entry.err && entry.err.stack
+              ? `<div class="detail-block-title">Stack Trace</div><pre class="stack-box">${escapeHtml(entry.err.stack)}</pre>`
+              : "";
+
+            fragments.push(`
+              <tr class="detail-row" data-detail-for="${escapeHtml(key)}">
+                <td colspan="6">
+                  <div class="detail-panel">
+                    <div class="detail-actions">
+                      <button type="button" class="copy-json-btn" data-key="${escapeHtml(key)}">Copy JSON</button>
+                      ${entry.requestId ? `<button type="button" class="copy-reqid-btn" data-reqid="${escapeHtml(entry.requestId)}">Copy Request ID</button>` : ""}
+                    </div>
+                    ${stackHtml}
+                    <div class="detail-block-title">Raw JSON Payload</div>
+                    <pre class="json-box">${escapeHtml(JSON.stringify(entry.raw, null, 2))}</pre>
+                  </div>
+                </td>
+              </tr>
+            `);
+          }
+        }
+
+        el.logsBody.innerHTML = fragments.join("");
+      }
+
+      async function fetchFiles(preserveSelection = true) {
+        const res = await fetch(`${BASE_URL}/api/files`);
+        if (!res.ok) throw new Error(`Failed to load files (${res.status})`);
+        const data = await res.json();
+        state.files = data.files || [];
+
+        el.fileSelect.innerHTML = "";
+        if (!state.files.length) {
+          const opt = document.createElement("option");
+          opt.value = "";
+          opt.textContent = "No log files yet";
+          el.fileSelect.appendChild(opt);
+          state.file = "";
+          el.downloadBtn.disabled = true;
+          return;
+        }
+
+        for (const f of state.files) {
+          const opt = document.createElement("option");
+          opt.value = f.name;
+          const tag = f.category === "error" ? "[ERROR]" : f.category === "app" ? "[APP]" : "[LOG]";
+          opt.textContent = `${tag} ${f.name} (${formatBytes(f.sizeBytes)})`;
+          el.fileSelect.appendChild(opt);
+        }
+
+        if (preserveSelection && state.file && state.files.some((f) => f.name === state.file)) {
+          el.fileSelect.value = state.file;
+        } else {
+          state.file = state.files[0].name;
+          el.fileSelect.value = state.file;
+        }
+        el.downloadBtn.disabled = !state.file;
+      }
+
+      async function fetchEntries() {
+        showError("");
+        const params = new URLSearchParams();
+        if (state.file) params.set("file", state.file);
+        if (state.level && state.level !== "all") params.set("level", state.level);
+        if (state.q) params.set("q", state.q);
+        if (state.requestId) params.set("requestId", state.requestId);
+        if (state.userId) params.set("userId", state.userId);
+        if (state.module) params.set("module", state.module);
+        params.set("page", String(state.page));
+        params.set("limit", String(state.limit));
+
+        const res = await fetch(`${BASE_URL}/api/entries?${params.toString()}`);
+        if (!res.ok) {
+          const errBody = await res.json().catch(() => ({}));
+          throw new Error(errBody.message || `Failed to load entries (${res.status})`);
+        }
+
+        const data = await res.json();
+        state.items = data.items || [];
+        state.page = data.page || 1;
+        state.totalPages = data.totalPages || 1;
+
+        el.truncatedBanner.style.display = data.truncated ? "block" : "none";
+        renderSummary(data.summary || {});
+        renderTable();
+
+        el.metaInfo.textContent = data.file
+          ? `File: ${data.file} — ${data.totalFiltered} matching entries (${data.summary?.total ?? 0} total in window)`
+          : "No log files available yet.";
+        el.pageSummary.textContent = `Page ${state.page} of ${state.totalPages}`;
+        el.prevPageBtn.disabled = state.page <= 1;
+        el.nextPageBtn.disabled = state.page >= state.totalPages;
+      }
+
+      async function refreshAll(preserveFile = true) {
+        try {
+          await fetchFiles(preserveFile);
+          await fetchEntries();
+        } catch (err) {
+          showError(err instanceof Error ? err.message : "Failed to load logs");
+        }
+      }
+
+      function stopLiveTail() {
+        if (state.eventSource) {
+          state.eventSource.close();
+          state.eventSource = null;
+        }
+        state.liveTail = false;
+        el.liveTailBtn.classList.remove("active");
+        el.liveTailLabel.textContent = "Live Tail";
+        el.liveStatus.textContent = "";
+      }
+
+      function startLiveTail() {
+        if (!state.file) {
+          showError("Select a log file before starting Live Tail.");
+          return;
+        }
+        stopLiveTail();
+        state.liveTail = true;
+        el.liveTailBtn.classList.add("active");
+        el.liveTailLabel.textContent = "Live Tail (On)";
+        el.liveStatus.textContent = `Streaming ${state.file}...`;
+
+        const es = new EventSource(`${BASE_URL}/api/stream?file=${encodeURIComponent(state.file)}`);
+        state.eventSource = es;
+
+        es.addEventListener("log", (event) => {
+          try {
+            const entry = JSON.parse(event.data);
+            state.liveSeq += 1;
+            entry._liveKey = "live:" + state.liveSeq;
+            if (!matchesClientFilters(entry)) return;
+            state.items.unshift(entry);
+            if (state.items.length > 500) {
+              state.items.length = 500;
+            }
+            renderTable();
+          } catch {
+            // ignore malformed event
+          }
+        });
+
+        es.onerror = () => {
+          el.liveStatus.textContent = "Stream reconnecting...";
+        };
+      }
+
+      let filterTimer = null;
+      function scheduleFilterRefresh() {
+        clearTimeout(filterTimer);
+        filterTimer = setTimeout(() => {
+          state.page = 1;
+          fetchEntries().catch((err) => showError(err.message));
+        }, 250);
+      }
+
+      el.fileSelect.addEventListener("change", () => {
+        state.file = el.fileSelect.value;
+        state.page = 1;
+        state.expandedKeys.clear();
+        el.downloadBtn.disabled = !state.file;
+        const wasLive = state.liveTail;
+        stopLiveTail();
+        fetchEntries()
+          .then(() => {
+            if (wasLive) startLiveTail();
+          })
+          .catch((err) => showError(err.message));
+      });
+
+      el.refreshBtn.addEventListener("click", () => {
+        refreshAll(true);
+      });
+
+      el.liveTailBtn.addEventListener("click", () => {
+        if (state.liveTail) {
+          stopLiveTail();
+        } else {
+          startLiveTail();
+        }
+      });
+
+      el.downloadBtn.addEventListener("click", () => {
+        if (!state.file) return;
+        window.location.href = `${BASE_URL}/api/download/${encodeURIComponent(state.file)}`;
+      });
+
+      el.summaryGrid.addEventListener("click", (e) => {
+        const card = e.target.closest(".stat-card");
+        if (!card) return;
+        state.level = card.dataset.level || "all";
+        state.page = 1;
+        updateLevelUI();
+        fetchEntries().catch((err) => showError(err.message));
+      });
+
+      el.levelSelect.addEventListener("change", () => {
+        state.level = el.levelSelect.value;
+        state.page = 1;
+        updateLevelUI();
+        fetchEntries().catch((err) => showError(err.message));
+      });
+
+      el.searchInput.addEventListener("input", () => {
+        state.q = el.searchInput.value.trim();
+        scheduleFilterRefresh();
+      });
+
+      el.requestIdInput.addEventListener("input", () => {
+        state.requestId = el.requestIdInput.value.trim();
+        scheduleFilterRefresh();
+      });
+
+      el.userIdInput.addEventListener("input", () => {
+        state.userId = el.userIdInput.value.trim();
+        scheduleFilterRefresh();
+      });
+
+      el.moduleInput.addEventListener("input", () => {
+        state.module = el.moduleInput.value.trim();
+        scheduleFilterRefresh();
+      });
+
+      el.clearFiltersBtn.addEventListener("click", () => {
+        state.level = "all";
+        state.q = "";
+        state.requestId = "";
+        state.userId = "";
+        state.module = "";
+        state.page = 1;
+        el.searchInput.value = "";
+        el.requestIdInput.value = "";
+        el.userIdInput.value = "";
+        el.moduleInput.value = "";
+        updateLevelUI();
+        fetchEntries().catch((err) => showError(err.message));
+      });
+
+      el.limitSelect.addEventListener("change", () => {
+        state.limit = Number(el.limitSelect.value) || 50;
+        state.page = 1;
+        fetchEntries().catch((err) => showError(err.message));
+      });
+
+      el.prevPageBtn.addEventListener("click", () => {
+        if (state.page > 1) {
+          state.page -= 1;
+          fetchEntries().catch((err) => showError(err.message));
+        }
+      });
+
+      el.nextPageBtn.addEventListener("click", () => {
+        if (state.page < state.totalPages) {
+          state.page += 1;
+          fetchEntries().catch((err) => showError(err.message));
+        }
+      });
+
+      el.logsBody.addEventListener("click", async (e) => {
+        const reqBtn = e.target.closest(".reqid-link");
+        if (reqBtn) {
+          e.stopPropagation();
+          const reqId = reqBtn.dataset.reqid || "";
+          state.requestId = reqId;
+          state.page = 1;
+          el.requestIdInput.value = reqId;
+          fetchEntries().catch((err) => showError(err.message));
+          return;
+        }
+
+        const copyJsonBtn = e.target.closest(".copy-json-btn");
+        if (copyJsonBtn) {
+          e.stopPropagation();
+          const key = copyJsonBtn.dataset.key;
+          const entry = state.items.find((item) => rowKey(item) === key);
+          if (entry && navigator.clipboard) {
+            await navigator.clipboard.writeText(JSON.stringify(entry.raw, null, 2));
+            copyJsonBtn.textContent = "Copied!";
+            setTimeout(() => { copyJsonBtn.textContent = "Copy JSON"; }, 1200);
+          }
+          return;
+        }
+
+        const copyReqBtn = e.target.closest(".copy-reqid-btn");
+        if (copyReqBtn) {
+          e.stopPropagation();
+          const reqId = copyReqBtn.dataset.reqid;
+          if (reqId && navigator.clipboard) {
+            await navigator.clipboard.writeText(reqId);
+            copyReqBtn.textContent = "Copied!";
+            setTimeout(() => { copyReqBtn.textContent = "Copy Request ID"; }, 1200);
+          }
+          return;
+        }
+
+        const row = e.target.closest("tr.log-row");
+        if (!row) return;
+        const key = row.dataset.key;
+        if (!key) return;
+        if (state.expandedKeys.has(key)) {
+          state.expandedKeys.delete(key);
+        } else {
+          state.expandedKeys.add(key);
+        }
+        renderTable();
+      });
+
+      refreshAll(false);
+    })();
+  </script>
+</body>
+</html>
