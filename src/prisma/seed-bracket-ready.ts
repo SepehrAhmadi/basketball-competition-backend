@@ -269,7 +269,9 @@ async function main() {
             data: {
               userId: playerUser.id,
               height: 180 + ((i + j * 3) % 28),
-              position: POSITIONS[j % POSITIONS.length],
+              positions: {
+                create: [{ position: POSITIONS[j % POSITIONS.length]! }],
+              },
             },
           });
 

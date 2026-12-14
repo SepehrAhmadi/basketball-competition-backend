@@ -1,3 +1,4 @@
+import type { PlayerPosition } from "../../../prisma/generated/prisma/enums.ts";
 import type { StatCounters } from "../../competition/player-stats/lib/stats.rules.ts";
 
 export interface ReportScopeFilter {
@@ -340,7 +341,7 @@ export interface AdminPlayerReportRow {
   userId: number;
   fullName: string;
   photoUrl: string | null;
-  position: string | null;
+  positions: PlayerPosition[];
   team: { id: number; name: string; logoUrl: string | null } | null;
   organization: { id: number; name: string } | null;
   ageCategory: { id: number; name: string } | null;
@@ -503,6 +504,7 @@ export interface AdminDashboardReport {
     activeOrganizationsCount: number;
     activeTeamsCount: number;
     activePlayersCount: number;
+    activeCoachesCount: number;
     openEditionsCount: number;
     registrationEditionsCount: number;
     liveGamesCount: number;
@@ -515,4 +517,9 @@ export interface AdminDashboardReport {
     forfeitsCount: number;
   };
   todayGames: AuditGameItem[];
+  games: {
+    live: AuditGameItem[];
+    upcoming: AuditGameItem[];
+    finished: AuditGameItem[];
+  };
 }

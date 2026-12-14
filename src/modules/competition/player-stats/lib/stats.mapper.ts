@@ -1,6 +1,7 @@
 ﻿import getPublicFileUrl from "../../../../utils/getFileUrl.ts";
 import type { GameEvent, PlayerGameStat } from "../../../../prisma/generated/prisma/client.ts";
-import type { GameResultType, GameStatus } from "../../../../prisma/generated/prisma/enums.ts";
+import type { GameResultType, GameStatus, PlayerPosition } from "../../../../prisma/generated/prisma/enums.ts";
+import { mapPlayerPositionEntries } from "../../../../shared/player-positions.ts";
 import type { CompetitionEdition } from "../../lib/competition.access.ts";
 import { toEditionSummary } from "../../../leagues/editions/lib/league-edition.mapper.ts";
 import type { GameRow } from "../../games/lib/games.queries.ts";
@@ -30,7 +31,7 @@ export interface PlayerSummary {
   fullName: string;
   photoUrl: string | null;
   age: number | null;
-  position: string | null;
+  positions: PlayerPosition[];
   height: number | null;
   jerseyNumber: number | null;
 }
@@ -44,7 +45,7 @@ export function toPlayerSummary(row: EligiblePlayerRow): PlayerSummary {
     fullName: user.fullName,
     photoUrl: getPublicFileUrl(rawPhoto, process.env.BASE_URL),
     age: computeAge(user.birthDate),
-    position: user.player?.position ?? null,
+    positions: mapPlayerPositionEntries(user.player?.positions),
     height:
       user.player?.height !== null && user.player?.height !== undefined
         ? Number(user.player.height)

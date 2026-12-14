@@ -9,6 +9,7 @@ import {
   idParamSchema,
   paginatedResponseSchema,
 } from "../../../shared/schemas.validation.ts";
+import { PLAYER_POSITION_ORDER } from "../../../shared/player-positions.ts";
 import { crossLeagueGameSchema } from "../../competition/games/games.schedule.docs.ts";
 import {
   publicTeamGamesQuerySchema,
@@ -169,7 +170,7 @@ const publicTeamRosterSchema = z
         photoUrl: z.string().nullable(),
         age: z.number().nullable(),
         jerseyNumber: z.number().nullable(),
-        position: z.string().nullable(),
+        positions: z.array(z.enum(PLAYER_POSITION_ORDER)),
         height: z.number().nullable(),
       }),
     ),

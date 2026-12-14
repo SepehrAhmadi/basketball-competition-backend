@@ -5,7 +5,10 @@ import {
   errorResponseSchema,
   successResponseSchema,
 } from "../../../swagger/helpers.ts";
-import { upsertPlayerSchema } from "./players.validation.ts";
+import {
+  playerPositionEnum,
+  upsertPlayerSchema,
+} from "./players.validation.ts";
 
 export const playerSchema = z
   .object({
@@ -16,7 +19,7 @@ export const playerSchema = z
       .nullable()
       .openapi({ example: "/uploads/photos/player-1.png" }),
     height: z.number().nullable().openapi({ example: 190.5 }),
-    position: z.string().nullable().openapi({ example: "SG" }),
+    positions: z.array(playerPositionEnum).openapi({ example: ["PG", "SG"] }),
     createdAt: z.date().openapi({ example: "2026-01-01T10:00:00.000Z" }),
   })
   .openapi("Player");

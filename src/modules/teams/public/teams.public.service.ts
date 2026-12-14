@@ -5,6 +5,7 @@ import AppError from "../../../utils/appError.ts";
 import { gregorianToJalali } from "../../../utils/date.util.ts";
 import getPublicFileUrl from "../../../utils/getFileUrl.ts";
 import { computeAge } from "../../competition/player-stats/lib/stats.rules.ts";
+import { mapPlayerPositionEntries } from "../../../shared/player-positions.ts";
 import {
   crossLeagueGameInclude,
   publicCrossLeagueGameWhere,
@@ -244,7 +245,13 @@ async function getPublicTeamRoster(
           fullName: true,
           avatarUrl: true,
           birthDate: true,
-          player: { select: { photoUrl: true, position: true, height: true } },
+          player: {
+            select: {
+              photoUrl: true,
+              height: true,
+              positions: { select: { position: true } },
+            },
+          },
           coach: { select: { photoUrl: true, degree: true } },
         },
       },
@@ -275,7 +282,7 @@ async function getPublicTeamRoster(
       ),
       age: computeAge(m.user.birthDate),
       jerseyNumber: m.jerseyNumber,
-      position: m.user.player?.position ?? null,
+      positions: mapPlayerPositionEntries(m.user.player?.positions),
       height:
         m.user.player?.height !== null && m.user.player?.height !== undefined
           ? Number(m.user.player.height)

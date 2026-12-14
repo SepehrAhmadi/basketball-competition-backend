@@ -3,6 +3,7 @@ import { messages } from "../../../../language/message.ts";
 import AppError from "../../../../utils/appError.ts";
 import getPublicFileUrl from "../../../../utils/getFileUrl.ts";
 import { computeAge } from "../../../competition/player-stats/lib/stats.rules.ts";
+import { mapPlayerPositionEntries } from "../../../../shared/player-positions.ts";
 import {
   queryPlayerAvailableScopes,
   queryPlayerGameLog,
@@ -33,7 +34,13 @@ async function getPublicUser(userId: number) {
       avatarUrl: true,
       birthDate: true,
       roles: { select: { role: true } },
-      player: { select: { photoUrl: true, position: true, height: true } },
+      player: {
+        select: {
+          photoUrl: true,
+          height: true,
+          positions: { select: { position: true } },
+        },
+      },
       coach: { select: { photoUrl: true, degree: true } },
       referee: { select: { photoUrl: true, licenseLevel: true } },
       managedOrganizations: {
@@ -108,7 +115,7 @@ async function getPublicUser(userId: number) {
     roles: user.roles.map((r) => r.role),
     player: user.player
       ? {
-          position: user.player.position,
+          positions: mapPlayerPositionEntries(user.player.positions),
           height:
             user.player.height !== null && user.player.height !== undefined
               ? Number(user.player.height)
