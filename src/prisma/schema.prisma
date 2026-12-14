@@ -65,6 +65,14 @@ enum RefereeLevel {
   NATIONAL
 }
 
+enum PlayerPosition {
+  PG
+  SG
+  SF
+  PF
+  C
+}
+
 enum LeagueStatus {
   INACTIVE
   REGISTRATION
@@ -249,12 +257,23 @@ model Player {
   userId    Int      @unique @map("user_id")
   photoUrl  String?  @map("photo_url")
   height    Decimal? @db.Decimal(5, 2)
-  position  String?
   createdAt DateTime @default(now()) @map("created_at")
 
-  user User @relation(fields: [userId], references: [id])
+  user      User                  @relation(fields: [userId], references: [id])
+  positions PlayerPositionEntry[]
 
   @@map("players")
+}
+
+model PlayerPositionEntry {
+  id       Int            @id @default(autoincrement())
+  playerId Int            @map("player_id")
+  position PlayerPosition
+
+  player Player @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@unique([playerId, position])
+  @@map("player_positions")
 }
 
 model Coach {

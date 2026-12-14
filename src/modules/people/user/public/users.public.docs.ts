@@ -14,6 +14,7 @@ import {
   derivedStatTotalsSchema,
   perGameStatAveragesSchema,
 } from "../../../teams/public/teams.public.docs.ts";
+import { PLAYER_POSITION_ORDER } from "../../../../shared/player-positions.ts";
 import {
   publicUserGameLogQuerySchema,
   publicUserScopeQuerySchema,
@@ -28,7 +29,7 @@ const publicUserProfileSchema = z
     roles: z.array(z.enum(["COACH", "PLAYER", "REFEREE"])),
     player: z
       .object({
-        position: z.string().nullable(),
+        positions: z.array(z.enum(PLAYER_POSITION_ORDER)),
         height: z.number().nullable(),
       })
       .nullable(),

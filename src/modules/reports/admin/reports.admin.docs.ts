@@ -6,6 +6,7 @@ import {
   successResponseSchema,
 } from "../../../swagger/helpers.ts";
 import { paginatedResponseSchema } from "../../../shared/schemas.validation.ts";
+import { PLAYER_POSITION_ORDER } from "../../../shared/player-positions.ts";
 import {
   derivedStatTotalsSchema,
   perGameStatAveragesSchema,
@@ -34,7 +35,7 @@ const adminPlayerReportRowSchema = z
     userId: z.number(),
     fullName: z.string(),
     photoUrl: z.string().nullable(),
-    position: z.string().nullable(),
+    positions: z.array(z.enum(PLAYER_POSITION_ORDER)),
     team: z
       .object({
         id: z.number(),

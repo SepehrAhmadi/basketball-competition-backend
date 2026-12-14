@@ -5,6 +5,7 @@ src/
 ├── app.ts                  # middleware order, static, /docs, /api/v1, errorHandler last
 ├── server.ts               # dotenv + zod-extend preload, listen
 ├── config/                 # db, cors, origins, upload limits
+├── realtime/               # Socket.IO server & rooms (live scoresheet, notifications)
 ├── routes/index.ts         # mounts all module routers under /api/v1
 ├── middleware/             # see 05-middleware.md (auth/*, validate, errorHandler, upload/*)
 ├── authz/                  # Actor loader types + assertAllowed (see 09-authorization.md)
@@ -19,21 +20,27 @@ src/
     ├── competition/         # competition structure (see modules/competition.md)
     │   ├── format/          # format settings on LeagueEdition (admin/ + lib/)
     │   ├── groups/          # edition grouping (admin/ + lib/ + public read)
-    │   ├── games/           # group-stage games (admin/ + lib/ + public read)
+    │   ├── games/           # group-stage games (admin/ + lib/ + public read + games.schedule.* under /games)
+    │   ├── player-stats/    # live scoresheet + box scores (see modules/stats.md)
+    │   ├── brackets/        # elimination brackets & series progression
     │   └── standings/       # computed group tables (lib/ only, no routes)
-    ├── leagues/              # league identity + editions (see modules/leagues.md, league-series.md)
-    │   ├── series/           # LeagueSeries identity + admin CRUD (/league-series, /admin/league-series)
-    │   │   ├── lib/          # league-series.rules|advisories|mapper (+ rules test)
-    │   │   └── admin/        # league-series.admin.*
-    │   └── editions/         # one season of a series (/league-editions, /admin/league-editions)
-    │       ├── services/     # league-editions, league-teams, league-roster
-    │       ├── lib/          # league-edition.{access,advisories,candidates,head-coach-sync,lifecycle,locks,mapper,my-aggregate,my-scope,players,roster-writes,rules,types,visibility} (+ rules test)
-    │       └── admin/        # nested admin folders: edition/ and league-team/ (incl. league-teams.admin.service.ts)
-    ├── organizations/      # org CRUD + logos + managers + admin/ (restore, status filter)
-    ├── people/auth|user (with user/admin)|players|coaches|referees/
-    ├── seasons/            # season lifecycle
+    ├── directory/           # unified public search for organizations & teams (/directory)
+    ├── home/                # hybrid public + personalized home feed (/home)
+    ├── leagues/             # league identity + editions (see modules/leagues.md, league-series.md)
+    │   ├── series/          # LeagueSeries identity + admin CRUD (/league-series, /admin/league-series)
+    │   │   ├── lib/         # league-series.rules|advisories|mapper (+ rules test)
+    │   │   └── admin/       # league-series.admin.*
+    │   └── editions/        # one season of a series (/league-editions, /admin/league-editions)
+    │       ├── services/    # league-editions, league-teams, league-roster
+    │       ├── lib/         # league-edition.{access,advisories,candidates,head-coach-sync,lifecycle,locks,mapper,my-aggregate,my-scope,players,roster-writes,rules,types,visibility} (+ rules test)
+    │       └── admin/       # nested admin folders: edition/ and league-team/ (incl. league-teams.admin.service.ts)
+    ├── notifications/       # user & admin notifications + read state + Socket.IO push
+    ├── organizations/       # org CRUD + logos + managers + admin/ (restore, status filter) + public/ (/public/organizations)
+    ├── people/auth|user (with user/admin + user/public)|players|coaches|referees/
+    ├── reports/             # public leaders/records (/reports) + admin reports/audit (/admin/reports) (see modules/reports.md)
+    ├── seasons/             # season lifecycle
     ├── shared/dropdowns/    # dynamic lookups (JWT) + static/ public enum lookups under /dropdown/[name]
-    └── teams/              # team CRUD + roster + admin/ (restore, roster manage)
+    └── teams/               # team CRUD + roster + admin/ (restore, roster manage) + public/ (/public/teams)
 ```
 
 - `src/` — all runtime code; `rootDir: ./src`, ESM with `.ts` import suffixes.

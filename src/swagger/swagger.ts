@@ -42,6 +42,7 @@ import "../modules/shared/dropdowns/dropdowns.docs.ts";
 import "../modules/shared/dropdowns/static/roles/roles.docs.ts";
 import "../modules/shared/dropdowns/static/coach-degrees/coach-degrees.docs.ts";
 import "../modules/shared/dropdowns/static/referee-levels/referee-levels.docs.ts";
+import "../modules/shared/dropdowns/static/player-positions/player-positions.docs.ts";
 import "../modules/shared/dropdowns/static/league-statuses/league-statuses.docs.ts";
 import "../modules/shared/dropdowns/static/league-formats/league-formats.docs.ts";
 import "../modules/shared/dropdowns/static/group-round-types/group-round-types.docs.ts";

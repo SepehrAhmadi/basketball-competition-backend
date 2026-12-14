@@ -1,6 +1,8 @@
 import prisma from "../../../config/db.config.ts";
 import { messages } from "../../../language/message.ts";
 import { Prisma } from "../../../prisma/generated/prisma/client.ts";
+import type { PlayerPosition } from "../../../prisma/generated/prisma/enums.ts";
+import { mapPlayerPositionEntries } from "../../../shared/player-positions.ts";
 import AppError from "../../../utils/appError.ts";
 import {
   gregorianToJalali,
@@ -142,7 +144,6 @@ interface RawAdminPlayerRow extends RawStatTotalsRow {
   userId: number;
   fullName: string;
   rawPhoto: string | null;
-  position: string | null;
 }
 
 export async function queryAdminPlayersReport(params: {
@@ -185,7 +186,6 @@ export async function queryAdminPlayersReport(params: {
         u.id AS userId,
         MAX(u.full_name) AS fullName,
         MAX(COALESCE(p.photo_url, u.avatar_url)) AS rawPhoto,
-        MAX(p.position) AS position,
         COUNT(DISTINCT pgs.game_id) AS gp,
         COUNT(DISTINCT pgs.game_id) AS gamesPlayed,
         COALESCE(SUM(CASE WHEN pgs.is_starter = 1 THEN 1 ELSE 0 END), 0) AS gamesStarted,
@@ -270,36 +270,47 @@ export async function queryAdminPlayersReport(params: {
     }
   >();
 
+  const positionsByUserId = new Map<number, PlayerPosition[]>();
+
   if (userIds.length > 0) {
-    const memberships = await prisma.teamSeasonMember.findMany({
-      where: {
-        userId: { in: userIds },
-        status: "ACTIVE",
-        role: "PLAYER",
-        ...(params.scope.seasonId !== undefined
-          ? { seasonId: params.scope.seasonId }
-          : {}),
-        ...(params.scope.teamId !== undefined
-          ? { teamId: params.scope.teamId }
-          : {}),
-        ...(params.scope.organizationId !== undefined
-          ? { organizationId: params.scope.organizationId }
-          : {}),
-      },
-      orderBy: [{ season: { startDate: "desc" } }, { id: "desc" }],
-      select: {
-        userId: true,
-        team: {
-          select: {
-            id: true,
-            name: true,
-            logoUrl: true,
-            organization: { select: { id: true, name: true } },
-            ageCategory: { select: { id: true, name: true } },
+    const [memberships, playerRows] = await Promise.all([
+      prisma.teamSeasonMember.findMany({
+        where: {
+          userId: { in: userIds },
+          status: "ACTIVE",
+          role: "PLAYER",
+          ...(params.scope.seasonId !== undefined
+            ? { seasonId: params.scope.seasonId }
+            : {}),
+          ...(params.scope.teamId !== undefined
+            ? { teamId: params.scope.teamId }
+            : {}),
+          ...(params.scope.organizationId !== undefined
+            ? { organizationId: params.scope.organizationId }
+            : {}),
+        },
+        orderBy: [{ season: { startDate: "desc" } }, { id: "desc" }],
+        select: {
+          userId: true,
+          team: {
+            select: {
+              id: true,
+              name: true,
+              logoUrl: true,
+              organization: { select: { id: true, name: true } },
+              ageCategory: { select: { id: true, name: true } },
+            },
           },
         },
-      },
-    });
+      }),
+      prisma.player.findMany({
+        where: { userId: { in: userIds } },
+        select: {
+          userId: true,
+          positions: { select: { position: true } },
+        },
+      }),
+    ]);
 
     for (const m of memberships) {
       if (!contextByUserId.has(m.userId)) {
@@ -313,6 +324,10 @@ export async function queryAdminPlayersReport(params: {
           ageCategory: m.team.ageCategory,
         });
       }
+    }
+
+    for (const p of playerRows) {
+      positionsByUserId.set(p.userId, mapPlayerPositionEntries(p.positions));
     }
   }
 
@@ -328,7 +343,7 @@ export async function queryAdminPlayersReport(params: {
       userId: uid,
       fullName: r.fullName,
       photoUrl: getPublicFileUrl(r.rawPhoto, baseUrl),
-      position: r.position,
+      positions: positionsByUserId.get(uid) ?? [],
       team: ctx?.team ?? null,
       organization: ctx?.organization ?? null,
       ageCategory: ctx?.ageCategory ?? null,
