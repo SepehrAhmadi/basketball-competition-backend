@@ -204,6 +204,7 @@ async function getPublicSeasonsDropdown(query: SearchQuery) {
 interface UsersDropdownQuery extends SearchQuery {
   ageCategoryId?: number;
   seasonId?: number;
+  teamId?: number;
   onlyEligible?: boolean;
 }
 
@@ -243,15 +244,92 @@ async function getUsersDropdown(query: UsersDropdownQuery) {
     }),
     prisma.user.count({ where }),
   ]);
+
+  const userIds = items.map((u) => u.id);
+  const memberRoleFilter =
+    query.role === "COACH" || query.role === "PLAYER" ? query.role : undefined;
+
+  const memberUserIds = new Set<number>();
+  const pendingInviteUserIds = new Set<number>();
+  const otherTeamsByUserId = new Map<number, { id: number; name: string }[]>();
+
+  if (query.seasonId && userIds.length > 0) {
+    const now = new Date();
+    const [seasonMembers, pendingInvites] = await Promise.all([
+      prisma.teamSeasonMember.findMany({
+        where: {
+          userId: { in: userIds },
+          seasonId: query.seasonId,
+          status: "ACTIVE",
+          team: { status: { not: "DELETED" } },
+        },
+        select: {
+          userId: true,
+          teamId: true,
+          role: true,
+          team: { select: { id: true, name: true } },
+        },
+      }),
+      query.teamId
+        ? prisma.membershipRequest.findMany({
+            where: {
+              teamId: query.teamId,
+              seasonId: query.seasonId,
+              status: "PENDING",
+              targetUserId: { in: userIds },
+              ...(memberRoleFilter ? { role: memberRoleFilter } : {}),
+              OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+            },
+            select: { targetUserId: true },
+          })
+        : Promise.resolve([]),
+    ]);
+
+    for (const m of seasonMembers) {
+      if (
+        query.teamId &&
+        m.teamId === query.teamId &&
+        (!memberRoleFilter || m.role === memberRoleFilter)
+      ) {
+        memberUserIds.add(m.userId);
+        continue;
+      }
+      if (!query.teamId || m.teamId !== query.teamId) {
+        const list = otherTeamsByUserId.get(m.userId) ?? [];
+        if (!list.some((t) => t.id === m.team.id)) {
+          list.push({ id: m.team.id, name: m.team.name });
+        }
+        otherTeamsByUserId.set(m.userId, list);
+      }
+    }
+
+    for (const inv of pendingInvites) {
+      pendingInviteUserIds.add(inv.targetUserId);
+    }
+  }
+
   return {
-    items: items.map((u) => ({
-      value: u.id,
-      label: `${u.fullName} (${u.phone})`,
-      roles: u.roles.map((r) => r.role),
-      ageAdvisory: minBirthDate
-        ? evaluatePlayerAgeAdvisory("PLAYER", u.birthDate, minBirthDate)
-        : null,
-    })),
+    items: items.map((u) => {
+      const teamRelation: "MEMBER" | "PENDING_INVITE" | null =
+        query.teamId && query.seasonId
+          ? memberUserIds.has(u.id)
+            ? "MEMBER"
+            : pendingInviteUserIds.has(u.id)
+              ? "PENDING_INVITE"
+              : null
+          : null;
+
+      return {
+        value: u.id,
+        label: `${u.fullName} (${u.phone})`,
+        roles: u.roles.map((r) => r.role),
+        ageAdvisory: minBirthDate
+          ? evaluatePlayerAgeAdvisory("PLAYER", u.birthDate, minBirthDate)
+          : null,
+        teamRelation,
+        otherSeasonTeams: otherTeamsByUserId.get(u.id) ?? [],
+      };
+    }),
     cutoffDefined: minBirthDate !== null,
     total,
     page: query.page,

@@ -8,10 +8,13 @@ import type { Actor } from "../../authz/actor.ts";
 import { assertAllowed } from "../../authz/assert.ts";
 import type { Prisma } from "../../prisma/generated/prisma/client.ts";
 import { organizationPolicy } from "../organizations/organizations.policy.ts";
-import type { TransactionClient } from "../../shared/transaction.ts";
 import { syncHeadCoachToRegistrationLeagues } from "../leagues/editions/lib/league-edition.head-coach-sync.ts";
 import { ROSTER_LOCKING_LEAGUE_STATUSES } from "../leagues/editions/lib/league-edition.rules.ts";
 import { isSeasonEditable } from "../seasons/lib/season.rules.ts";
+import {
+  demoteOtherHeadCoaches,
+  upsertTeamSeasonMember,
+} from "./lib/team-roster.writes.ts";
 import {
   teamPolicy,
   rosterPolicy,
@@ -21,10 +24,13 @@ import {
   type RosterCan,
 } from "./teams.policy.ts";
 import {
+  assertMemberLeavable,
   assertTeamDeletable,
+  loadMemberLeaveDenial,
   loadTeamDeleteDenial,
   loadTeamDeleteDenials,
 } from "./lib/team.locks.ts";
+import { buildMemberLeaveLock } from "./lib/team.advisories.ts";
 import { withTeamLock } from "./lib/team.access.ts";
 import { toPublicTeam } from "./lib/team.mapper.ts";
 import {
@@ -57,27 +63,6 @@ function teamLogoUrlToPath(logoUrl: string | null | undefined): string | null {
 }
 
 const baseUrl = process.env.BASE_URL;
-
-
-// Head-coach uniqueness is not a DB constraint, so every path that sets a new
-// head coach demotes the previous one through this helper.
-async function demoteOtherHeadCoaches(
-  tx: TransactionClient,
-  teamId: number,
-  seasonId: number,
-  exceptMemberId?: number,
-) {
-  await tx.teamSeasonMember.updateMany({
-    where: {
-      teamId,
-      seasonId,
-      isHeadCoach: true,
-      status: "ACTIVE",
-      ...(exceptMemberId !== undefined && { id: { not: exceptMemberId } }),
-    },
-    data: { isHeadCoach: false },
-  });
-}
 
 // ─── Helpers ───────────────────────────────────────────────────────────────
 
@@ -450,6 +435,7 @@ async function getRoster(
       page: query.page,
       pageSize: query.pageSize,
       can: { assignHeadCoach: false, manageCoaches: false, managePlayers: false },
+      myMembership: null,
     };
   }
 
@@ -471,20 +457,56 @@ async function getRoster(
 
   const skip = (query.page - 1) * query.pageSize;
 
-  const [items, total] = await prisma.$transaction([
-    prisma.teamSeasonMember.findMany({
-      where,
-      skip,
-      take: query.pageSize,
-      include: {
-        user: {
-          select: { id: true, fullName: true, phone: true, avatarUrl: true, birthDate: true },
+  const [[items, total], myRow] = await Promise.all([
+    prisma.$transaction([
+      prisma.teamSeasonMember.findMany({
+        where,
+        skip,
+        take: query.pageSize,
+        include: {
+          user: {
+            select: { id: true, fullName: true, phone: true, avatarUrl: true, birthDate: true },
+          },
         },
-      },
-      orderBy: { id: "asc" },
-    }),
-    prisma.teamSeasonMember.count({ where }),
+        orderBy: { id: "asc" },
+      }),
+      prisma.teamSeasonMember.count({ where }),
+    ]),
+    actor.userId !== null
+      ? prisma.teamSeasonMember.findFirst({
+          where: {
+            teamId,
+            seasonId: season.id,
+            userId: actor.userId,
+            status: "ACTIVE",
+            ...(query.role ? { role: query.role } : {}),
+          },
+          select: {
+            id: true,
+            teamId: true,
+            seasonId: true,
+            role: true,
+            isHeadCoach: true,
+          },
+        })
+      : Promise.resolve(null),
   ]);
+
+  const myMembership = myRow
+    ? await (async () => {
+        const denial = await loadMemberLeaveDenial({
+          ...myRow,
+          season: { isActive: season.isActive, endDate: season.endDate },
+        });
+        return {
+          id: myRow.id,
+          role: myRow.role,
+          isHeadCoach: myRow.isHeadCoach,
+          can: { leave: denial === null },
+          leaveLock: buildMemberLeaveLock(denial),
+        };
+      })()
+    : null;
 
   return {
     season: { id: season.id, name: season.name, isEditable: seasonEditable },
@@ -514,6 +536,7 @@ async function getRoster(
     page: query.page,
     pageSize: query.pageSize,
     can,
+    myMembership,
   };
 }
 
@@ -543,6 +566,18 @@ async function addRosterMember(
     assertCanAssignHeadCoach(addCan);
   }
 
+  // Non-admin app callers may only add themselves directly when they manage
+  // the team's organization; adding anyone else requires an invitation request.
+  if (!actor.isAdmin) {
+    const isSelfManager =
+      actor.userId !== null &&
+      actor.managedOrgIds.has(team.organizationId) &&
+      data.userId === actor.userId;
+    if (!isSelfManager) {
+      throw new AppError(403, messages.error.membershipRequest.directAddNotAllowed);
+    }
+  }
+
   // Independent lookups run together; results are checked in a fixed order.
   const requiredUserRole = data.role === "COACH" ? "COACH" : "PLAYER";
   const [season, targetUser, hasUserRole] = await Promise.all([
@@ -562,7 +597,7 @@ async function addRosterMember(
   }
 
   // Validate jerseyNumber: only for PLAYERs
-  const jerseyNumber = data.role === "PLAYER" ? data.jerseyNumber : null;
+  const jerseyNumber = data.role === "PLAYER" ? (data.jerseyNumber ?? null) : null;
 
   // Validate isHeadCoach: only COACH role can be head coach
   const isHeadCoach = data.role === "COACH" ? (data.isHeadCoach ?? false) : false;
@@ -570,59 +605,19 @@ async function addRosterMember(
     throw new AppError(400, messages.error.team.headCoachRequiredRole);
   }
 
-  // Check for a soft-deleted record with the same key — reactivate instead of creating
-  const existingDeletedMember = await prisma.teamSeasonMember.findFirst({
-    where: {
-      teamId,
-      seasonId: data.seasonId,
-      userId: data.userId,
-      role: data.role,
-      status: "DELETED",
-    },
-  });
-
   // Reactivate a soft-deleted row or create a new one; either way a new head
   // coach demotes the previous one in the same transaction.
   try {
     return await prisma.$transaction(async (tx) => {
-      if (isHeadCoach) {
-        await demoteOtherHeadCoaches(
-          tx,
-          teamId,
-          data.seasonId,
-          existingDeletedMember?.id,
-        );
-      }
-
-      const member = existingDeletedMember
-        ? await tx.teamSeasonMember.update({
-            where: { id: existingDeletedMember.id },
-            data: {
-              status: "ACTIVE",
-              jerseyNumber,
-              isHeadCoach,
-              organizationId: team.organizationId,
-            },
-          })
-        : await tx.teamSeasonMember.create({
-            data: {
-              teamId,
-              seasonId: data.seasonId,
-              userId: data.userId,
-              organizationId: team.organizationId,
-              role: data.role,
-              jerseyNumber,
-              isHeadCoach,
-              status: "ACTIVE",
-            },
-          });
-      if (isHeadCoach) {
-        await syncHeadCoachToRegistrationLeagues(tx, {
-          teamId,
-          seasonId: data.seasonId,
-          teamSeasonMemberId: member.id,
-        });
-      }
+      const { member } = await upsertTeamSeasonMember(tx, {
+        teamId,
+        seasonId: data.seasonId,
+        userId: data.userId,
+        organizationId: team.organizationId,
+        role: data.role,
+        jerseyNumber,
+        isHeadCoach,
+      });
       return member;
     });
   } catch (err: any) {
@@ -827,6 +822,66 @@ async function removeRosterMember(teamId: number, memberId: number, seasonId: nu
   return member;
 }
 
+async function leaveRosterMember(
+  teamId: number,
+  memberId: number,
+  seasonId: number,
+  actor: Actor,
+) {
+  if (actor.userId === null) {
+    throw new AppError(403, messages.error.team.notAuthorized);
+  }
+
+  const team = await prisma.team.findFirst({
+    where: { id: teamId, status: { not: "DELETED" } },
+    select: { id: true, name: true, organizationId: true },
+  });
+  if (!team) throw new AppError(404, messages.error.team.notFound);
+
+  const [season, member] = await Promise.all([
+    prisma.season.findFirst({ where: { id: seasonId } }),
+    prisma.teamSeasonMember.findFirst({
+      where: { id: memberId, teamId, seasonId, status: "ACTIVE" },
+      include: { user: { select: { id: true, fullName: true } } },
+    }),
+  ]);
+  if (!season) throw new AppError(404, messages.error.team.seasonNotFound);
+  if (!member) throw new AppError(404, messages.error.team.rosterMemberNotFound);
+  if (member.userId !== actor.userId) {
+    throw new AppError(403, messages.error.team.leaveNotOwnMember);
+  }
+
+  await assertMemberLeavable({
+    id: member.id,
+    teamId,
+    seasonId,
+    role: member.role,
+    isHeadCoach: member.isHeadCoach,
+    season: { isActive: season.isActive, endDate: season.endDate },
+  });
+
+  await prisma.$transaction(async (tx) => {
+    const updated = await tx.teamSeasonMember.updateMany({
+      where: { id: memberId, status: "ACTIVE" },
+      data: { status: "DELETED", jerseyNumber: null, isHeadCoach: false },
+    });
+    if (updated.count === 0) {
+      throw new AppError(404, messages.error.team.rosterMemberNotFound);
+    }
+    await tx.leagueTeamMember.updateMany({
+      where: { teamSeasonMemberId: memberId, status: "ACTIVE" },
+      data: { status: "DELETED" },
+    });
+  });
+
+  return {
+    member,
+    teamName: team.name,
+    organizationId: team.organizationId,
+    userName: member.user.fullName,
+  };
+}
+
 export default {
   listTeams,
   getTeamById,
@@ -838,4 +893,5 @@ export default {
   addRosterMember,
   updateRosterMember,
   removeRosterMember,
+  leaveRosterMember,
 };

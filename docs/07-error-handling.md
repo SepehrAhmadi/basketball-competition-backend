@@ -3,7 +3,7 @@
 ## Response shapes
 
 - Success: `{ statusCode, message, data }` via `sendResponse`.
-- Error: `{ statusCode, message }` via `errorHandler`.
+- Error: `{ statusCode, message }` via `errorHandler` (500 responses also include `requestId`, and hide raw `err.message` when `NODE_ENV === "production"`).
 
 ## Error type → layer → tool
 

@@ -12,11 +12,13 @@
 | `verifyPermission` | Requires token permission string; `SUPER_ADMIN` bypasses, no DB call | `src/middleware/auth/verifyPermission.middleware.ts` |
 | `validate` | Generic Zod runner for `body`/`query`/`params`, sets `req.validated*` (400 `path: message` on first issue) | `src/middleware/validate.ts` |
 | `createUploader` | Factory for multer instances (dest, size, MIME filter) | `src/middleware/upload/createUploader.ts` |
-| `errorHandler` | Maps `AppError`/Multer/unknown to JSON error shape | `src/middleware/errorHandler.ts` |
+| `httpLogger` | Attaches `X-Request-Id` and logs HTTP requests via `pino-http` | `src/middleware/httpLogger.middleware.ts` |
+| `logDashboardAuth` | Fail-closed Basic Auth guarding `/dev/logs` | `src/middleware/logDashboardAuth.middleware.ts` |
+| `errorHandler` | Logs errors with `requestId` and maps `AppError`/Multer/unknown to JSON | `src/middleware/errorHandler.ts` |
 
 Notes:
 - `validate` is only the execution engine; schemas live per-module in `*.validation.ts`.
 - `errorHandler` must be the last `app.use()` in `src/app.ts`; maps `AppError` → `{statusCode, message}`, multer `LIMIT_FILE_SIZE` → 400 `upload.largeFile`, unknown → 500.
 - Record-level ownership is enforced by domain policies (`*.policy.ts` + `assertAllowed`), not by middleware — there is no `verifyOrgAccess`/`verifyTeamAccess` middleware in this codebase.
-- No `requestLogger` exists in this codebase.
+- `httpLogger` sets `X-Request-Id` on every response and ignores `/uploads`, `/docs`, `/dev/logs`, and `/favicon.ico` in auto-logging (see `docs/10-logging.md`).
 - `optionalJWT` + `optionalActor` are used by public league routes (`GET /league-editions*` and `GET /league-series/:seriesId`); logged-in callers additionally get `can` flags.

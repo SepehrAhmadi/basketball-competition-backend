@@ -106,4 +106,13 @@ router.delete(
   teamsController.removeRosterMember,
 );
 
+router.post(
+  "/:teamId/roster/:memberId/leave",
+  verifyJWT,
+  attachActor,
+  validate(teamsValidation.rosterMemberParamSchema, "params"),
+  validate(teamsValidation.removeRosterMemberSchema),
+  teamsController.leaveRosterMember,
+);
+
 export default router;
