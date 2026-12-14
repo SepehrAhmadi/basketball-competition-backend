@@ -117,6 +117,7 @@ const adminDashboardSchema = z
       activeOrganizationsCount: z.number(),
       activeTeamsCount: z.number(),
       activePlayersCount: z.number(),
+      activeCoachesCount: z.number(),
       openEditionsCount: z.number(),
       registrationEditionsCount: z.number(),
       liveGamesCount: z.number(),
@@ -129,6 +130,11 @@ const adminDashboardSchema = z
       forfeitsCount: z.number(),
     }),
     todayGames: z.array(auditGameItemSchema),
+    games: z.object({
+      live: z.array(auditGameItemSchema),
+      upcoming: z.array(auditGameItemSchema),
+      finished: z.array(auditGameItemSchema),
+    }),
   })
   .openapi("AdminDashboardReport");
 
