@@ -8,10 +8,13 @@ import type { Actor } from "../../authz/actor.ts";
 import { assertAllowed } from "../../authz/assert.ts";
 import type { Prisma } from "../../prisma/generated/prisma/client.ts";
 import { organizationPolicy } from "../organizations/organizations.policy.ts";
-import type { TransactionClient } from "../../shared/transaction.ts";
 import { syncHeadCoachToRegistrationLeagues } from "../leagues/editions/lib/league-edition.head-coach-sync.ts";
 import { ROSTER_LOCKING_LEAGUE_STATUSES } from "../leagues/editions/lib/league-edition.rules.ts";
 import { isSeasonEditable } from "../seasons/lib/season.rules.ts";
+import {
+  demoteOtherHeadCoaches,
+  upsertTeamSeasonMember,
+} from "./lib/team-roster.writes.ts";
 import {
   teamPolicy,
   rosterPolicy,
@@ -57,27 +60,6 @@ function teamLogoUrlToPath(logoUrl: string | null | undefined): string | null {
 }
 
 const baseUrl = process.env.BASE_URL;
-
-
-// Head-coach uniqueness is not a DB constraint, so every path that sets a new
-// head coach demotes the previous one through this helper.
-async function demoteOtherHeadCoaches(
-  tx: TransactionClient,
-  teamId: number,
-  seasonId: number,
-  exceptMemberId?: number,
-) {
-  await tx.teamSeasonMember.updateMany({
-    where: {
-      teamId,
-      seasonId,
-      isHeadCoach: true,
-      status: "ACTIVE",
-      ...(exceptMemberId !== undefined && { id: { not: exceptMemberId } }),
-    },
-    data: { isHeadCoach: false },
-  });
-}
 
 // ─── Helpers ───────────────────────────────────────────────────────────────
 
@@ -543,6 +525,18 @@ async function addRosterMember(
     assertCanAssignHeadCoach(addCan);
   }
 
+  // Non-admin app callers may only add themselves directly when they manage
+  // the team's organization; adding anyone else requires an invitation request.
+  if (!actor.isAdmin) {
+    const isSelfManager =
+      actor.userId !== null &&
+      actor.managedOrgIds.has(team.organizationId) &&
+      data.userId === actor.userId;
+    if (!isSelfManager) {
+      throw new AppError(403, messages.error.membershipRequest.directAddNotAllowed);
+    }
+  }
+
   // Independent lookups run together; results are checked in a fixed order.
   const requiredUserRole = data.role === "COACH" ? "COACH" : "PLAYER";
   const [season, targetUser, hasUserRole] = await Promise.all([
@@ -562,7 +556,7 @@ async function addRosterMember(
   }
 
   // Validate jerseyNumber: only for PLAYERs
-  const jerseyNumber = data.role === "PLAYER" ? data.jerseyNumber : null;
+  const jerseyNumber = data.role === "PLAYER" ? (data.jerseyNumber ?? null) : null;
 
   // Validate isHeadCoach: only COACH role can be head coach
   const isHeadCoach = data.role === "COACH" ? (data.isHeadCoach ?? false) : false;
@@ -570,59 +564,19 @@ async function addRosterMember(
     throw new AppError(400, messages.error.team.headCoachRequiredRole);
   }
 
-  // Check for a soft-deleted record with the same key — reactivate instead of creating
-  const existingDeletedMember = await prisma.teamSeasonMember.findFirst({
-    where: {
-      teamId,
-      seasonId: data.seasonId,
-      userId: data.userId,
-      role: data.role,
-      status: "DELETED",
-    },
-  });
-
   // Reactivate a soft-deleted row or create a new one; either way a new head
   // coach demotes the previous one in the same transaction.
   try {
     return await prisma.$transaction(async (tx) => {
-      if (isHeadCoach) {
-        await demoteOtherHeadCoaches(
-          tx,
-          teamId,
-          data.seasonId,
-          existingDeletedMember?.id,
-        );
-      }
-
-      const member = existingDeletedMember
-        ? await tx.teamSeasonMember.update({
-            where: { id: existingDeletedMember.id },
-            data: {
-              status: "ACTIVE",
-              jerseyNumber,
-              isHeadCoach,
-              organizationId: team.organizationId,
-            },
-          })
-        : await tx.teamSeasonMember.create({
-            data: {
-              teamId,
-              seasonId: data.seasonId,
-              userId: data.userId,
-              organizationId: team.organizationId,
-              role: data.role,
-              jerseyNumber,
-              isHeadCoach,
-              status: "ACTIVE",
-            },
-          });
-      if (isHeadCoach) {
-        await syncHeadCoachToRegistrationLeagues(tx, {
-          teamId,
-          seasonId: data.seasonId,
-          teamSeasonMemberId: member.id,
-        });
-      }
+      const { member } = await upsertTeamSeasonMember(tx, {
+        teamId,
+        seasonId: data.seasonId,
+        userId: data.userId,
+        organizationId: team.organizationId,
+        role: data.role,
+        jerseyNumber,
+        isHeadCoach,
+      });
       return member;
     });
   } catch (err: any) {

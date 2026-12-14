@@ -151,6 +151,18 @@ enum NotificationScope {
   ADMIN
 }
 
+enum MembershipRequestKind {
+  TEAM_INVITE
+}
+
+enum MembershipRequestStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  CANCELED
+  EXPIRED
+}
+
 model User {
   id                 Int        @id @default(autoincrement())
   fullName           String     @map("full_name")
@@ -176,9 +188,12 @@ model User {
   teamMemberships      TeamSeasonMember[]
   userAdmin             UserAdmin?
   createdGameEvents     GameEvent[]        @relation("GameEventCreator")
-  receivedNotifications Notification[]     @relation("NotificationRecipient")
-  actedNotifications    Notification[]     @relation("NotificationActor")
-  notificationReads     NotificationRead[]
+  receivedNotifications       Notification[]      @relation("NotificationRecipient")
+  actedNotifications          Notification[]      @relation("NotificationActor")
+  notificationReads           NotificationRead[]
+  receivedMembershipRequests  MembershipRequest[] @relation("MembershipRequestTarget")
+  sentMembershipRequests      MembershipRequest[] @relation("MembershipRequestRequester")
+  respondedMembershipRequests MembershipRequest[] @relation("MembershipRequestResponder")
 
   @@index([archivedPhone])
   @@index([archivedEmail])
@@ -231,9 +246,10 @@ model Organization {
   status      OrganizationStatus @default(ACTIVE)
   createdAt   DateTime           @default(now()) @map("created_at")
 
-  managers OrganizationManager[]
-  teams    Team[]
-  teamSeasonMembers TeamSeasonMember[]
+  managers           OrganizationManager[]
+  teams              Team[]
+  teamSeasonMembers  TeamSeasonMember[]
+  membershipRequests MembershipRequest[]
 
   @@index([status, name])
   @@map("organizations")
@@ -310,10 +326,11 @@ model Team {
   status         TeamStatus @default(ACTIVE)
   createdAt      DateTime   @default(now()) @map("created_at")
 
-  organization Organization       @relation(fields: [organizationId], references: [id])
-  ageCategory  AgeCategory?       @relation(fields: [ageCategoryId], references: [id], onDelete: SetNull)
-  members      TeamSeasonMember[]
-  leagueTeams  LeagueTeam[]
+  organization       Organization        @relation(fields: [organizationId], references: [id])
+  ageCategory        AgeCategory?        @relation(fields: [ageCategoryId], references: [id], onDelete: SetNull)
+  members            TeamSeasonMember[]
+  leagueTeams        LeagueTeam[]
+  membershipRequests MembershipRequest[]
 
   @@index([ageCategoryId])
   @@index([organizationId, status])
@@ -331,6 +348,7 @@ model Season {
 
   members            TeamSeasonMember[]
   ageCategoryCutoffs AgeCategoryCutoff[]
+  membershipRequests MembershipRequest[]
 
   @@map("seasons")
 }
@@ -380,8 +398,9 @@ model TeamSeasonMember {
   team         Team         @relation(fields: [teamId], references: [id])
   season       Season       @relation(fields: [seasonId], references: [id])
   user         User         @relation(fields: [userId], references: [id])
-  organization Organization @relation(fields: [organizationId], references: [id])
-  leagueMemberships LeagueTeamMember[]
+  organization               Organization        @relation(fields: [organizationId], references: [id])
+  leagueMemberships          LeagueTeamMember[]
+  resultingMembershipRequests MembershipRequest[]
 
   @@unique([teamId, seasonId, userId, role])
   @@unique([teamId, seasonId, jerseyNumber])
@@ -707,4 +726,42 @@ model NotificationRead {
   @@id([notificationId, userId])
   @@index([userId, readAt])
   @@map("notification_reads")
+}
+
+model MembershipRequest {
+  id                Int                     @id @default(autoincrement())
+  kind              MembershipRequestKind   @default(TEAM_INVITE)
+  status            MembershipRequestStatus @default(PENDING)
+  organizationId    Int                     @map("organization_id")
+  teamId            Int                     @map("team_id")
+  seasonId          Int                     @map("season_id")
+  targetUserId      Int                     @map("target_user_id")
+  requestedByUserId Int                     @map("requested_by_user_id")
+  role              TeamMemberRole
+  jerseyNumber      Int?                    @map("jersey_number")
+  isHeadCoach       Boolean                 @default(false) @map("is_head_coach")
+  note              String?                 @db.VarChar(500)
+  responseNote      String?                 @map("response_note") @db.VarChar(500)
+  respondedByUserId Int?                    @map("responded_by_user_id")
+  respondedAt       DateTime?               @map("responded_at")
+  expiresAt         DateTime?               @map("expires_at")
+  resultingMemberId Int?                    @map("resulting_member_id")
+  pendingKey        String?                 @unique @map("pending_key") @db.VarChar(120)
+  createdAt         DateTime                @default(now()) @map("created_at")
+  updatedAt         DateTime                @updatedAt @map("updated_at")
+
+  organization    Organization      @relation(fields: [organizationId], references: [id])
+  team            Team              @relation(fields: [teamId], references: [id])
+  season          Season            @relation(fields: [seasonId], references: [id])
+  targetUser      User              @relation("MembershipRequestTarget", fields: [targetUserId], references: [id])
+  requestedBy     User              @relation("MembershipRequestRequester", fields: [requestedByUserId], references: [id])
+  respondedBy     User?             @relation("MembershipRequestResponder", fields: [respondedByUserId], references: [id], onDelete: SetNull)
+  resultingMember TeamSeasonMember? @relation(fields: [resultingMemberId], references: [id], onDelete: SetNull)
+
+  @@index([targetUserId, status, createdAt])
+  @@index([requestedByUserId, status, createdAt])
+  @@index([organizationId, status, createdAt])
+  @@index([teamId, seasonId, status])
+  @@index([status, expiresAt])
+  @@map("membership_requests")
 }

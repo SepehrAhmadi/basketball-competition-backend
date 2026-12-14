@@ -121,6 +121,7 @@ async function getUsers(req: Request, res: Response, next: NextFunction) {
       role?: "COACH" | "PLAYER" | "REFEREE";
       ageCategoryId?: number;
       seasonId?: number;
+      teamId?: number;
       onlyEligible?: boolean;
       page: number;
       pageSize: number;

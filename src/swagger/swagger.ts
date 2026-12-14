@@ -31,6 +31,7 @@ import "../modules/competition/brackets/brackets.docs.ts";
 import "../modules/competition/brackets/admin/brackets.admin.docs.ts";
 import "../modules/notifications/notifications.docs.ts";
 import "../modules/notifications/admin/notifications.admin.docs.ts";
+import "../modules/membership-requests/membership-requests.docs.ts";
 import "../modules/directory/directory.docs.ts";
 import "../modules/organizations/public/organizations.public.docs.ts";
 import "../modules/teams/public/teams.public.docs.ts";
