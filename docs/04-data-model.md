@@ -22,6 +22,7 @@
 
 - `Team` — belongs to `Organization`; has `foundedDate @db.Date`, `logoUrl`, status; has `leagueTeams` relation.
 - `TeamSeasonMember` — unified roster row for coaches and players per team-season-user; unique `[teamId, seasonId, userId, role]` + unique `[teamId, seasonId, jerseyNumber]`; `isHeadCoach` default false, `status` default `ACTIVE` (soft-delete via `DELETED` + reactivation); has `leagueMemberships` relation.
+- `MembershipRequest` (`membership_requests`) — team membership invitations (`kind`: `TEAM_INVITE` | `TEAM_JOIN_REQUEST`, `status`: `PENDING` | `ACCEPTED` | `REJECTED` | `CANCELED` | `EXPIRED`), linking `Team`, `Season`, `Organization`, `requestedByUserId`, and `targetUserId` with `role`, `isHeadCoach`, `jerseyNumber`, `expiresAt` (7-day TTL), and nullable `@unique pendingKey` (`TEAM_INVITE:{teamId}:{seasonId}:{targetUserId}:{role}` while `PENDING`, `null` on terminal states) to enforce single-pending uniqueness on MySQL.
 
 ## League Series & Editions
 
