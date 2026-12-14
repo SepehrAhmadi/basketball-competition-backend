@@ -60,6 +60,17 @@ export const messages = {
         "این تیم در لیگی که در حال ثبت‌نام یا فعال است ثبت شده و قابل حذف نیست",
       hasGames: "این تیم بازی ثبت‌شده دارد و قابل حذف نیست",
       seasonClosed: "این فصل به پایان رسیده است و امکان تغییر اعضای تیم وجود ندارد",
+      leaveNotOwnMember: "فقط می‌توانید عضویت خودتان را از تیم خارج کنید",
+      leaveInRegistrationLeague:
+        "نام شما در راستر لیگ در حال ثبت‌نام ثبت شده است؛ برای خروج ابتدا باید مدیر یا سرمربی نام شما را از راستر لیگ حذف کند",
+      leaveInActiveLeague:
+        "نام شما در راستر لیگ در حال برگزاری ثبت شده است و امکان خروج وجود ندارد",
+      leaveInFinishedLeague:
+        "نام شما در راستر لیگ پایان‌یافته ثبت شده است و امکان خروج وجود ندارد",
+      leaveHasGameRecords:
+        "برای شما سابقه بازی ثبت شده است و امکان خروج وجود ندارد",
+      leaveLastHeadCoach:
+        "سرمربی به‌عنوان تنها مربی تیم نمی‌تواند از تیم خارج شود",
     },
     membershipRequest: {
       notFound: "درخواست عضویت یافت نشد",
@@ -313,6 +324,7 @@ export const messages = {
       rosterMemberAdded: "عضو جدید با موفقیت به تیم اضافه شد",
       rosterMemberUpdated: "عضو تیم با موفقیت به‌روزرسانی شد",
       rosterMemberRemoved: "عضو با موفقیت از تیم حذف شد",
+      rosterMemberLeft: "خروج شما از تیم با موفقیت ثبت شد",
     },
     membershipRequest: {
       created: "درخواست عضویت با موفقیت ارسال شد",
@@ -603,6 +615,12 @@ export const messages = {
       hasGames: "این تیم بازی ثبت‌شده دارد؛ قابل حذف نیست",
       birthDateMissing: "تاریخ تولد این بازیکن ثبت نشده است",
       tooOld: "سن این بازیکن بیشتر از حد نصاب این رده در فصل انتخاب‌شده است",
+      leaveSeasonClosed: "فصل به پایان رسیده است و امکان خروج وجود ندارد",
+      leaveInRegistrationLeague: "ثبت‌شده در راستر لیگ در حال ثبت‌نام",
+      leaveInActiveLeague: "ثبت‌شده در راستر لیگ فعال",
+      leaveInFinishedLeague: "ثبت‌شده در راستر لیگ پایان‌یافته",
+      leaveHasGameRecords: "دارای سابقه بازی ثبت‌شده",
+      leaveLastHeadCoach: "سرمربی به‌عنوان تنها مربی تیم نمی‌تواند خارج شود",
     },
     user: {
       inOpenLeague: "عضو تیمی در لیگ باز است و قابل حذف نیست",

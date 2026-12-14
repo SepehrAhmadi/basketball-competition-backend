@@ -692,6 +692,20 @@ export const USER_NOTIFICATION_TEMPLATES = {
       message: `عضویت شما در راستر تیم «${p.teamName}» لغو شد.`,
     }),
   },
+  "roster.member_left": {
+    action: "delete" as const,
+    entityType: "TEAM",
+    channels: ["in_app", "push"] as const,
+    render: (p: {
+      userName: string;
+      teamName: string;
+      role: "COACH" | "PLAYER";
+      isHeadCoach?: boolean;
+    }) => ({
+      title: "خروج عضو از تیم",
+      message: `«${p.userName}» از سمت ${formatMembershipRoleFa(p.role, p.isHeadCoach)} در تیم «${p.teamName}» خارج شد.`,
+    }),
+  },
 
   // ── League Team & League Roster events ──────────────────────────────────
   "league_team.registered": {

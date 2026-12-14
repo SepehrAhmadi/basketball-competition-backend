@@ -24,10 +24,13 @@ import {
   type RosterCan,
 } from "./teams.policy.ts";
 import {
+  assertMemberLeavable,
   assertTeamDeletable,
+  loadMemberLeaveDenial,
   loadTeamDeleteDenial,
   loadTeamDeleteDenials,
 } from "./lib/team.locks.ts";
+import { buildMemberLeaveLock } from "./lib/team.advisories.ts";
 import { withTeamLock } from "./lib/team.access.ts";
 import { toPublicTeam } from "./lib/team.mapper.ts";
 import {
@@ -432,6 +435,7 @@ async function getRoster(
       page: query.page,
       pageSize: query.pageSize,
       can: { assignHeadCoach: false, manageCoaches: false, managePlayers: false },
+      myMembership: null,
     };
   }
 
@@ -453,20 +457,56 @@ async function getRoster(
 
   const skip = (query.page - 1) * query.pageSize;
 
-  const [items, total] = await prisma.$transaction([
-    prisma.teamSeasonMember.findMany({
-      where,
-      skip,
-      take: query.pageSize,
-      include: {
-        user: {
-          select: { id: true, fullName: true, phone: true, avatarUrl: true, birthDate: true },
+  const [[items, total], myRow] = await Promise.all([
+    prisma.$transaction([
+      prisma.teamSeasonMember.findMany({
+        where,
+        skip,
+        take: query.pageSize,
+        include: {
+          user: {
+            select: { id: true, fullName: true, phone: true, avatarUrl: true, birthDate: true },
+          },
         },
-      },
-      orderBy: { id: "asc" },
-    }),
-    prisma.teamSeasonMember.count({ where }),
+        orderBy: { id: "asc" },
+      }),
+      prisma.teamSeasonMember.count({ where }),
+    ]),
+    actor.userId !== null
+      ? prisma.teamSeasonMember.findFirst({
+          where: {
+            teamId,
+            seasonId: season.id,
+            userId: actor.userId,
+            status: "ACTIVE",
+            ...(query.role ? { role: query.role } : {}),
+          },
+          select: {
+            id: true,
+            teamId: true,
+            seasonId: true,
+            role: true,
+            isHeadCoach: true,
+          },
+        })
+      : Promise.resolve(null),
   ]);
+
+  const myMembership = myRow
+    ? await (async () => {
+        const denial = await loadMemberLeaveDenial({
+          ...myRow,
+          season: { isActive: season.isActive, endDate: season.endDate },
+        });
+        return {
+          id: myRow.id,
+          role: myRow.role,
+          isHeadCoach: myRow.isHeadCoach,
+          can: { leave: denial === null },
+          leaveLock: buildMemberLeaveLock(denial),
+        };
+      })()
+    : null;
 
   return {
     season: { id: season.id, name: season.name, isEditable: seasonEditable },
@@ -496,6 +536,7 @@ async function getRoster(
     page: query.page,
     pageSize: query.pageSize,
     can,
+    myMembership,
   };
 }
 
@@ -781,6 +822,66 @@ async function removeRosterMember(teamId: number, memberId: number, seasonId: nu
   return member;
 }
 
+async function leaveRosterMember(
+  teamId: number,
+  memberId: number,
+  seasonId: number,
+  actor: Actor,
+) {
+  if (actor.userId === null) {
+    throw new AppError(403, messages.error.team.notAuthorized);
+  }
+
+  const team = await prisma.team.findFirst({
+    where: { id: teamId, status: { not: "DELETED" } },
+    select: { id: true, name: true, organizationId: true },
+  });
+  if (!team) throw new AppError(404, messages.error.team.notFound);
+
+  const [season, member] = await Promise.all([
+    prisma.season.findFirst({ where: { id: seasonId } }),
+    prisma.teamSeasonMember.findFirst({
+      where: { id: memberId, teamId, seasonId, status: "ACTIVE" },
+      include: { user: { select: { id: true, fullName: true } } },
+    }),
+  ]);
+  if (!season) throw new AppError(404, messages.error.team.seasonNotFound);
+  if (!member) throw new AppError(404, messages.error.team.rosterMemberNotFound);
+  if (member.userId !== actor.userId) {
+    throw new AppError(403, messages.error.team.leaveNotOwnMember);
+  }
+
+  await assertMemberLeavable({
+    id: member.id,
+    teamId,
+    seasonId,
+    role: member.role,
+    isHeadCoach: member.isHeadCoach,
+    season: { isActive: season.isActive, endDate: season.endDate },
+  });
+
+  await prisma.$transaction(async (tx) => {
+    const updated = await tx.teamSeasonMember.updateMany({
+      where: { id: memberId, status: "ACTIVE" },
+      data: { status: "DELETED", jerseyNumber: null, isHeadCoach: false },
+    });
+    if (updated.count === 0) {
+      throw new AppError(404, messages.error.team.rosterMemberNotFound);
+    }
+    await tx.leagueTeamMember.updateMany({
+      where: { teamSeasonMemberId: memberId, status: "ACTIVE" },
+      data: { status: "DELETED" },
+    });
+  });
+
+  return {
+    member,
+    teamName: team.name,
+    organizationId: team.organizationId,
+    userName: member.user.fullName,
+  };
+}
+
 export default {
   listTeams,
   getTeamById,
@@ -792,4 +893,5 @@ export default {
   addRosterMember,
   updateRosterMember,
   removeRosterMember,
+  leaveRosterMember,
 };
