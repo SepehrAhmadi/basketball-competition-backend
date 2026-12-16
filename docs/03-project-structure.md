@@ -38,6 +38,10 @@ src/
     ├── organizations/       # org CRUD + logos + managers + admin/ (restore, status filter) + public/ (/public/organizations)
     ├── people/auth|user (with user/admin + user/public)|players|coaches|referees/
     ├── reports/             # public leaders/records (/reports) + admin reports/audit (/admin/reports) (see modules/reports.md)
+    ├── requests/            # unified requests module (see modules/requests.md)
+    │   ├── membership/      # TEAM_INVITE invites, 7-day expiry, /requests/incoming|pending-count|summary|:id/*
+    │   ├── league-registration/ # APPROVAL_REQUIRED edition requests, user & /admin/league-registration-requests
+    │   └── sent-feed/       # combined UNION ALL GET /requests/sent feed
     ├── seasons/             # season lifecycle
     ├── shared/dropdowns/    # dynamic lookups (JWT) + static/ public enum lookups under /dropdown/[name]
     └── teams/               # team CRUD + roster + admin/ (restore, roster manage) + public/ (/public/teams)
