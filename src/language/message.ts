@@ -597,7 +597,7 @@ export const messages = {
       orgNotActive: "سازمان غیرفعال یا حذف شده است",
       noSeasonRoster: "تیم در فصل این دوره راستر فعالی ندارد",
       alreadyRegistered: "تیم هم‌اکنون در این دوره‌ی لیگ ثبت شده است",
-      ageCategoryMismatch: "رده‌ی سنی تیم ({teamCategory}) با رده‌ی سنی دوره ({editionCategory}) متفاوت است",
+      ageCategoryMismatch: "مغایرت رده سنی: تیم «{teamCategory}» در دوره «{editionCategory}»",
       noEligiblePlayers: "هیچ بازیکن واجد شرایط سنی برای این دوره در راستر تیم نیست",
     },
     leagueSeries: {

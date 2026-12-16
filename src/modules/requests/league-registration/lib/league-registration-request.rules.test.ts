@@ -7,6 +7,7 @@ import {
   evaluateRegistrationIssues,
   evaluateRejectRequest,
 } from "./league-registration-request.rules.ts";
+import { buildRegistrationIssues } from "./league-registration-request.advisories.ts";
 
 test("buildLeagueRegistrationPendingKey creates deterministic unique key", () => {
   assert.equal(
@@ -101,4 +102,20 @@ test("countEligiblePlayersForCutoff counts players meeting minBirthDate", () => 
     null,
   ];
   assert.equal(countEligiblePlayersForCutoff(birthDates, minBirthDate), 2);
+});
+
+test("buildRegistrationIssues formats teamCategory and editionCategory placeholders", () => {
+  const descriptors = evaluateRegistrationIssues({
+    teamAgeCategoryId: 1,
+    teamAgeCategoryName: "نوجوانان",
+    editionAgeCategoryId: 10,
+    editionAgeCategoryName: "بزرگسالان",
+    eligiblePlayersCount: 0,
+  });
+  const advisories = buildRegistrationIssues(descriptors);
+  assert.equal(advisories.length, 2);
+  assert.equal(advisories[0]?.code, "AGE_CATEGORY_MISMATCH");
+  assert.equal(advisories[0]?.message.includes("{"), false);
+  assert.equal(advisories[0]?.message.includes("نوجوانان"), true);
+  assert.equal(advisories[0]?.message.includes("بزرگسالان"), true);
 });
