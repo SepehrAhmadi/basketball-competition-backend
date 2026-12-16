@@ -1,4 +1,4 @@
-import { isSeasonEditable } from "../../seasons/lib/season.rules.ts";
+import { isSeasonEditable } from "../../../seasons/lib/season.rules.ts";
 
 export const MEMBERSHIP_REQUEST_TTL_DAYS = 7;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;

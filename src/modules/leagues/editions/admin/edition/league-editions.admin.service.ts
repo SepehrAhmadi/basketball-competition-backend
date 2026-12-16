@@ -19,17 +19,23 @@ import {
 } from "../../lib/league-edition.lifecycle.ts";
 import {
   evaluateActiveRequirements,
+  evaluateEditionCapacityLimits,
   evaluateEditionDelete,
   evaluateEditionStatusChange,
+  evaluateRegistrationModeChange,
+  type EditionCapacityDenial,
   type EditionDeleteDenial,
   type EditionStatusDenial,
+  type LeagueRegistrationModeValue,
   type LeagueStatusValue,
 } from "../../lib/league-edition.rules.ts";
 import { buildEditionLocks } from "../../lib/league-edition.advisories.ts";
 import {
   loadEditionLockFact,
   loadEditionLockFacts,
+  lockLeagueEdition,
 } from "../../lib/league-edition.locks.ts";
+import { runReadCommittedTransaction } from "../../../../../shared/transaction.ts";
 
 interface AdminLeagueEditionListQuery {
   page: number;
@@ -48,6 +54,10 @@ interface CreateLeagueEditionInput {
   endDate?: string | null;
   rosterDeadline?: string | null;
   description?: string | null;
+  maxTeams?: number | null;
+  registrationMode?: LeagueRegistrationModeValue;
+  minPlayersPerTeam?: number | null;
+  maxPlayersPerTeam?: number | null;
 }
 
 interface UpdateLeagueEditionInput {
@@ -55,6 +65,10 @@ interface UpdateLeagueEditionInput {
   endDate?: string | null;
   rosterDeadline?: string | null;
   description?: string | null;
+  maxTeams?: number | null;
+  registrationMode?: LeagueRegistrationModeValue;
+  minPlayersPerTeam?: number | null;
+  maxPlayersPerTeam?: number | null;
 }
 
 type AdminEditionRow = Prisma.LeagueEditionGetPayload<{
@@ -66,7 +80,19 @@ const DELETE_DENIAL_MESSAGES: Record<EditionDeleteDenial, string> = {
   HAS_TEAMS: messages.error.leagueEdition.hasTeams,
   HAS_GAMES: messages.error.leagueEdition.hasGames,
   HAS_BRACKET: messages.error.leagueEdition.hasBracket,
+  HAS_PENDING_REQUESTS: messages.error.leagueEdition.hasPendingRequests,
 };
+
+function throwCapacityDenial(reason: EditionCapacityDenial): never {
+  switch (reason) {
+    case "MAX_TEAMS_BELOW_CURRENT":
+      throw new AppError(409, messages.error.leagueEdition.maxTeamsBelowCurrent);
+    case "MAX_PLAYERS_BELOW_MIN":
+      throw new AppError(400, messages.error.leagueEdition.maxPlayersBelowMin);
+    case "MAX_PLAYERS_BELOW_CURRENT":
+      throw new AppError(409, messages.error.leagueEdition.maxPlayersBelowCurrent);
+  }
+}
 
 function throwStatusDenial(reason: EditionStatusDenial): never {
   switch (reason) {
@@ -88,14 +114,19 @@ function throwStatusDenial(reason: EditionStatusDenial): never {
 
 async function toAdminResponses(rows: AdminEditionRow[]) {
   const facts = await loadEditionLockFacts(rows.map((row) => row.id));
-  return rows.map((row) => ({
-    ...toLeagueEditionResponse(row),
-    ...buildEditionLocks({
-      status: row.status,
-      rosterDeadline: row.rosterDeadline,
-      facts: facts.get(row.id)!,
-    }),
-  }));
+  return rows.map((row) => {
+    const editionFacts = facts.get(row.id)!;
+    return {
+      ...toLeagueEditionResponse(row),
+      pendingRequestsCount: editionFacts.pendingRequestsCount,
+      ...buildEditionLocks({
+        status: row.status,
+        rosterDeadline: row.rosterDeadline,
+        minPlayersPerTeam: row.minPlayersPerTeam,
+        facts: editionFacts,
+      }),
+    };
+  });
 }
 
 function assertDateOrder(startDate: Date | null, endDate: Date | null) {
@@ -199,6 +230,18 @@ async function createLeagueEdition(input: CreateLeagueEditionInput) {
   const endDate = jalaliToGregorianOrNull(input.endDate);
   assertDateOrder(startDate, endDate);
 
+  const maxTeams = input.maxTeams ?? null;
+  const minPlayersPerTeam = input.minPlayersPerTeam ?? null;
+  const maxPlayersPerTeam = input.maxPlayersPerTeam ?? null;
+  const capacityCheck = evaluateEditionCapacityLimits({
+    maxTeams,
+    activeTeams: 0,
+    minPlayersPerTeam,
+    maxPlayersPerTeam,
+    maxCurrentTeamPlayers: 0,
+  });
+  if (!capacityCheck.allowed) throwCapacityDenial(capacityCheck.reason);
+
   try {
     const rosterDeadline = jalaliToGregorianOrNull(input.rosterDeadline);
     const created = await prisma.leagueEdition.create({
@@ -213,6 +256,10 @@ async function createLeagueEdition(input: CreateLeagueEditionInput) {
         endDate,
         rosterDeadline,
         description: input.description ?? null,
+        maxTeams,
+        registrationMode: input.registrationMode ?? "OPEN",
+        minPlayersPerTeam,
+        maxPlayersPerTeam,
       },
       include: leagueEditionInclude,
     });
@@ -264,30 +311,140 @@ async function updateLeagueEdition(
       : existing.rosterDeadline;
   const newDescription =
     input.description !== undefined ? input.description : existing.description;
+  const newMaxTeams =
+    input.maxTeams !== undefined ? input.maxTeams : existing.maxTeams;
+  const newRegistrationMode =
+    input.registrationMode !== undefined
+      ? input.registrationMode
+      : existing.registrationMode;
+  const newMinPlayers =
+    input.minPlayersPerTeam !== undefined
+      ? input.minPlayersPerTeam
+      : existing.minPlayersPerTeam;
+  const newMaxPlayers =
+    input.maxPlayersPerTeam !== undefined
+      ? input.maxPlayersPerTeam
+      : existing.maxPlayersPerTeam;
 
   const startChanged = !sameDate(newStart, existing.startDate);
   const endChanged = !sameDate(newEnd, existing.endDate);
   const deadlineChanged = !sameDate(newDeadline, existing.rosterDeadline);
   const descChanged = newDescription !== existing.description;
+  const maxTeamsChanged = newMaxTeams !== existing.maxTeams;
+  const regModeChanged = newRegistrationMode !== existing.registrationMode;
+  const minPlayersChanged = newMinPlayers !== existing.minPlayersPerTeam;
+  const maxPlayersChanged = newMaxPlayers !== existing.maxPlayersPerTeam;
 
-  if (!startChanged && !endChanged && !deadlineChanged && !descChanged)
+  if (
+    !startChanged &&
+    !endChanged &&
+    !deadlineChanged &&
+    !descChanged &&
+    !maxTeamsChanged &&
+    !regModeChanged &&
+    !minPlayersChanged &&
+    !maxPlayersChanged
+  )
     return (await toAdminResponses([existing]))[0];
 
   try {
-    // Keep the stored status consistent with the deadline rule.
-    const nextStatus = deadlineChanged
-      ? resolveNextStatusOnDeadlineChange(existing.status, newDeadline)
-      : existing.status;
-    const updated = await prisma.leagueEdition.update({
-      where: { id: editionId },
-      data: {
-        startDate: newStart,
-        endDate: newEnd,
-        rosterDeadline: newDeadline,
-        description: newDescription,
-        status: nextStatus,
-      },
-      include: leagueEditionInclude,
+    const updated = await runReadCommittedTransaction(async (tx) => {
+      await lockLeagueEdition(tx, editionId);
+
+      const freshExisting = await tx.leagueEdition.findUnique({
+        where: { id: editionId },
+        select: {
+          status: true,
+          registrationMode: true,
+        },
+      });
+      if (!freshExisting) {
+        throw new AppError(404, messages.error.leagueEdition.notFound);
+      }
+
+      const [activeTeams, pendingRequestsCount] = await Promise.all([
+        tx.leagueTeam.findMany({
+          where: {
+            leagueEditionId: editionId,
+            status: "ACTIVE",
+            team: { status: { not: "DELETED" } },
+          },
+          select: {
+            _count: {
+              select: {
+                members: {
+                  where: {
+                    status: "ACTIVE",
+                    teamSeasonMember: { role: "PLAYER" },
+                  },
+                },
+              },
+            },
+          },
+        }),
+        tx.leagueRegistrationRequest.count({
+          where: { leagueEditionId: editionId, status: "PENDING" },
+        }),
+      ]);
+
+      const modeDecision = evaluateRegistrationModeChange({
+        currentMode: freshExisting.registrationMode,
+        nextMode: newRegistrationMode,
+        pendingRequestsCount,
+      });
+      if (!modeDecision.allowed) {
+        throw new AppError(409, messages.error.leagueEdition.hasPendingRequests);
+      }
+
+      const maxCurrentTeamPlayers = activeTeams.reduce(
+        (max, t) => Math.max(max, t._count.members),
+        0,
+      );
+      const capacityDecision = evaluateEditionCapacityLimits({
+        maxTeams: newMaxTeams,
+        activeTeams: activeTeams.length,
+        minPlayersPerTeam: newMinPlayers,
+        maxPlayersPerTeam: newMaxPlayers,
+        maxCurrentTeamPlayers,
+      });
+      if (!capacityDecision.allowed) {
+        throwCapacityDenial(capacityDecision.reason);
+      }
+
+      // Keep the stored status consistent with the deadline rule.
+      const nextStatus = deadlineChanged
+        ? resolveNextStatusOnDeadlineChange(freshExisting.status, newDeadline)
+        : freshExisting.status;
+
+      const row = await tx.leagueEdition.update({
+        where: { id: editionId },
+        data: {
+          startDate: newStart,
+          endDate: newEnd,
+          rosterDeadline: newDeadline,
+          description: newDescription,
+          maxTeams: newMaxTeams,
+          registrationMode: newRegistrationMode,
+          minPlayersPerTeam: newMinPlayers,
+          maxPlayersPerTeam: newMaxPlayers,
+          status: nextStatus,
+          ...(deadlineChanged ? { deadlineBlockedNotifiedAt: null } : {}),
+        },
+        include: leagueEditionInclude,
+      });
+
+      if (deadlineChanged) {
+        await tx.leagueTeam.updateMany({
+          where: { leagueEditionId: editionId },
+          data: {
+            reminder48hSentAt: null,
+            reminder24hSentAt: null,
+            deadlineIncompleteNotifiedAt: null,
+          },
+        });
+      }
+
+      return row;
     });
     // If the deadline moved to the past, promote once after the write.
     await advanceLeagueEditionIfExpired(updated.id).catch((err) =>
@@ -302,6 +459,7 @@ async function updateLeagueEdition(
     });
     return (await toAdminResponses([fresh ?? updated]))[0];
   } catch (err: any) {
+    if (err instanceof AppError) throw err;
     if (err?.code === "P2025")
       throw new AppError(404, messages.error.leagueEdition.notFound);
     throw err;
@@ -320,12 +478,16 @@ async function deleteLeagueEdition(editionId: number) {
     activeTeams: facts.activeTeams,
     gameCount: facts.gameCount,
     hasBracket: facts.hasBracket,
+    pendingRequestsCount: facts.pendingRequestsCount,
   });
   if (!decision.allowed)
     throw new AppError(409, DELETE_DENIAL_MESSAGES[decision.reason]);
 
   try {
     await prisma.$transaction([
+      prisma.leagueRegistrationRequest.deleteMany({
+        where: { leagueEditionId: editionId },
+      }),
       prisma.groupTeam.deleteMany({
         where: { group: { leagueEditionId: editionId } },
       }),
@@ -364,14 +526,26 @@ async function updateLeagueEditionStatus(
     gameCount: facts.gameCount,
     hasBracket: facts.hasBracket,
     rosterDeadline: existing.rosterDeadline,
-    activeRequirement: evaluateActiveRequirements(facts.playerCountsPerTeam),
+    activeRequirement: evaluateActiveRequirements(
+      facts.playerCountsPerTeam,
+      existing.minPlayersPerTeam,
+    ),
   });
   if (!decision.allowed) throwStatusDenial(decision.reason);
   try {
-    const updated = await prisma.leagueEdition.update({
-      where: { id: editionId },
-      data: { status },
-      include: leagueEditionInclude,
+    const updated = await prisma.$transaction(async (tx) => {
+      const row = await tx.leagueEdition.update({
+        where: { id: editionId },
+        data: { status },
+        include: leagueEditionInclude,
+      });
+      if (status !== "REGISTRATION") {
+        await tx.leagueRegistrationRequest.updateMany({
+          where: { leagueEditionId: editionId, status: "PENDING" },
+          data: { status: "EXPIRED", pendingKey: null },
+        });
+      }
+      return row;
     });
     return (await toAdminResponses([updated]))[0];
   } catch (err: any) {

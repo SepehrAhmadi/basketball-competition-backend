@@ -21,14 +21,18 @@ export function makeAdvisory<C extends string>(
   message: string,
   params: AdvisoryParams = {},
 ): Advisory<C> {
-  return { code, severity, message, params };
+  const formatted =
+    Object.keys(params).length > 0 ? formatMessage(message, params) : message;
+  return { code, severity, message: formatted, params };
 }
 
 export function formatMessage(
   template: string,
-  params: Record<string, string | number>,
+  params: AdvisoryParams,
 ): string {
   return template.replace(/\{(\w+)\}/g, (match, key: string) =>
-    key in params ? String(params[key]) : match,
+    key in params && params[key] !== null && params[key] !== undefined
+      ? String(params[key])
+      : match,
   );
 }

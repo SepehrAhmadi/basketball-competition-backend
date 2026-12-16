@@ -23,7 +23,12 @@ import {
   myLeagueTeamConditions,
 } from "../lib/league-edition.my-scope.ts";
 import { aggregateMyEditions } from "../lib/league-edition.my-aggregate.ts";
-import { leagueEditionPolicy, leagueTeamPolicy } from "../league-editions.policy.ts";
+import {
+  evaluateEditionRegisterDecision,
+  leagueEditionPolicy,
+  leagueTeamPolicy,
+} from "../league-editions.policy.ts";
+import { buildDenialLock } from "../lib/league-edition.advisories.ts";
 import { isEditionPubliclyVisible, publicEditionWhere } from "../lib/league-edition.visibility.ts";
 
 export interface PublicLeagueEditionListQuery {
@@ -81,13 +86,23 @@ async function listPublicLeagueEditions(
   ]);
 
   return {
-    items: items.map((row) => ({
-      ...toLeagueEditionResponse(row),
-      can: leagueEditionPolicy(actor, {
+    items: items.map((row) => {
+      const state = {
         status: row.status,
         rosterDeadline: row.rosterDeadline,
-      }),
-    })),
+        maxTeams: row.maxTeams,
+        activeTeamsCount: row._count.teams,
+      };
+      const decision = evaluateEditionRegisterDecision(actor, state);
+      return {
+        ...toLeagueEditionResponse(row),
+        can: leagueEditionPolicy(actor, state),
+        registerLock:
+          actor.userId !== null && (actor.isAdmin || actor.managedOrgIds.size > 0)
+            ? buildDenialLock(decision.allowed ? null : decision.reason)
+            : null,
+      };
+    }),
     total,
     page: query.page,
     pageSize: query.pageSize,
@@ -105,19 +120,27 @@ async function getPublicLeagueEdition(editionId: number, actor: Actor) {
   if (!leagueEdition) throw new AppError(404, messages.error.leagueEdition.notFound);
   if (!isEditionPubliclyVisible(leagueEdition, actor))
     throw new AppError(404, messages.error.leagueEdition.notFound);
+  const state = {
+    status: leagueEdition.status,
+    rosterDeadline: leagueEdition.rosterDeadline,
+    maxTeams: leagueEdition.maxTeams,
+    activeTeamsCount: leagueEdition._count.teams,
+  };
+  const decision = evaluateEditionRegisterDecision(actor, state);
   return {
     ...toLeagueEditionResponse(leagueEdition),
-    can: leagueEditionPolicy(actor, {
-      status: leagueEdition.status,
-      rosterDeadline: leagueEdition.rosterDeadline,
-    }),
+    can: leagueEditionPolicy(actor, state),
+    registerLock:
+      actor.userId !== null && (actor.isAdmin || actor.managedOrgIds.size > 0)
+        ? buildDenialLock(decision.allowed ? null : decision.reason)
+        : null,
   };
 }
 
 export interface MyLeagueEditionsQuery {
   page: number;
   pageSize: number;
-  status?: "REGISTRATION" | "ACTIVE" | "FINISHED";
+  status?: "PENDING_APPROVAL" | "REGISTRATION" | "ACTIVE" | "FINISHED";
   seriesId?: number;
 }
 
@@ -158,6 +181,8 @@ async function listMyLeagueEditions(
         edition: toEditionSummary(leagueEdition),
         myRoles: aggregate?.roles ?? [],
         myTeamsCount: aggregate?.teamsCount ?? 0,
+        pendingRequestsCount: aggregate?.pendingRequestsCount ?? 0,
+        hasPendingRegistration: aggregate?.hasPendingRegistration ?? false,
       };
     }),
     total,
@@ -170,21 +195,38 @@ async function listMyTeams(editionId: number, actor: Actor) {
   const leagueEdition = await loadLeagueEditionContext(editionId, actor);
   const userId = actor.userId!;
 
-  const leagueTeams = await prisma.leagueTeam.findMany({
-    where: { leagueEditionId: editionId, ...myLeagueTeamConditions(userId, actor) },
-    orderBy: [{ id: "asc" }],
-    include: {
-      team: {
-        select: {
-          id: true,
-          name: true,
-          logoUrl: true,
-          organization: { select: { id: true, name: true } },
+  const [leagueTeams, pendingRequestRows] = await Promise.all([
+    prisma.leagueTeam.findMany({
+      where: { leagueEditionId: editionId, ...myLeagueTeamConditions(userId, actor) },
+      orderBy: [{ id: "asc" }],
+      include: {
+        team: {
+          select: {
+            id: true,
+            name: true,
+            logoUrl: true,
+            organization: { select: { id: true, name: true } },
+          },
         },
+        _count: { select: { members: { where: { status: "ACTIVE" } } } },
       },
-      _count: { select: { members: { where: { status: "ACTIVE" } } } },
-    },
-  });
+    }),
+    actor.managedOrgIds.size > 0
+      ? prisma.leagueRegistrationRequest.findMany({
+          where: {
+            leagueEditionId: editionId,
+            status: "PENDING",
+            organizationId: { in: [...actor.managedOrgIds] },
+            team: { status: { not: "DELETED" } },
+          },
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          include: {
+            team: { select: { id: true, name: true, logoUrl: true } },
+            organization: { select: { id: true, name: true } },
+          },
+        })
+      : Promise.resolve([]),
+  ]);
 
   const rows = await loadMyRosterRows(userId, {
     leagueTeamIds: leagueTeams.map((lt) => lt.id),
@@ -209,9 +251,26 @@ async function listMyTeams(editionId: number, actor: Actor) {
     };
   });
 
+  const pendingRequests = pendingRequestRows.map((req) => ({
+    id: req.id,
+    status: req.status,
+    note: req.note,
+    createdAt: req.createdAt.toISOString(),
+    team: {
+      id: req.team.id,
+      name: req.team.name,
+      logoUrl: getPublicFileUrl(req.team.logoUrl, process.env.BASE_URL),
+    },
+    organization: req.organization,
+    can: {
+      cancel: true,
+    },
+  }));
+
   return {
     edition: leagueEdition.summary,
     items,
+    pendingRequests,
     total: items.length,
   };
 }

@@ -22,7 +22,14 @@ export const publicSeriesListQuerySchema = paginationQuerySchema.extend({
     }),
 });
 
-export const mySeriesListQuerySchema = paginationQuerySchema.extend({});
+export const mySeriesListQuerySchema = paginationQuerySchema.extend({
+  status: z
+    .enum(["PENDING_APPROVAL", "REGISTRATION", "ACTIVE", "FINISHED"])
+    .optional(),
+  seasonId: z.coerce.number().int().positive().optional(),
+  ageCategoryId: z.coerce.number().int().positive().optional(),
+  search: optionalSearchSchema,
+});
 
 export const seriesIdParamSchema = z.object({
   seriesId: z.coerce

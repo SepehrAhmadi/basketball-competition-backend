@@ -4,6 +4,7 @@ import { messages } from "../../../../language/message.ts";
 import type { Actor } from "../../../../authz/actor.ts";
 import type { Prisma } from "../../../../prisma/generated/prisma/client.ts";
 import getPublicFileUrl from "../../../../utils/getFileUrl.ts";
+import { makeAdvisory } from "../../../../shared/advisory.ts";
 import {
   leagueTeamListInclude,
   toLeagueTeamListItem,
@@ -18,7 +19,7 @@ import type {
   LeagueEditionContext,
   LeagueTeamAccess,
 } from "../lib/league-edition.types.ts";
-import { addHeadCoachToLeagueRoster } from "../lib/league-edition.head-coach-sync.ts";
+import { createOrReactivateLeagueTeamInTx } from "../lib/league-team.writes.ts";
 import {
   evaluateRegister,
   evaluateUnregister,
@@ -26,7 +27,10 @@ import {
   throwDenial,
 } from "../league-editions.policy.ts";
 import { runReadCommittedTransaction } from "../../../../shared/transaction.ts";
-import { lockLeagueTeams } from "../lib/league-edition.locks.ts";
+import {
+  lockLeagueEdition,
+  lockLeagueTeams,
+} from "../lib/league-edition.locks.ts";
 import { paginateSelectedFirst } from "../lib/league-edition.candidates.ts";
 
 /** Registration (and unregistration) is for admins and organization managers only. */
@@ -239,20 +243,59 @@ async function listEligibleTeams(
   }
 
   const registeredIds = new Set(registered.map((r) => r.teamId));
+  const teamIds = teams.map((t) => t.id);
+  const pendingRows =
+    teamIds.length > 0
+      ? await prisma.leagueRegistrationRequest.findMany({
+          where: {
+            leagueEditionId,
+            teamId: { in: teamIds },
+            status: "PENDING",
+          },
+          select: { id: true, teamId: true },
+        })
+      : [];
+  const pendingByTeamId = new Map(pendingRows.map((p) => [p.teamId, p.id]));
 
   return {
-    items: teams.map((t) => ({
-      team: {
-        id: t.id,
-        name: t.name,
-        logoUrl: getPublicFileUrl(t.logoUrl, process.env.BASE_URL),
-        ageCategory: t.ageCategory,
-      },
-      organization: t.organization,
-      activeRosterCount: t._count.members,
-      alreadyRegistered: registeredIds.has(t.id),
-      matchesAgeCategory: t.ageCategoryId === leagueEdition.ageCategoryId,
-    })),
+    items: teams.map((t) => {
+      const alreadyRegistered = registeredIds.has(t.id);
+      const pendingRequestId = pendingByTeamId.get(t.id) ?? null;
+      const matchesAgeCategory = t.ageCategoryId === leagueEdition.ageCategoryId;
+      const issues =
+        t.ageCategoryId !== null && !matchesAgeCategory
+          ? [
+              makeAdvisory(
+                "AGE_CATEGORY_MISMATCH",
+                "WARNING",
+                messages.advisory.leagueRegistrationRequest.ageCategoryMismatch,
+                {
+                  teamCategory: t.ageCategory?.name ?? "نامشخص",
+                  editionCategory: leagueEdition.summary.ageCategory.name,
+                },
+              ),
+            ]
+          : [];
+      return {
+        team: {
+          id: t.id,
+          name: t.name,
+          logoUrl: getPublicFileUrl(t.logoUrl, process.env.BASE_URL),
+          ageCategory: t.ageCategory,
+        },
+        organization: t.organization,
+        activeRosterCount: t._count.members,
+        alreadyRegistered,
+        registrationStatus: alreadyRegistered
+          ? ("REGISTERED" as const)
+          : pendingRequestId !== null
+            ? ("PENDING" as const)
+            : ("AVAILABLE" as const),
+        pendingRequestId,
+        matchesAgeCategory,
+        issues,
+      };
+    }),
     total,
     page: query.page,
     pageSize: query.pageSize,
@@ -280,6 +323,13 @@ export async function createOrReactivateLeagueTeam(
 
   assertCanRegister(actor, leagueEdition, team.organizationId);
 
+  if (!actor.isAdmin && leagueEdition.registrationMode === "APPROVAL_REQUIRED") {
+    throw new AppError(
+      409,
+      messages.error.leagueEdition.registrationApprovalRequired,
+    );
+  }
+
   if (team.status !== "ACTIVE" || team.organization.status !== "ACTIVE")
     throw new AppError(400, messages.error.leagueTeam.teamNotActive);
 
@@ -294,37 +344,59 @@ export async function createOrReactivateLeagueTeam(
   if (seasonRoster === 0)
     throw new AppError(400, messages.error.leagueTeam.noSeasonRoster);
 
-  const existing = await prisma.leagueTeam.findUnique({
-    where: { leagueEditionId_teamId: { leagueEditionId, teamId } },
-  });
-  if (existing?.status === "ACTIVE")
-    throw new AppError(409, messages.error.leagueTeam.alreadyRegistered);
-
   try {
-    const row = await prisma.$transaction(async (tx) => {
-      const leagueTeamId = existing
-        ? (
-            await tx.leagueTeam.update({
-              where: { id: existing.id },
-              data: { status: "ACTIVE" },
-            })
-          ).id
-        : (
-            await tx.leagueTeam.create({
-              data: { leagueEditionId, teamId, status: "ACTIVE" },
-            })
-          ).id;
-      await addHeadCoachToLeagueRoster(tx, {
-        leagueTeamId,
+    const { freshContext, row } = await runReadCommittedTransaction(async (tx) => {
+      await lockLeagueEdition(tx, leagueEditionId);
+
+      const [freshEdition, activeTeamsCount] = await Promise.all([
+        tx.leagueEdition.findUnique({
+          where: { id: leagueEditionId },
+          select: {
+            id: true,
+            status: true,
+            rosterDeadline: true,
+            maxTeams: true,
+            registrationMode: true,
+          },
+        }),
+        tx.leagueTeam.count({
+          where: {
+            leagueEditionId,
+            status: "ACTIVE",
+            team: { status: { not: "DELETED" } },
+          },
+        }),
+      ]);
+      if (!freshEdition) {
+        throw new AppError(404, messages.error.leagueEdition.notFound);
+      }
+
+      if (!actor.isAdmin && freshEdition.registrationMode === "APPROVAL_REQUIRED") {
+        throw new AppError(
+          409,
+          messages.error.leagueEdition.registrationApprovalRequired,
+        );
+      }
+
+      const freshCtx: LeagueEditionContext = {
+        ...leagueEdition,
+        status: freshEdition.status,
+        rosterDeadline: freshEdition.rosterDeadline,
+        maxTeams: freshEdition.maxTeams,
+        registrationMode: freshEdition.registrationMode,
+        activeTeamsCount,
+      };
+      assertCanRegister(actor, freshCtx, team.organizationId);
+
+      const createdRow = await createOrReactivateLeagueTeamInTx(tx, {
+        leagueEditionId,
         teamId,
         seasonId: leagueEdition.seasonId,
       });
-      return tx.leagueTeam.findUniqueOrThrow({
-        where: { id: leagueTeamId },
-        include: leagueTeamListInclude,
-      });
+
+      return { freshContext: freshCtx, row: createdRow };
     });
-    return { leagueEdition, team, row };
+    return { leagueEdition: freshContext, team, row };
   } catch (err: any) {
     if (err instanceof AppError) throw err;
     if (err?.code === "P2002")

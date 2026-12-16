@@ -1,6 +1,7 @@
 import prisma from "../../../../config/db.config.ts";
 import AppError from "../../../../utils/appError.ts";
 import { messages } from "../../../../language/message.ts";
+import type { TransactionClient } from "../../../../shared/transaction.ts";
 import { isPlayerAgeEligible } from "./league-edition.rules.ts";
 import { memberInclude } from "./league-edition.mapper.ts";
 import type { LeagueEditionContext, LeagueTeamAccess } from "./league-edition.types.ts";
@@ -85,9 +86,13 @@ export async function assertPlayersEligible(
   }
 }
 
-/** Reactivates DELETED rows and creates missing ones, then reloads for output. */
-export async function persistRosterRows(leagueTeamId: number, ids: number[]) {
-  const existing = await prisma.leagueTeamMember.findMany({
+/** Reactivates DELETED rows and creates missing ones inside an active tx, then reloads for output. */
+export async function persistRosterRowsInTx(
+  tx: TransactionClient,
+  leagueTeamId: number,
+  ids: number[],
+) {
+  const existing = await tx.leagueTeamMember.findMany({
     where: { leagueTeamId, teamSeasonMemberId: { in: ids } },
   });
   const byMemberId = new Map(existing.map((e) => [e.teamSeasonMemberId, e]));
@@ -96,26 +101,25 @@ export async function persistRosterRows(leagueTeamId: number, ids: number[]) {
       throw new AppError(409, messages.error.leagueRoster.alreadyInRoster);
   }
 
-  await prisma.$transaction(async (tx) => {
-    const reactivateIds = existing.map((e) => e.id);
-    if (reactivateIds.length > 0) {
-      await tx.leagueTeamMember.updateMany({
-        where: { id: { in: reactivateIds } },
-        data: { status: "ACTIVE" },
-      });
-    }
-    const missingIds = ids.filter((id) => !byMemberId.has(id));
-    if (missingIds.length > 0) {
-      await tx.leagueTeamMember.createMany({
-        data: missingIds.map((teamSeasonMemberId) => ({
-          leagueTeamId,
-          teamSeasonMemberId,
-          status: "ACTIVE",
-        })),
-      });
-    }
-  });
-  const created = await prisma.leagueTeamMember.findMany({
+  const reactivateIds = existing.map((e) => e.id);
+  if (reactivateIds.length > 0) {
+    await tx.leagueTeamMember.updateMany({
+      where: { id: { in: reactivateIds } },
+      data: { status: "ACTIVE" },
+    });
+  }
+  const missingIds = ids.filter((id) => !byMemberId.has(id));
+  if (missingIds.length > 0) {
+    await tx.leagueTeamMember.createMany({
+      data: missingIds.map((teamSeasonMemberId) => ({
+        leagueTeamId,
+        teamSeasonMemberId,
+        status: "ACTIVE",
+      })),
+    });
+  }
+
+  const created = await tx.leagueTeamMember.findMany({
     where: { leagueTeamId, teamSeasonMemberId: { in: ids } },
     include: memberInclude,
   });
@@ -123,4 +127,11 @@ export async function persistRosterRows(leagueTeamId: number, ids: number[]) {
     created.map((r) => [r.teamSeasonMemberId, r]),
   );
   return ids.map((id) => byRequestedId.get(id)!);
+}
+
+/** Reactivates DELETED rows and creates missing ones, then reloads for output. */
+export async function persistRosterRows(leagueTeamId: number, ids: number[]) {
+  return prisma.$transaction((tx) =>
+    persistRosterRowsInTx(tx, leagueTeamId, ids),
+  );
 }

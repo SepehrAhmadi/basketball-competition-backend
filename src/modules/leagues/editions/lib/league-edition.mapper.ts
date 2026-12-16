@@ -3,13 +3,18 @@ import getPublicFileUrl from "../../../../utils/getFileUrl.ts";
 import type {
   GroupRoundType,
   LeagueFormat,
+  LeagueRegistrationMode,
   LeagueStatus,
 } from "../../../../prisma/generated/prisma/enums.ts";
 import type { Prisma } from "../../../../prisma/generated/prisma/client.ts";
 import type { LeagueTeamCan } from "../league-editions.policy.ts";
 import type { Advisory } from "../../../../shared/advisory.ts";
 import type { ToggleLockCode } from "./league-edition.advisories.ts";
-import type { IneligibilityReason } from "./league-edition.rules.ts";
+import {
+  isEditionFull,
+  remainingEditionSlots,
+  type IneligibilityReason,
+} from "./league-edition.rules.ts";
 
 export const leagueEditionInclude = {
   series: { select: { id: true, name: true, logoUrl: true } },
@@ -109,6 +114,10 @@ type LeagueEditionRow = {
   lossPoints: number;
   groupRoundType: GroupRoundType | null;
   defaultQualifiersPerGroup: number | null;
+  maxTeams: number | null;
+  registrationMode: LeagueRegistrationMode;
+  minPlayersPerTeam: number | null;
+  maxPlayersPerTeam: number | null;
   createdAt: Date;
   updatedAt: Date;
   ageCategoryCutoff: {
@@ -120,6 +129,7 @@ type LeagueEditionRow = {
 };
 
 export function toLeagueEditionResponse(row: LeagueEditionRow) {
+  const teamsCount = row._count.teams;
   return {
     id: row.id,
     series: {
@@ -137,10 +147,16 @@ export function toLeagueEditionResponse(row: LeagueEditionRow) {
     lossPoints: row.lossPoints,
     groupRoundType: row.groupRoundType,
     defaultQualifiersPerGroup: row.defaultQualifiersPerGroup,
+    maxTeams: row.maxTeams,
+    registrationMode: row.registrationMode,
+    minPlayersPerTeam: row.minPlayersPerTeam,
+    maxPlayersPerTeam: row.maxPlayersPerTeam,
     ageCategory: row.ageCategoryCutoff.ageCategory,
     season: row.ageCategoryCutoff.season,
     minBirthDate: gregorianToJalali(row.ageCategoryCutoff.minBirthDate),
-    teamsCount: row._count.teams,
+    teamsCount,
+    remainingSlots: remainingEditionSlots(teamsCount, row.maxTeams),
+    isFull: isEditionFull(teamsCount, row.maxTeams),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -155,6 +171,10 @@ export const editionSummarySelect = {
   groupRoundType: true,
   defaultQualifiersPerGroup: true,
   rosterDeadline: true,
+  maxTeams: true,
+  registrationMode: true,
+  minPlayersPerTeam: true,
+  maxPlayersPerTeam: true,
   series: { select: { id: true, name: true, logoUrl: true } },
   ageCategoryCutoff: {
     select: {
@@ -178,6 +198,10 @@ export function toEditionSummary(row: EditionSummaryRow) {
     groupRoundType: row.groupRoundType,
     defaultQualifiersPerGroup: row.defaultQualifiersPerGroup,
     rosterDeadline: gregorianToJalali(row.rosterDeadline),
+    maxTeams: row.maxTeams,
+    registrationMode: row.registrationMode,
+    minPlayersPerTeam: row.minPlayersPerTeam,
+    maxPlayersPerTeam: row.maxPlayersPerTeam,
     series: {
       ...row.series,
       logoUrl: getPublicFileUrl(row.series.logoUrl, process.env.BASE_URL),

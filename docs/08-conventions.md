@@ -56,7 +56,7 @@ Severity describes the effect on the action of the current endpoint: group issue
 - ESM `.ts` files with explicit `.ts` import suffixes; `__dirname` re-derived via `fileURLToPath`.
 - Soft-delete via `status = DELETED` for orgs/teams/users + roster rows + league teams/members (with `POST .../restore` on admin org/team routes and roster reactivation); hard `delete` for seasons, age-categories, cutoffs, league series (only with zero editions) and league editions (guarded: only in `INACTIVE`/`REGISTRATION` with no ACTIVE teams and no games; `P2003` → 409 when referenced).
 - Uploaded file URLs generated server-side (`/uploads/<dest>/...`), never trusted from client; deletes guarded by `basename` + prefix check; orphan uploads removed when the DB write fails.
-- Write transactions requiring row locks use `runReadCommittedTransaction` (`TransactionClient`, `READ COMMITTED`) from `src/shared/transaction.ts` and lock rows in the global order `league_teams` → `league_groups`: `lockLeagueTeams` lives in `modules/leagues/editions/lib/league-edition.locks.ts` and `lockGroups` lives in `modules/competition/lib/competition.locks.ts` (both using `SELECT ... FOR UPDATE`). Re-read and check after acquiring locks. Do not use `Serializable` isolation (the database rejects it).
+- Write transactions requiring row locks use `runReadCommittedTransaction` (`TransactionClient`, `READ COMMITTED`) from `src/shared/transaction.ts` and lock rows in the global order `league_editions` → `league_teams` → `league_groups`: `lockLeagueEdition` and `lockLeagueTeams` live in `modules/leagues/editions/lib/league-edition.locks.ts` and `lockGroups` lives in `modules/competition/lib/competition.locks.ts` (all using `SELECT ... FOR UPDATE`). Re-read and check after acquiring locks. Do not use `Serializable` isolation (the database rejects it).
 - Tests: pure unit tests live colocated next to pure modules (`lib/*.rules.test.ts`); DB-backed Supertest integration tests use the `*.integration.test.ts` suffix.
 - Jalali dates accepted as `YYYY/MM/DD`, stored as UTC-noon Gregorian `Date`.
 - Public league visibility uses `league-edition.visibility.ts`: non-admins see only non-INACTIVE editions of ACTIVE series; hidden resources use the same 404 behavior as missing resources. A season is in use if any cutoff or team-season membership references it (all statuses count), so it cannot be deleted or deactivated.
@@ -64,7 +64,7 @@ Severity describes the effect on the action of the current endpoint: group issue
 ## Edition reference and edition locks
 
 - Admin resource endpoints (`/admin/league-editions`, `/admin/league-editions/:id`) return the flat resource with lock fields.
-- Any nested reference to an edition uses the key `edition`, built by `toEditionSummary()` in `league-edition.mapper.ts`: `{ id, status, format, winPoints, lossPoints, groupRoundType, defaultQualifiersPerGroup, rosterDeadline, series{id,name}, season{id,name}, ageCategory{id,name} }`.
+- Any nested reference to an edition uses the key `edition`, built by `toEditionSummary()` in `league-edition.mapper.ts`: `{ id, status, registrationMode, maxTeams, minPlayersPerTeam, maxPlayersPerTeam, format, winPoints, lossPoints, groupRoundType, defaultQualifiersPerGroup, rosterDeadline, series{id,name}, season{id,name}, ageCategory{id,name} }`.
 - Never use `leagueId`, `leagueEditionId`, or `league` as a response key for an edition.
 - Format endpoints return `{ edition, lock }`.
 - Admin edition responses carry no `can`. They carry `deleteLock` and `statusOptions[{status, lock}]`.

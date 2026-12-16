@@ -1,6 +1,6 @@
-import type { Actor } from "../../authz/actor.ts";
-import { canManageRosterRole, rosterPolicy } from "../teams/teams.policy.ts";
-import { isSeasonEditable } from "../seasons/lib/season.rules.ts";
+import type { Actor } from "../../../authz/actor.ts";
+import { canManageRosterRole, rosterPolicy } from "../../teams/teams.policy.ts";
+import { isSeasonEditable } from "../../seasons/lib/season.rules.ts";
 import { isRequestExpired } from "./lib/membership-request.rules.ts";
 
 export type InviteDenialReason =

@@ -1,22 +1,22 @@
 import { z } from "zod";
-import { registry } from "../../swagger/registry.ts";
+import { registry } from "../../../swagger/registry.ts";
 import {
   errorResponseSchema,
   successResponseSchema,
-} from "../../swagger/helpers.ts";
-import { advisorySchema } from "../../swagger/advisory.docs.ts";
-import { paginatedResponseSchema } from "../../shared/schemas.validation.ts";
+} from "../../../swagger/helpers.ts";
+import { advisorySchema } from "../../../swagger/advisory.docs.ts";
+import { paginatedResponseSchema } from "../../../shared/schemas.validation.ts";
 import {
   createRequestSchema,
   incomingRequestsQuerySchema,
   MEMBERSHIP_REQUEST_STATUS_VALUES,
   rejectRequestSchema,
   requestIdParamSchema,
-  sentRequestsQuerySchema,
 } from "./membership-requests.validation.ts";
 
-const membershipRequestItemSchema = z
+export const membershipRequestItemSchema = z
   .object({
+    itemType: z.literal("TEAM_INVITE").optional(),
     id: z.number().int(),
     kind: z.enum(["TEAM_INVITE"]),
     status: z.enum(MEMBERSHIP_REQUEST_STATUS_VALUES),
@@ -93,8 +93,6 @@ const incomingListDataSchema = paginatedResponseSchema(
   pendingCount: z.number().int(),
 });
 
-const sentListDataSchema = paginatedResponseSchema(membershipRequestItemSchema);
-
 const summaryDataSchema = z.object({
   incomingPendingCount: z.number().int(),
 });
@@ -155,28 +153,6 @@ registry.registerPath({
       },
     },
     401: { description: "عدم احراز هویت", content: { "application/json": { schema: unauthorized } } },
-  },
-});
-
-registry.registerPath({
-  method: "get",
-  path: "/requests/sent",
-  tags: [TAG],
-  summary: "دریافت لیست درخواست‌های عضویت ارسالی (شخصی / سازمان / تیم)",
-  security: [{ bearerAuth: [] }],
-  request: { query: sentRequestsQuerySchema },
-  responses: {
-    200: {
-      description: "لیست درخواست‌های ارسالی",
-      content: {
-        "application/json": {
-          schema: successResponseSchema(sentListDataSchema),
-        },
-      },
-    },
-    401: { description: "عدم احراز هویت", content: { "application/json": { schema: unauthorized } } },
-    403: { description: "عدم دسترسی", content: { "application/json": { schema: forbidden } } },
-    404: { description: "تیم یافت نشد", content: { "application/json": { schema: notFound } } },
   },
 });
 

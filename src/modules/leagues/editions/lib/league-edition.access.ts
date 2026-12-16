@@ -28,6 +28,13 @@ export async function loadLeagueEditionContext(
     where: { id: editionId },
     select: {
       ...editionSummarySelect,
+      _count: {
+        select: {
+          teams: {
+            where: { status: "ACTIVE", team: { status: { not: "DELETED" } } },
+          },
+        },
+      },
       ageCategoryCutoff: {
         select: {
           ...editionSummarySelect.ageCategoryCutoff.select,
@@ -55,6 +62,11 @@ export async function loadLeagueEditionContext(
     },
     status: row.status,
     rosterDeadline: row.rosterDeadline,
+    maxTeams: row.maxTeams,
+    registrationMode: row.registrationMode,
+    minPlayersPerTeam: row.minPlayersPerTeam,
+    maxPlayersPerTeam: row.maxPlayersPerTeam,
+    activeTeamsCount: row._count.teams,
     seasonId: row.ageCategoryCutoff.seasonId,
     seasonName: row.ageCategoryCutoff.season.name,
     ageCategoryId: row.ageCategoryCutoff.ageCategoryId,

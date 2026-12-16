@@ -88,6 +88,16 @@ export const PERMISSION_CATALOG = [
     ],
   },
   {
+    title: "درخواست‌های ثبت‌نام",
+    permissions: [
+      { code: "league-registrations.view", label: "مشاهده درخواست‌های ثبت‌نام" },
+      {
+        code: "league-registrations.review",
+        label: "بررسی (تایید/رد) درخواست‌های ثبت‌نام",
+      },
+    ],
+  },
+  {
     title: "راستر لیگ",
     permissions: [
       { code: "league-roster.view", label: "مشاهده راستر لیگ" },
@@ -164,6 +174,7 @@ export const PERMISSION_CODES: readonly [Permission, ...Permission[]] =
 const CROSS_RESOURCE_DEPENDENCIES: Readonly<Record<string, readonly Permission[]>> = {
   "roster.view": ["teams.view"],
   "league-teams.view": ["leagues.view"],
+  "league-registrations.view": ["leagues.view", "league-teams.view"],
   "league-roster.view": ["league-teams.view"],
   "competition.view": ["leagues.view"],
   "groups.view": ["competition.view", "leagues.view", "league-teams.view"],

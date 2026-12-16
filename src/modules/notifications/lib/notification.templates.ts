@@ -361,6 +361,15 @@ export const ADMIN_NOTIFICATION_TEMPLATES = {
       message: `مهلت ثبت‌نام دوره لیگ #${p.editionId} به پایان رسید و دوره به‌صورت خودکار به وضعیت «فعال» تغییر یافت.`,
     }),
   },
+  "league_edition.activation_blocked": {
+    requiredPermission: "leagues.update",
+    action: "status_change",
+    entityType: "LEAGUE_EDITION",
+    render: (p: { leagueName: string; incompleteCount: number }) => ({
+      title: "عدم فعال‌سازی خودکار دوره لیگ",
+      message: `مهلت ثبت‌نام دوره «${p.leagueName}» به پایان رسید، اما به دلیل ناقص بودن راستر ${p.incompleteCount} تیم یا کمبود تیم، دوره به وضعیت فعال تغییر نکرد.`,
+    }),
+  },
   "league_edition.deleted": {
     requiredPermission: "leagues.view",
     action: "delete",
@@ -388,6 +397,24 @@ export const ADMIN_NOTIFICATION_TEMPLATES = {
     render: (p: { teamId: number; editionId: number }) => ({
       title: "تیم در دوره لیگ ثبت‌نام شد",
       message: `تیم #${p.teamId} در دوره لیگ #${p.editionId} ثبت‌نام شد.`,
+    }),
+  },
+  "league_team.registered_by_manager": {
+    requiredPermission: "league-teams.view",
+    action: "create",
+    entityType: "LEAGUE_EDITION",
+    render: (p: { teamName: string; leagueName: string }) => ({
+      title: "ثبت‌نام تیم جدید در لیگ",
+      message: `تیم «${p.teamName}» توسط مدیر سازمان در دوره «${p.leagueName}» ثبت‌نام شد.`,
+    }),
+  },
+  "league_registration.requested": {
+    requiredPermission: "league-registrations.view",
+    action: "create",
+    entityType: "LEAGUE_REGISTRATION_REQUEST",
+    render: (p: { teamName: string; leagueName: string }) => ({
+      title: "درخواست جدید ثبت‌نام در لیگ",
+      message: `درخواست ثبت‌نام تیم «${p.teamName}» برای دوره «${p.leagueName}» ارسال شد و در انتظار بررسی است.`,
     }),
   },
   "league_team.unregistered": {
@@ -854,6 +881,83 @@ export const USER_NOTIFICATION_TEMPLATES = {
     }) => ({
       title: "درخواست عضویت لغو شد",
       message: `درخواست عضویت شما به عنوان ${formatMembershipRoleFa(p.role, p.isHeadCoach)} در تیم «${p.teamName}» لغو شد.`,
+    }),
+  },
+
+  // ── League Registration Requests & Roster Deadlines ─────────────────────
+  "league_registration.approved": {
+    action: "accept" as const,
+    entityType: "LEAGUE_REGISTRATION_REQUEST",
+    channels: ["in_app", "push"] as const,
+    render: (p: { teamName: string; leagueName: string }) => ({
+      title: "درخواست ثبت‌نام در لیگ تایید شد",
+      message: `درخواست ثبت‌نام تیم «${p.teamName}» در دوره «${p.leagueName}» تایید و تیم شما در لیگ ثبت شد.`,
+    }),
+  },
+  "league_registration.rejected": {
+    action: "reject" as const,
+    entityType: "LEAGUE_REGISTRATION_REQUEST",
+    channels: ["in_app", "push"] as const,
+    render: (p: {
+      teamName: string;
+      leagueName: string;
+      responseNote?: string | null;
+    }) => ({
+      title: "درخواست ثبت‌نام در لیگ رد شد",
+      message: p.responseNote
+        ? `درخواست ثبت‌نام تیم «${p.teamName}» در دوره «${p.leagueName}» رد شد. دلیل: ${p.responseNote}`
+        : `درخواست ثبت‌نام تیم «${p.teamName}» در دوره «${p.leagueName}» رد شد.`,
+    }),
+  },
+  "league_registration.expired": {
+    action: "status_change" as const,
+    entityType: "LEAGUE_REGISTRATION_REQUEST",
+    channels: ["in_app"] as const,
+    render: (p: { teamName: string; leagueName: string }) => ({
+      title: "درخواست ثبت‌نام در لیگ منقضی شد",
+      message: `درخواست ثبت‌نام تیم «${p.teamName}» در دوره «${p.leagueName}» به دلیل بسته شدن ثبت‌نام منقضی شد.`,
+    }),
+  },
+  "league_roster.deadline_reminder_48h": {
+    action: "update" as const,
+    entityType: "LEAGUE_EDITION",
+    channels: ["in_app", "push"] as const,
+    render: (p: {
+      teamName: string;
+      leagueName: string;
+      currentPlayers: number;
+      minPlayers: number;
+    }) => ({
+      title: "یادآوری مهلت ثبت ترکیب (۴۸ ساعت باقی‌مانده)",
+      message: `کمتر از ۴۸ ساعت تا پایان مهلت ثبت ترکیب تیم «${p.teamName}» در دوره «${p.leagueName}» باقی مانده است (${p.currentPlayers} از ${p.minPlayers} بازیکن).`,
+    }),
+  },
+  "league_roster.deadline_reminder_24h": {
+    action: "update" as const,
+    entityType: "LEAGUE_EDITION",
+    channels: ["in_app", "push"] as const,
+    render: (p: {
+      teamName: string;
+      leagueName: string;
+      currentPlayers: number;
+      minPlayers: number;
+    }) => ({
+      title: "یادآوری مهلت ثبت ترکیب (۲۴ ساعت باقی‌مانده)",
+      message: `کمتر از ۲۴ ساعت تا پایان مهلت ثبت ترکیب تیم «${p.teamName}» در دوره «${p.leagueName}» باقی مانده است (${p.currentPlayers} از ${p.minPlayers} بازیکن).`,
+    }),
+  },
+  "league_roster.deadline_incomplete": {
+    action: "status_change" as const,
+    entityType: "LEAGUE_EDITION",
+    channels: ["in_app", "push"] as const,
+    render: (p: {
+      teamName: string;
+      leagueName: string;
+      currentPlayers: number;
+      minPlayers: number;
+    }) => ({
+      title: "ناقص بودن راستر پس از پایان مهلت",
+      message: `مهلت ثبت ترکیب دوره «${p.leagueName}» به پایان رسید اما راستر تیم «${p.teamName}» کامل نشده است (${p.currentPlayers} از ${p.minPlayers} بازیکن). لطفاً با ادمین هماهنگ کنید.`,
     }),
   },
 } as const;

@@ -3,6 +3,7 @@ import { messages } from "../../../../language/message.ts";
 import type { Denial, LockReason } from "../league-editions.policy.ts";
 import {
   LEAGUE_STATUS_VALUES,
+  effectiveMinPlayersPerTeam,
   evaluateActiveRequirements,
   evaluateEditionDelete,
   evaluateEditionStatusChange,
@@ -35,18 +36,55 @@ export function buildToggleLock(
   return makeAdvisory(reason, "BLOCKER", message);
 }
 
+export function buildRosterCapacityLock(
+  isFull: boolean,
+): Advisory<"ROSTER_CAPACITY_FULL"> | null {
+  if (!isFull) return null;
+  return makeAdvisory(
+    "ROSTER_CAPACITY_FULL",
+    "BLOCKER",
+    messages.advisory.leagueRoster.rosterCapacityFull,
+  );
+}
+
+export function buildTeamRosterIssues(
+  playersCount: number,
+  minPlayersPerTeam: number | null | undefined,
+): Advisory<"ROSTER_INCOMPLETE">[] {
+  const min = effectiveMinPlayersPerTeam(minPlayersPerTeam);
+  if (playersCount >= min) return [];
+  return [
+    makeAdvisory(
+      "ROSTER_INCOMPLETE",
+      "WARNING",
+      messages.advisory.leagueRoster.rosterIncomplete,
+      { current: playersCount, min },
+    ),
+  ];
+}
+
 export interface EditionLockFacts {
   activeTeams: number;
   gameCount: number;
   hasBracket: boolean;
   playerCountsPerTeam: number[];
+  maxPlayersInAnyTeam: number;
+  pendingRequestsCount: number;
 }
 
 export function emptyEditionLockFacts(): EditionLockFacts {
-  return { activeTeams: 0, gameCount: 0, hasBracket: false, playerCountsPerTeam: [] };
+  return {
+    activeTeams: 0,
+    gameCount: 0,
+    hasBracket: false,
+    playerCountsPerTeam: [],
+    maxPlayersInAnyTeam: 0,
+    pendingRequestsCount: 0,
+  };
 }
 
 export type EditionLockCode = EditionDeleteDenial | EditionStatusDenial;
+export type RegistrationModeLockCode = "HAS_PENDING_REQUESTS";
 
 export interface EditionStatusOption {
   status: LeagueStatusValue;
@@ -55,12 +93,14 @@ export interface EditionStatusOption {
 
 export interface EditionLocks {
   deleteLock: Advisory<EditionLockCode> | null;
+  registrationModeLock: Advisory<RegistrationModeLockCode> | null;
   statusOptions: EditionStatusOption[];
 }
 
 export interface BuildEditionLocksInput {
   status: LeagueStatusValue;
   rosterDeadline: Date | null;
+  minPlayersPerTeam?: number | null;
   facts: EditionLockFacts;
   now?: Date;
 }
@@ -73,6 +113,7 @@ const LOCK_MESSAGES: Record<LockKind, Record<string, string>> = {
     HAS_TEAMS: messages.advisory.leagueEdition.hasTeams,
     HAS_GAMES: messages.advisory.leagueEdition.hasGames,
     HAS_BRACKET: messages.advisory.leagueEdition.hasBracket,
+    HAS_PENDING_REQUESTS: messages.advisory.leagueEdition.hasPendingRequests,
   },
   status: {
     HAS_GAMES: messages.advisory.leagueEdition.hasGames,
@@ -83,23 +124,48 @@ const LOCK_MESSAGES: Record<LockKind, Record<string, string>> = {
   },
 };
 
-function lock(kind: LockKind, code: EditionLockCode): Advisory<EditionLockCode> {
-  return makeAdvisory(code, "BLOCKER", LOCK_MESSAGES[kind][code]);
+function lock(
+  kind: LockKind,
+  code: EditionLockCode,
+  params?: Record<string, string | number | boolean | null>,
+): Advisory<EditionLockCode> {
+  return makeAdvisory(code, "BLOCKER", LOCK_MESSAGES[kind][code], params);
 }
 
 export function buildEditionLocks(input: BuildEditionLocksInput): EditionLocks {
   const activeRequirement = evaluateActiveRequirements(
     input.facts.playerCountsPerTeam,
+    input.minPlayersPerTeam,
   );
   const del = evaluateEditionDelete({
     status: input.status,
     activeTeams: input.facts.activeTeams,
     gameCount: input.facts.gameCount,
     hasBracket: input.facts.hasBracket,
+    pendingRequestsCount: input.facts.pendingRequestsCount,
   });
 
+  const registrationModeLock: Advisory<RegistrationModeLockCode> | null =
+    input.facts.pendingRequestsCount > 0
+      ? makeAdvisory(
+          "HAS_PENDING_REQUESTS",
+          "BLOCKER",
+          messages.advisory.leagueEdition.hasPendingRequests,
+          { count: input.facts.pendingRequestsCount },
+        )
+      : null;
+
   return {
-    deleteLock: del.allowed ? null : lock("delete", del.reason),
+    deleteLock: del.allowed
+      ? null
+      : lock(
+          "delete",
+          del.reason,
+          del.reason === "HAS_PENDING_REQUESTS"
+            ? { count: input.facts.pendingRequestsCount }
+            : undefined,
+        ),
+    registrationModeLock,
     statusOptions: LEAGUE_STATUS_VALUES.map((to) => {
       const decision = evaluateEditionStatusChange({
         from: input.status,
@@ -112,7 +178,15 @@ export function buildEditionLocks(input: BuildEditionLocksInput): EditionLocks {
       });
       return {
         status: to,
-        lock: decision.allowed ? null : lock("status", decision.reason),
+        lock: decision.allowed
+          ? null
+          : lock(
+              "status",
+              decision.reason,
+              decision.reason === "TEAM_WITHOUT_PLAYERS"
+                ? { minPlayers: activeRequirement.ok ? 1 : activeRequirement.minPlayers }
+                : undefined,
+            ),
       };
     }),
   };

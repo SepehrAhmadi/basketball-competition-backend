@@ -26,6 +26,7 @@ import type {
   ReportScopeFilter,
   SingleGameMatchRecord,
   SingleGamePlayerRecord,
+  SingleGameTeamRecord,
   SingleTeamStatsResult,
   TeamLeaderItem,
   TeamTopPlayerHighlight,
@@ -1452,6 +1453,27 @@ interface RawSingleGameMatchRecordRow {
   seasonName: string;
 }
 
+interface RawSingleGameTeamRecordRow {
+  teamId: number;
+  teamName: string;
+  teamLogoUrl: string | null;
+  oppTeamId: number;
+  oppTeamName: string;
+  oppTeamLogoUrl: string | null;
+  teamScore: number | null;
+  opponentScore: number | null;
+  gameId: number;
+  leagueEditionId: number;
+  scheduledDate: Date | null;
+  seriesId: number;
+  seriesName: string;
+  ageCategoryId: number;
+  ageCategoryName: string;
+  seasonId: number;
+  seasonName: string;
+  val: bigint | number;
+}
+
 export async function querySingleGameRecords(
   scope: ReportScopeFilter = {},
   options: { includeDraftAndInactive?: boolean } = {},
@@ -1464,8 +1486,11 @@ export async function querySingleGameRecords(
   const activeEntitiesSql = options.includeDraftAndInactive
     ? Prisma.empty
     : Prisma.sql`AND u.status = 'ACTIVE' AND my_t.status = 'ACTIVE' AND my_o.status = 'ACTIVE'`;
+  const activeTeamEntitiesSql = options.includeDraftAndInactive
+    ? Prisma.empty
+    : Prisma.sql`AND my_t.status = 'ACTIVE' AND my_o.status = 'ACTIVE'`;
 
-  const [playerRows, matchRows] = await Promise.all([
+  const [playerRows, matchRows, teamReboundRows] = await Promise.all([
     prisma.$queryRaw<RawSingleGamePlayerRecordRow[]>`
       WITH single_game_lines AS (
         SELECT
@@ -1608,6 +1633,62 @@ export async function querySingleGameRecords(
       )
       SELECT * FROM ranked_matches WHERE rn = 1
     `,
+    prisma.$queryRaw<RawSingleGameTeamRecordRow[]>`
+      SELECT
+        my_t.id AS teamId,
+        my_t.name AS teamName,
+        my_t.logo_url AS teamLogoUrl,
+        opp_t.id AS oppTeamId,
+        opp_t.name AS oppTeamName,
+        opp_t.logo_url AS oppTeamLogoUrl,
+        CASE WHEN g.home_league_team_id = tg.leagueTeamId THEN g.home_score ELSE g.away_score END AS teamScore,
+        CASE WHEN g.home_league_team_id = tg.leagueTeamId THEN g.away_score ELSE g.home_score END AS opponentScore,
+        g.id AS gameId,
+        g.league_edition_id AS leagueEditionId,
+        g.scheduled_date AS scheduledDate,
+        ls.id AS seriesId,
+        ls.name AS seriesName,
+        ac.id AS ageCategoryId,
+        ac.name AS ageCategoryName,
+        s.id AS seasonId,
+        s.name AS seasonName,
+        tg.trb AS val
+      FROM (
+        SELECT
+          pgs.game_id AS gameId,
+          pgs.league_team_id AS leagueTeamId,
+          SUM(pgs.orb + pgs.drb) AS trb
+        FROM player_game_stats pgs
+        INNER JOIN games g ON g.id = pgs.game_id
+        INNER JOIN league_editions le ON le.id = g.league_edition_id
+        INNER JOIN league_series ls ON ls.id = le.series_id
+        INNER JOIN age_category_cutoffs acc ON acc.id = le.age_category_cutoff_id
+        WHERE g.status = 'FINISHED'
+          AND g.result_type = 'NORMAL'
+          ${visibilitySql}
+          ${scopeSql}
+        GROUP BY pgs.game_id, pgs.league_team_id
+        HAVING trb > 0
+      ) tg
+      INNER JOIN games g ON g.id = tg.gameId
+      INNER JOIN league_teams my_lt ON my_lt.id = tg.leagueTeamId
+      INNER JOIN teams my_t ON my_t.id = my_lt.team_id
+      INNER JOIN organizations my_o ON my_o.id = my_t.organization_id
+      INNER JOIN league_teams opp_lt ON opp_lt.id = CASE
+        WHEN g.home_league_team_id = tg.leagueTeamId THEN g.away_league_team_id
+        ELSE g.home_league_team_id
+      END
+      INNER JOIN teams opp_t ON opp_t.id = opp_lt.team_id
+      INNER JOIN league_editions le ON le.id = g.league_edition_id
+      INNER JOIN league_series ls ON ls.id = le.series_id
+      INNER JOIN age_category_cutoffs acc ON acc.id = le.age_category_cutoff_id
+      INNER JOIN age_categories ac ON ac.id = ls.age_category_id
+      INNER JOIN seasons s ON s.id = acc.season_id
+      WHERE my_lt.status = 'ACTIVE'
+        ${activeTeamEntitiesSql}
+      ORDER BY tg.trb DESC, COALESCE(CASE WHEN g.home_league_team_id = tg.leagueTeamId THEN g.home_score ELSE g.away_score END, 0) DESC, g.id DESC, my_t.id ASC
+      LIMIT 1
+    `,
   ]);
 
   const playerMap = new Map<string, SingleGamePlayerRecord>();
@@ -1681,6 +1762,44 @@ export async function querySingleGameRecords(
     });
   }
 
+  const rawTeamReb = teamReboundRows[0];
+  const mostTeamRebounds: SingleGameTeamRecord | null = rawTeamReb
+    ? {
+        team: {
+          id: Number(rawTeamReb.teamId),
+          name: rawTeamReb.teamName,
+          logoUrl: getPublicFileUrl(rawTeamReb.teamLogoUrl, baseUrl),
+        },
+        opponent: {
+          id: Number(rawTeamReb.oppTeamId),
+          name: rawTeamReb.oppTeamName,
+          logoUrl: getPublicFileUrl(rawTeamReb.oppTeamLogoUrl, baseUrl),
+        },
+        teamScore:
+          rawTeamReb.teamScore !== null ? Number(rawTeamReb.teamScore) : null,
+        opponentScore:
+          rawTeamReb.opponentScore !== null
+            ? Number(rawTeamReb.opponentScore)
+            : null,
+        gameId: Number(rawTeamReb.gameId),
+        leagueEditionId: Number(rawTeamReb.leagueEditionId),
+        scheduledDate: gregorianToJalali(rawTeamReb.scheduledDate),
+        league: {
+          seriesId: Number(rawTeamReb.seriesId),
+          seriesName: rawTeamReb.seriesName,
+          ageCategory: {
+            id: Number(rawTeamReb.ageCategoryId),
+            name: rawTeamReb.ageCategoryName,
+          },
+          season: {
+            id: Number(rawTeamReb.seasonId),
+            name: rawTeamReb.seasonName,
+          },
+        },
+        value: Number(rawTeamReb.val),
+      }
+    : null;
+
   return {
     playerHighs: {
       mostPoints: playerMap.get("PTS") ?? null,
@@ -1695,6 +1814,7 @@ export async function querySingleGameRecords(
       highestScoringGame: matchMap.get("HIGHEST_SCORING") ?? null,
       closestGame: matchMap.get("CLOSEST") ?? null,
       largestMarginGame: matchMap.get("LARGEST_MARGIN") ?? null,
+      mostTeamRebounds,
     },
   };
 }

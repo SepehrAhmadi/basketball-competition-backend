@@ -70,6 +70,12 @@ export const leagueEditionSchema = z
       .number()
       .nullable()
       .openapi({ example: 2 }),
+    maxTeams: z.number().nullable().openapi({ example: 16 }),
+    registrationMode: z
+      .enum(["OPEN", "APPROVAL_REQUIRED"])
+      .openapi({ example: "OPEN" }),
+    minPlayersPerTeam: z.number().nullable().openapi({ example: 5 }),
+    maxPlayersPerTeam: z.number().nullable().openapi({ example: 12 }),
     ageCategory: z.object({
       id: z.number().openapi({ example: 1 }),
       name: z.string().openapi({ example: "نوجوانان" }),
@@ -80,9 +86,12 @@ export const leagueEditionSchema = z
     }),
     minBirthDate: z.string().nullable().openapi({ example: "1390/10/11" }),
     teamsCount: z.number().openapi({ example: 4 }),
+    remainingSlots: z.number().nullable().openapi({ example: 12 }),
+    isFull: z.boolean().openapi({ example: false }),
     createdAt: z.date().openapi({ example: "2026-01-01T10:00:00.000Z" }),
     updatedAt: z.date().openapi({ example: "2026-01-01T10:00:00.000Z" }),
     can: leagueCanSchema.optional(),
+    registerLock: z.union([advisorySchema, z.null()]).optional(),
   })
   .openapi("LeagueEdition");
 
@@ -134,6 +143,11 @@ export const leagueMemberSchema = z
 const leagueMemberListDataSchema = paginatedResponseSchema(
   leagueMemberSchema,
 ).extend({
+  playersCount: z.number().int(),
+  minPlayersPerTeam: z.number().int().nullable(),
+  maxPlayersPerTeam: z.number().int().nullable(),
+  issues: z.array(advisorySchema),
+  addPlayersLock: z.union([advisorySchema, z.null()]),
   can: leagueTeamCanSchema.optional(),
 });
 
@@ -173,7 +187,13 @@ export const leagueCandidateSchema = leagueMemberSchema
 
 const leagueCandidateListDataSchema = paginatedResponseSchema(
   leagueCandidateSchema,
-);
+).extend({
+  playersCount: z.number().int(),
+  minPlayersPerTeam: z.number().int().nullable(),
+  maxPlayersPerTeam: z.number().int().nullable(),
+  issues: z.array(advisorySchema),
+  addPlayersLock: z.union([advisorySchema, z.null()]),
+});
 
 export const eligibleTeamSchema = z
   .object({
@@ -195,7 +215,12 @@ export const eligibleTeamSchema = z
     }),
     activeRosterCount: z.number().openapi({ example: 8 }),
     alreadyRegistered: z.boolean().openapi({ example: false }),
+    registrationStatus: z
+      .enum(["AVAILABLE", "REGISTERED", "PENDING"])
+      .openapi({ example: "AVAILABLE" }),
+    pendingRequestId: z.number().int().nullable().openapi({ example: null }),
     matchesAgeCategory: z.boolean().openapi({ example: true }),
+    issues: z.array(advisorySchema),
   })
   .openapi("EligibleTeam");
 
@@ -208,6 +233,8 @@ const myLeagueEditionSchema = z
       .array(leagueRoleEnumSchema)
       .openapi({ example: ["MANAGER", "HEAD_COACH"] }),
     myTeamsCount: z.number().openapi({ example: 2 }),
+    pendingRequestsCount: z.number().openapi({ example: 1 }),
+    hasPendingRegistration: z.boolean().openapi({ example: false }),
   })
   .openapi("MyLeagueEdition");
 
@@ -233,10 +260,21 @@ const myLeagueTeamSchema = z
   })
   .openapi("MyLeagueTeam");
 
+const myPendingRegistrationSchema = z.object({
+  id: z.number().int(),
+  status: z.enum(["PENDING"]),
+  note: z.string().nullable(),
+  createdAt: z.string(),
+  team: teamRefSchema,
+  organization: organizationRefSchema,
+  can: z.object({ cancel: z.boolean() }),
+});
+
 const myTeamsResponseSchema = z
   .object({
     edition: editionSummarySchema,
     items: z.array(myLeagueTeamSchema),
+    pendingRequests: z.array(myPendingRegistrationSchema),
     total: z.number(),
   })
   .openapi("MyTeamsResponse");

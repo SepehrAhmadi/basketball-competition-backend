@@ -20,6 +20,8 @@ export interface MySeriesEntry {
   series: MyEditionRow["series"];
   myRoles: LeagueRole[];
   myEditionsCount: number;
+  pendingRequestsCount: number;
+  hasPendingRegistration: boolean;
   latestMyEdition: {
     id: number;
     status: string;
@@ -27,19 +29,29 @@ export interface MySeriesEntry {
   };
 }
 
-/** Newest first: later season start, then higher edition id. */
+function statusSortRank(status: string): number {
+  return status === "FINISHED" ? 1 : 0;
+}
+
+/** Newest first, prioritizing active/registration editions above finished ones. */
 export function compareEditionsNewestFirst(
-  a: { id: number; season: { startDate: Date } },
-  b: { id: number; season: { startDate: Date } },
+  a: { id: number; status?: string; season: { startDate: Date } },
+  b: { id: number; status?: string; season: { startDate: Date } },
 ): number {
+  const rankDiff =
+    statusSortRank(a.status ?? "ACTIVE") - statusSortRank(b.status ?? "ACTIVE");
+  if (rankDiff !== 0) return rankDiff;
   const diff = b.season.startDate.getTime() - a.season.startDate.getTime();
   return diff !== 0 ? diff : b.id - a.id;
 }
 
-/** Groups qualifying editions by series and aggregates roles and latest edition. */
+/** Groups qualifying editions by series and aggregates roles, pending count, and latest edition. */
 export function buildMySeriesEntries(
   editions: MyEditionRow[],
-  rolesByEdition: ReadonlyMap<number, readonly LeagueRole[]>,
+  aggregatesByEdition: ReadonlyMap<
+    number,
+    { roles: readonly LeagueRole[]; pendingRequestsCount: number }
+  >,
 ): MySeriesEntry[] {
   const bySeries = new Map<number, MyEditionRow[]>();
   for (const edition of editions) {
@@ -52,8 +64,12 @@ export function buildMySeriesEntries(
     const sorted = [...group].sort(compareEditionsNewestFirst);
     const latest = sorted[0];
     const roles = new Set<LeagueRole>();
+    let pendingRequestsCount = 0;
     for (const edition of group) {
-      for (const role of rolesByEdition.get(edition.id) ?? []) roles.add(role);
+      const agg = aggregatesByEdition.get(edition.id);
+      if (!agg) continue;
+      for (const role of agg.roles) roles.add(role);
+      pendingRequestsCount += agg.pendingRequestsCount;
     }
 
     return {
@@ -61,6 +77,8 @@ export function buildMySeriesEntries(
         series: latest.series,
         myRoles: LEAGUE_ROLE_ORDER.filter((role) => roles.has(role)),
         myEditionsCount: group.length,
+        pendingRequestsCount,
+        hasPendingRegistration: pendingRequestsCount > 0,
         latestMyEdition: {
           id: latest.id,
           status: latest.status,

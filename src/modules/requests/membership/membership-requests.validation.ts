@@ -1,6 +1,6 @@
-import "../../swagger/zod-extend.ts";
+import "../../../swagger/zod-extend.ts";
 import { z } from "zod";
-import { paginationQuerySchema } from "../../shared/schemas.validation.ts";
+import { paginationQuerySchema } from "../../../shared/schemas.validation.ts";
 
 export const MEMBERSHIP_REQUEST_STATUS_VALUES = [
   "PENDING",
