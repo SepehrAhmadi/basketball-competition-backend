@@ -248,6 +248,23 @@ export interface SingleGameMatchRecord {
   };
 }
 
+export interface SingleGameTeamRecord {
+  team: { id: number; name: string; logoUrl: string | null };
+  opponent: { id: number; name: string; logoUrl: string | null };
+  teamScore: number | null;
+  opponentScore: number | null;
+  gameId: number;
+  leagueEditionId: number;
+  scheduledDate: string | null;
+  league: {
+    seriesId: number;
+    seriesName: string;
+    ageCategory: { id: number; name: string };
+    season: { id: number; name: string };
+  };
+  value: number;
+}
+
 export interface RecordsReportResult {
   playerHighs: {
     mostPoints: SingleGamePlayerRecord | null;
@@ -262,6 +279,7 @@ export interface RecordsReportResult {
     highestScoringGame: SingleGameMatchRecord | null;
     closestGame: SingleGameMatchRecord | null;
     largestMarginGame: SingleGameMatchRecord | null;
+    mostTeamRebounds: SingleGameTeamRecord | null;
   };
 }
 

@@ -3,6 +3,7 @@ import AppError from "../../../utils/appError.ts";
 import { messages } from "../../../language/message.ts";
 import {
   canEditByStatus,
+  isEditionFull,
   isRosterWindowOpen,
 } from "./lib/league-edition.rules.ts";
 import type { LeagueTeamAccess } from "./lib/league-edition.types.ts";
@@ -28,12 +29,15 @@ export interface RosterRowDecision {
 export interface LeagueEditionState {
   status: LeagueStatus;
   rosterDeadline: Date | null;
+  maxTeams?: number | null;
+  activeTeamsCount?: number;
 }
 
 export type Denial =
   | "NOT_AUTHORIZED"
   | "STATUS_CLOSED"
   | "WINDOW_CLOSED"
+  | "CAPACITY_FULL"
   | "UNREGISTER_IN_ACTIVE"
   | "HAS_GAMES";
 
@@ -50,6 +54,8 @@ export function throwDenial(reason: Denial): never {
       throw new AppError(409, messages.error.leagueEdition.registrationClosed);
     case "WINDOW_CLOSED":
       throw new AppError(409, messages.error.leagueEdition.rosterClosed);
+    case "CAPACITY_FULL":
+      throw new AppError(409, messages.error.leagueEdition.capacityFull);
     case "UNREGISTER_IN_ACTIVE":
       throw new AppError(409, messages.error.leagueEdition.cannotUnregisterInActive);
     case "HAS_GAMES":
@@ -59,7 +65,7 @@ export function throwDenial(reason: Denial): never {
 
 /**
  * Single source for "may this actor register a team in this league?".
- * Check order is identity (403) → status (409) → window (409).
+ * Check order is identity (403) → status (409) → window (409) → capacity (409).
  */
 export function evaluateRegister(
   actor: Actor,
@@ -73,13 +79,20 @@ export function evaluateRegister(
     return { allowed: false, reason: "STATUS_CLOSED" };
   if (!actor.isAdmin && !isRosterWindowOpen(leagueEdition.rosterDeadline, now))
     return { allowed: false, reason: "WINDOW_CLOSED" };
+  if (
+    leagueEdition.maxTeams !== undefined &&
+    leagueEdition.activeTeamsCount !== undefined &&
+    isEditionFull(leagueEdition.activeTeamsCount, leagueEdition.maxTeams)
+  ) {
+    return { allowed: false, reason: "CAPACITY_FULL" };
+  }
   return { allowed: true };
 }
 
 /**
  * Single source for "may this actor unregister a team?".
- * Order: identity (403) → ACTIVE league (409) → shared status/window rule.
- * Head coaches are rejected at the identity step.
+ * Order: identity (403) → ACTIVE league (409) → HAS_GAMES (409) → shared status/window rule.
+ * Note: capacity does not block unregistering a team.
  */
 export function evaluateUnregister(
   actor: Actor,
@@ -93,7 +106,11 @@ export function evaluateUnregister(
   if (leagueEdition.status === "ACTIVE")
     return { allowed: false, reason: "UNREGISTER_IN_ACTIVE" };
   if (input.hasGames) return { allowed: false, reason: "HAS_GAMES" };
-  return evaluateRegister(actor, leagueEdition, organizationId, now);
+  if (!canEditByStatus(leagueEdition.status, actor.isAdmin))
+    return { allowed: false, reason: "STATUS_CLOSED" };
+  if (!actor.isAdmin && !isRosterWindowOpen(leagueEdition.rosterDeadline, now))
+    return { allowed: false, reason: "WINDOW_CLOSED" };
+  return { allowed: true };
 }
 
 /**
@@ -115,21 +132,28 @@ export function evaluateRosterEdit(
   return { allowed: true };
 }
 
+export function evaluateEditionRegisterDecision(
+  actor: Actor,
+  leagueEdition: LeagueEditionState,
+  now?: Date,
+): Evaluation {
+  if (actor.isAdmin) {
+    return evaluateRegister(actor, leagueEdition, 0, now);
+  }
+  if (actor.userId !== null && actor.managedOrgIds.size > 0) {
+    const [firstOrg] = actor.managedOrgIds;
+    return evaluateRegister(actor, leagueEdition, firstOrg, now);
+  }
+  return { allowed: false, reason: "NOT_AUTHORIZED" };
+}
+
 export function leagueEditionPolicy(
   actor: Actor,
   leagueEdition: LeagueEditionState,
   now?: Date,
 ): LeagueEditionCan {
   const view = leagueEdition.status !== "INACTIVE" || actor.isAdmin;
-  // Generic list flag (no org context): any managed org gives the same
-  // status/window answer, so evaluating with the first one is equivalent.
-  let registerTeam = false;
-  if (actor.isAdmin) {
-    registerTeam = evaluateRegister(actor, leagueEdition, 0, now).allowed;
-  } else if (actor.userId !== null && actor.managedOrgIds.size > 0) {
-    const [firstOrg] = actor.managedOrgIds;
-    registerTeam = evaluateRegister(actor, leagueEdition, firstOrg, now).allowed;
-  }
+  const registerTeam = evaluateEditionRegisterDecision(actor, leagueEdition, now).allowed;
   return { view, registerTeam };
 }
 

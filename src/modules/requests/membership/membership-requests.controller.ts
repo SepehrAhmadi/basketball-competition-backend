@@ -1,6 +1,6 @@
 import type { Request, Response, NextFunction } from "express";
-import { messages } from "../../language/message.ts";
-import apiResponse from "../../utils/apiResponse.ts";
+import { messages } from "../../../language/message.ts";
+import apiResponse from "../../../utils/apiResponse.ts";
 import membershipRequestsService, {
   type CreateMembershipRequestInput,
   type IncomingRequestsQuery,

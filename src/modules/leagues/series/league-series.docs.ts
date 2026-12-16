@@ -157,6 +157,8 @@ const myLeagueSeriesItemSchema = z
       .array(leagueRoleEnumSchema)
       .openapi({ example: ["MANAGER", "PLAYER"] }),
     myEditionsCount: z.number().openapi({ example: 3 }),
+    pendingRequestsCount: z.number().openapi({ example: 1 }),
+    hasPendingRegistration: z.boolean().openapi({ example: true }),
     latestMyEdition: z.object({
       id: z.number().openapi({ example: 4 }),
       status: z.string().openapi({ example: "ACTIVE" }),

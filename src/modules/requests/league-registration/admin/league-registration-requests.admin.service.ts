@@ -1,0 +1,312 @@
+import prisma from "../../../../config/db.config.ts";
+import AppError from "../../../../utils/appError.ts";
+import { messages } from "../../../../language/message.ts";
+import type { Prisma } from "../../../../prisma/generated/prisma/client.ts";
+import { runReadCommittedTransaction } from "../../../../shared/transaction.ts";
+import { lockLeagueEdition } from "../../../leagues/editions/lib/league-edition.locks.ts";
+import { createOrReactivateLeagueTeamInTx } from "../../../leagues/editions/lib/league-team.writes.ts";
+import { expireStaleLeagueRegistrationRequests } from "../lib/league-registration-request.lifecycle.ts";
+import {
+  leagueRegistrationRequestInclude,
+  loadTeamEligibilitySnapshots,
+  toAdminLeagueRegistrationRequestItem,
+} from "../lib/league-registration-request.mapper.ts";
+import {
+  evaluateApproveRequest,
+  type ApproveLockCode,
+  type LeagueRegistrationRequestStatusValue,
+} from "../lib/league-registration-request.rules.ts";
+
+export interface AdminRegistrationRequestsQuery {
+  page: number;
+  pageSize: number;
+  status?: LeagueRegistrationRequestStatusValue;
+  editionId?: number;
+  seriesId?: number;
+  seasonId?: number;
+  organizationId?: number;
+  search?: string;
+}
+
+function throwApproveDenial(code: ApproveLockCode): never {
+  switch (code) {
+    case "NOT_PENDING":
+      throw new AppError(409, messages.error.leagueRegistrationRequest.notPending);
+    case "EDITION_STATUS_CLOSED":
+      throw new AppError(409, messages.error.leagueEdition.registrationClosed);
+    case "CAPACITY_FULL":
+      throw new AppError(409, messages.error.leagueEdition.capacityFull);
+    case "TEAM_NOT_ACTIVE":
+    case "ORG_NOT_ACTIVE":
+      throw new AppError(400, messages.error.leagueRegistrationRequest.teamNotActive);
+    case "NO_SEASON_ROSTER":
+      throw new AppError(400, messages.error.leagueRegistrationRequest.noSeasonRoster);
+    case "ALREADY_REGISTERED":
+      throw new AppError(
+        409,
+        messages.error.leagueRegistrationRequest.alreadyRegistered,
+      );
+  }
+}
+
+async function listRequests(query: AdminRegistrationRequestsQuery) {
+  await expireStaleLeagueRegistrationRequests(
+    new Date(),
+    query.editionId ? { leagueEditionId: query.editionId } : undefined,
+  );
+
+  const filters: Prisma.LeagueRegistrationRequestWhereInput[] = [];
+  if (query.status) filters.push({ status: query.status });
+  if (query.editionId) filters.push({ leagueEditionId: query.editionId });
+  if (query.organizationId) filters.push({ organizationId: query.organizationId });
+  if (query.seriesId || query.seasonId) {
+    filters.push({
+      leagueEdition: {
+        ...(query.seriesId ? { seriesId: query.seriesId } : {}),
+        ...(query.seasonId
+          ? { ageCategoryCutoff: { seasonId: query.seasonId } }
+          : {}),
+      },
+    });
+  }
+  const search = query.search?.trim();
+  if (search) {
+    filters.push({
+      OR: [
+        { team: { name: { contains: search } } },
+        { organization: { name: { contains: search } } },
+        { leagueEdition: { series: { name: { contains: search } } } },
+        { requestedBy: { fullName: { contains: search } } },
+      ],
+    });
+  }
+
+  const where: Prisma.LeagueRegistrationRequestWhereInput =
+    filters.length > 0 ? { AND: filters } : {};
+
+  // PENDING queue is strictly FIFO (oldest first); terminal states newest reviewed first.
+  const orderBy: Prisma.LeagueRegistrationRequestOrderByWithRelationInput[] =
+    query.status === "PENDING"
+      ? [{ createdAt: "asc" }, { id: "asc" }]
+      : query.status
+        ? [{ reviewedAt: "desc" }, { updatedAt: "desc" }, { id: "desc" }]
+        : [{ createdAt: "desc" }, { id: "desc" }];
+
+  const [rows, total] = await prisma.$transaction([
+    prisma.leagueRegistrationRequest.findMany({
+      where,
+      orderBy,
+      skip: (query.page - 1) * query.pageSize,
+      take: query.pageSize,
+      include: leagueRegistrationRequestInclude,
+    }),
+    prisma.leagueRegistrationRequest.count({ where }),
+  ]);
+
+  const snapshots = await loadTeamEligibilitySnapshots(rows);
+
+  return {
+    items: rows.map((row) =>
+      toAdminLeagueRegistrationRequestItem(row, snapshots.get(row.id)!),
+    ),
+    total,
+    page: query.page,
+    pageSize: query.pageSize,
+  };
+}
+
+async function getSummary() {
+  await expireStaleLeagueRegistrationRequests();
+  const pendingCount = await prisma.leagueRegistrationRequest.count({
+    where: { status: "PENDING" },
+  });
+  return { pendingCount };
+}
+
+async function approveRequest(requestId: number, reviewerUserId: number) {
+  await expireStaleLeagueRegistrationRequests(new Date(), { id: requestId });
+
+  const initial = await prisma.leagueRegistrationRequest.findUnique({
+    where: { id: requestId },
+    select: { id: true, leagueEditionId: true, teamId: true, status: true },
+  });
+  if (!initial) {
+    throw new AppError(404, messages.error.leagueRegistrationRequest.notFound);
+  }
+  if (initial.status !== "PENDING") {
+    throw new AppError(409, messages.error.leagueRegistrationRequest.notPending);
+  }
+
+  const { updated, createdLeagueTeamId } = await runReadCommittedTransaction(
+    async (tx) => {
+      // Global lock order: league_editions -> league_teams -> league_groups
+      await lockLeagueEdition(tx, initial.leagueEditionId);
+
+      const reqRow = await tx.leagueRegistrationRequest.findUnique({
+        where: { id: requestId },
+        include: {
+          team: {
+            select: {
+              id: true,
+              status: true,
+              organization: { select: { id: true, status: true } },
+            },
+          },
+          leagueEdition: {
+            select: {
+              id: true,
+              status: true,
+              maxTeams: true,
+              ageCategoryCutoff: { select: { seasonId: true } },
+            },
+          },
+        },
+      });
+      if (!reqRow) {
+        throw new AppError(404, messages.error.leagueRegistrationRequest.notFound);
+      }
+
+      const seasonId = reqRow.leagueEdition.ageCategoryCutoff.seasonId;
+
+      const [activeTeamsCount, seasonRosterCount, existingLeagueTeam] =
+        await Promise.all([
+          tx.leagueTeam.count({
+            where: {
+              leagueEditionId: reqRow.leagueEditionId,
+              status: "ACTIVE",
+              team: { status: { not: "DELETED" } },
+            },
+          }),
+          tx.teamSeasonMember.count({
+            where: {
+              teamId: reqRow.teamId,
+              seasonId,
+              status: "ACTIVE",
+              user: { status: "ACTIVE" },
+            },
+          }),
+          tx.leagueTeam.findUnique({
+            where: {
+              leagueEditionId_teamId: {
+                leagueEditionId: reqRow.leagueEditionId,
+                teamId: reqRow.teamId,
+              },
+            },
+            select: { status: true },
+          }),
+        ]);
+
+      const denial = evaluateApproveRequest({
+        requestStatus: reqRow.status,
+        editionStatus: reqRow.leagueEdition.status,
+        activeTeamsCount,
+        maxTeams: reqRow.leagueEdition.maxTeams,
+        teamStatus: reqRow.team.status,
+        organizationStatus: reqRow.team.organization.status,
+        seasonRosterCount,
+        alreadyActiveInEdition: existingLeagueTeam?.status === "ACTIVE",
+      });
+      if (denial !== null) throwApproveDenial(denial);
+
+      const createdTeamRow = await createOrReactivateLeagueTeamInTx(tx, {
+        leagueEditionId: reqRow.leagueEditionId,
+        teamId: reqRow.teamId,
+        seasonId,
+      });
+
+      const approved = await tx.leagueRegistrationRequest.update({
+        where: { id: requestId },
+        data: {
+          status: "APPROVED",
+          pendingKey: null,
+          reviewedByUserId: reviewerUserId,
+          reviewedAt: new Date(),
+          resultingLeagueTeamId: createdTeamRow.id,
+        },
+        include: leagueRegistrationRequestInclude,
+      });
+
+      return { updated: approved, createdLeagueTeamId: createdTeamRow.id };
+    },
+  );
+
+  const snapshots = await loadTeamEligibilitySnapshots([updated]);
+  return {
+    item: toAdminLeagueRegistrationRequestItem(
+      updated,
+      snapshots.get(updated.id)!,
+    ),
+    notifyMeta: {
+      requestId: updated.id,
+      editionId: updated.leagueEditionId,
+      teamId: updated.teamId,
+      organizationId: updated.organizationId,
+      leagueTeamId: createdLeagueTeamId,
+      seasonId: updated.leagueEdition.ageCategoryCutoff.seasonId,
+      teamName: updated.team.name,
+      leagueName: updated.leagueEdition.series.name,
+    },
+  };
+}
+
+async function rejectRequest(
+  requestId: number,
+  input: { responseNote?: string },
+  reviewerUserId: number,
+) {
+  await expireStaleLeagueRegistrationRequests(new Date(), { id: requestId });
+
+  const existing = await prisma.leagueRegistrationRequest.findUnique({
+    where: { id: requestId },
+    select: { id: true, status: true },
+  });
+  if (!existing) {
+    throw new AppError(404, messages.error.leagueRegistrationRequest.notFound);
+  }
+  if (existing.status !== "PENDING") {
+    throw new AppError(409, messages.error.leagueRegistrationRequest.notPending);
+  }
+
+  const now = new Date();
+  const result = await prisma.leagueRegistrationRequest.updateMany({
+    where: { id: requestId, status: "PENDING" },
+    data: {
+      status: "REJECTED",
+      pendingKey: null,
+      responseNote: input.responseNote?.trim() || null,
+      reviewedByUserId: reviewerUserId,
+      reviewedAt: now,
+    },
+  });
+  if (result.count === 0) {
+    throw new AppError(409, messages.error.leagueRegistrationRequest.notPending);
+  }
+
+  const updated = await prisma.leagueRegistrationRequest.findUniqueOrThrow({
+    where: { id: requestId },
+    include: leagueRegistrationRequestInclude,
+  });
+  const snapshots = await loadTeamEligibilitySnapshots([updated]);
+  return {
+    item: toAdminLeagueRegistrationRequestItem(
+      updated,
+      snapshots.get(updated.id)!,
+    ),
+    notifyMeta: {
+      requestId: updated.id,
+      editionId: updated.leagueEditionId,
+      teamId: updated.teamId,
+      organizationId: updated.organizationId,
+      teamName: updated.team.name,
+      leagueName: updated.leagueEdition.series.name,
+      responseNote: updated.responseNote,
+    },
+  };
+}
+
+export default {
+  listRequests,
+  getSummary,
+  approveRequest,
+  rejectRequest,
+};

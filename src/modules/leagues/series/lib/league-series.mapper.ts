@@ -93,6 +93,8 @@ export function toMySeriesItem(entry: MySeriesEntry) {
     },
     myRoles: entry.myRoles,
     myEditionsCount: entry.myEditionsCount,
+    pendingRequestsCount: entry.pendingRequestsCount,
+    hasPendingRegistration: entry.hasPendingRegistration,
     latestMyEdition: entry.latestMyEdition,
   };
 }

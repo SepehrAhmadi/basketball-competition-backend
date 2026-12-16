@@ -2,8 +2,11 @@ import type { Prisma } from "../../../../prisma/generated/prisma/client.ts";
 import type { Actor } from "../../../../authz/actor.ts";
 
 export interface MyEditionsFilter {
-  status?: "REGISTRATION" | "ACTIVE" | "FINISHED";
+  status?: "PENDING_APPROVAL" | "REGISTRATION" | "ACTIVE" | "FINISHED";
   seriesId?: number;
+  seasonId?: number;
+  ageCategoryId?: number;
+  search?: string;
 }
 
 /**
@@ -35,16 +38,67 @@ export function myLeagueTeamConditions(
   };
 }
 
-/** Where-clause for editions the caller is part of; INACTIVE is excluded by default. */
+/**
+ * Pending registration requests belonging to organizations managed by the caller.
+ * Only used for discovery/display in "My Leagues"; grants NO roster or team access.
+ */
+export function myPendingRegistrationConditions(
+  actor: Actor,
+): Prisma.LeagueRegistrationRequestWhereInput {
+  if (actor.managedOrgIds.size === 0) {
+    return { id: -1 };
+  }
+  return {
+    status: "PENDING",
+    organizationId: { in: [...actor.managedOrgIds] },
+    team: { status: { not: "DELETED" } },
+  };
+}
+
+/** Where-clause for editions the caller is part of or has a pending registration request in; INACTIVE is excluded by default. */
 export function myEditionsWhere(
   userId: number,
   actor: Actor,
   filter: MyEditionsFilter = {},
 ): Prisma.LeagueEditionWhereInput {
-  return {
-    status: filter.status ?? { not: "INACTIVE" },
-    series: { status: "ACTIVE" },
+  const seriesWhere: Prisma.LeagueSeriesWhereInput = { status: "ACTIVE" };
+  if (filter.search) {
+    seriesWhere.name = { contains: filter.search };
+  }
+
+  const cutoffFilter: Prisma.AgeCategoryCutoffWhereInput = {};
+  if (filter.seasonId !== undefined) cutoffFilter.seasonId = filter.seasonId;
+  if (filter.ageCategoryId !== undefined)
+    cutoffFilter.ageCategoryId = filter.ageCategoryId;
+
+  const baseFilter: Prisma.LeagueEditionWhereInput = {
+    series: seriesWhere,
     ...(filter.seriesId !== undefined ? { seriesId: filter.seriesId } : {}),
-    teams: { some: myLeagueTeamConditions(userId, actor) },
+    ...(Object.keys(cutoffFilter).length > 0
+      ? { ageCategoryCutoff: cutoffFilter }
+      : {}),
+  };
+
+  if (filter.status === "PENDING_APPROVAL") {
+    return {
+      ...baseFilter,
+      status: "REGISTRATION",
+      registrationRequests: { some: myPendingRegistrationConditions(actor) },
+    };
+  }
+
+  const participationOr: Prisma.LeagueEditionWhereInput[] = [
+    { teams: { some: myLeagueTeamConditions(userId, actor) } },
+  ];
+  if (actor.managedOrgIds.size > 0) {
+    participationOr.push({
+      registrationRequests: { some: myPendingRegistrationConditions(actor) },
+    });
+  }
+
+  return {
+    ...baseFilter,
+    status: filter.status ?? { not: "INACTIVE" },
+    OR: participationOr,
   };
 }

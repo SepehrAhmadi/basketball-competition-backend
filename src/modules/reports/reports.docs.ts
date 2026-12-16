@@ -120,6 +120,31 @@ const singleGameMatchRecordSchema = z.object({
   }),
 });
 
+const singleGameTeamRecordSchema = z.object({
+  team: z.object({
+    id: z.number(),
+    name: z.string(),
+    logoUrl: z.string().nullable(),
+  }),
+  opponent: z.object({
+    id: z.number(),
+    name: z.string(),
+    logoUrl: z.string().nullable(),
+  }),
+  teamScore: z.number().nullable(),
+  opponentScore: z.number().nullable(),
+  gameId: z.number(),
+  leagueEditionId: z.number(),
+  scheduledDate: z.string().nullable(),
+  league: z.object({
+    seriesId: z.number(),
+    seriesName: z.string(),
+    ageCategory: z.object({ id: z.number(), name: z.string() }),
+    season: z.object({ id: z.number(), name: z.string() }),
+  }),
+  value: z.number(),
+});
+
 export const recordsReportSchema = z
   .object({
     playerHighs: z.object({
@@ -135,6 +160,7 @@ export const recordsReportSchema = z
       highestScoringGame: singleGameMatchRecordSchema.nullable(),
       closestGame: singleGameMatchRecordSchema.nullable(),
       largestMarginGame: singleGameMatchRecordSchema.nullable(),
+      mostTeamRebounds: singleGameTeamRecordSchema.nullable(),
     }),
   })
   .openapi("RecordsReport");

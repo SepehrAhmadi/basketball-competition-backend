@@ -6,7 +6,10 @@ import {
   paginationQuerySchema,
 } from "../../../../../shared/schemas.validation.ts";
 import { jalaliToGregorian } from "../../../../../utils/date.util.ts";
-import { LEAGUE_STATUS_VALUES } from "../../lib/league-edition.rules.ts";
+import {
+  LEAGUE_REGISTRATION_MODE_VALUES,
+  LEAGUE_STATUS_VALUES,
+} from "../../lib/league-edition.rules.ts";
 
 export { editionIdParamSchema };
 
@@ -55,6 +58,35 @@ export const adminLeagueEditionListQuerySchema = paginationQuerySchema.extend({
   }),
 });
 
+const maxTeamsField = z.coerce
+  .number({ invalid_type_error: "The value must be a number" })
+  .int()
+  .min(2)
+  .nullable()
+  .optional()
+  .openapi({ example: 16, description: "Optional max teams limit (>= 2)" });
+
+const minPlayersField = z.coerce
+  .number({ invalid_type_error: "The value must be a number" })
+  .int()
+  .min(1)
+  .nullable()
+  .optional()
+  .openapi({ example: 5, description: "Optional minimum players per team (>= 1)" });
+
+const maxPlayersField = z.coerce
+  .number({ invalid_type_error: "The value must be a number" })
+  .int()
+  .min(1)
+  .nullable()
+  .optional()
+  .openapi({ example: 12, description: "Optional maximum players per team (>= 1)" });
+
+const registrationModeField = z
+  .enum(LEAGUE_REGISTRATION_MODE_VALUES)
+  .optional()
+  .openapi({ example: "APPROVAL_REQUIRED" });
+
 export const createLeagueEditionSchema = z
   .object({
     seriesId: z.coerce
@@ -71,6 +103,10 @@ export const createLeagueEditionSchema = z
     endDate: nullableJalaliDate,
     rosterDeadline: nullableJalaliDate,
     description: descriptionField,
+    maxTeams: maxTeamsField,
+    registrationMode: registrationModeField,
+    minPlayersPerTeam: minPlayersField,
+    maxPlayersPerTeam: maxPlayersField,
   })
   .strict();
 
@@ -80,6 +116,10 @@ export const updateLeagueEditionSchema = z
     endDate: nullableJalaliDate,
     rosterDeadline: nullableJalaliDate,
     description: descriptionField,
+    maxTeams: maxTeamsField,
+    registrationMode: registrationModeField,
+    minPlayersPerTeam: minPlayersField,
+    maxPlayersPerTeam: maxPlayersField,
   })
   .strict()
   .refine((d) => Object.keys(d).length > 0, {

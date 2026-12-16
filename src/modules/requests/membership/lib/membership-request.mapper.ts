@@ -1,9 +1,9 @@
-import prisma from "../../../config/db.config.ts";
-import type { Actor } from "../../../authz/actor.ts";
-import { messages } from "../../../language/message.ts";
-import { makeAdvisory, type Advisory } from "../../../shared/advisory.ts";
-import getPublicFileUrl from "../../../utils/getFileUrl.ts";
-import { isSeasonEditable } from "../../seasons/lib/season.rules.ts";
+import prisma from "../../../../config/db.config.ts";
+import type { Actor } from "../../../../authz/actor.ts";
+import { messages } from "../../../../language/message.ts";
+import { makeAdvisory, type Advisory } from "../../../../shared/advisory.ts";
+import getPublicFileUrl from "../../../../utils/getFileUrl.ts";
+import { isSeasonEditable } from "../../../seasons/lib/season.rules.ts";
 import {
   canCancelRequest,
   canRespondRequest,
@@ -214,6 +214,7 @@ export function toMembershipRequestItem(
       : [];
 
   return {
+    itemType: "TEAM_INVITE" as const,
     id: row.id,
     kind: row.kind,
     status: row.status,

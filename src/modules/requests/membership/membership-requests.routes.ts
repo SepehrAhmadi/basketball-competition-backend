@@ -1,7 +1,7 @@
 import { Router } from "express";
-import validate from "../../middleware/validate.ts";
-import verifyJWT from "../../middleware/auth/verifyJWT.middleware.ts";
-import { attachActor } from "../../middleware/auth/attachActor.middleware.ts";
+import validate from "../../../middleware/validate.ts";
+import verifyJWT from "../../../middleware/auth/verifyJWT.middleware.ts";
+import { attachActor } from "../../../middleware/auth/attachActor.middleware.ts";
 import membershipRequestsValidation from "./membership-requests.validation.ts";
 import membershipRequestsController from "./membership-requests.controller.ts";
 

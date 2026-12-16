@@ -1,4 +1,7 @@
-import type { LeagueStatus } from "../../../../prisma/generated/prisma/enums.ts";
+import type {
+  LeagueRegistrationMode,
+  LeagueStatus,
+} from "../../../../prisma/generated/prisma/enums.ts";
 import { todayInTehran } from "../../../../utils/date.util.ts";
 import {
   isPlayerAgeEligible,
@@ -16,6 +19,14 @@ export const LEAGUE_STATUS_VALUES = [
 
 export type LeagueStatusValue = (typeof LEAGUE_STATUS_VALUES)[number];
 
+export const LEAGUE_REGISTRATION_MODE_VALUES = [
+  "OPEN",
+  "APPROVAL_REQUIRED",
+] as const;
+
+export type LeagueRegistrationModeValue =
+  (typeof LEAGUE_REGISTRATION_MODE_VALUES)[number];
+
 export function isLeagueFinished(status: LeagueStatus): boolean {
   return status === "FINISHED";
 }
@@ -28,6 +39,28 @@ export const LEAGUE_STATUSES_BLOCKING_TEAM_DELETE = [
   "REGISTRATION",
   "ACTIVE",
 ] as const;
+
+export function effectiveMinPlayersPerTeam(
+  minPlayersPerTeam: number | null | undefined,
+): number {
+  return minPlayersPerTeam ?? 1;
+}
+
+export function isEditionFull(
+  activeTeams: number,
+  maxTeams: number | null | undefined,
+): boolean {
+  if (maxTeams === null || maxTeams === undefined) return false;
+  return activeTeams >= maxTeams;
+}
+
+export function remainingEditionSlots(
+  activeTeams: number,
+  maxTeams: number | null | undefined,
+): number | null {
+  if (maxTeams === null || maxTeams === undefined) return null;
+  return Math.max(0, maxTeams - activeTeams);
+}
 
 export function isRosterWindowOpen(
   rosterDeadline: Date | null,
@@ -53,14 +86,19 @@ export type ActiveRequirementReason = "MIN_TEAMS" | "TEAM_WITHOUT_PLAYERS";
 
 export type ActiveRequirementResult =
   | { ok: true }
-  | { ok: false; reason: ActiveRequirementReason };
+  | { ok: false; reason: ActiveRequirementReason; minPlayers: number };
 
 export function evaluateActiveRequirements(
   playerCountsPerTeam: number[],
+  minPlayersPerTeam?: number | null,
 ): ActiveRequirementResult {
-  if (playerCountsPerTeam.length < 2) return { ok: false, reason: "MIN_TEAMS" };
-  if (playerCountsPerTeam.some((count) => count === 0))
-    return { ok: false, reason: "TEAM_WITHOUT_PLAYERS" };
+  const minPlayers = effectiveMinPlayersPerTeam(minPlayersPerTeam);
+  if (playerCountsPerTeam.length < 2) {
+    return { ok: false, reason: "MIN_TEAMS", minPlayers };
+  }
+  if (playerCountsPerTeam.some((count) => count < minPlayers)) {
+    return { ok: false, reason: "TEAM_WITHOUT_PLAYERS", minPlayers };
+  }
   return { ok: true };
 }
 
@@ -72,7 +110,8 @@ export type EditionDeleteDenial =
   | "STATUS_NOT_DELETABLE"
   | "HAS_TEAMS"
   | "HAS_GAMES"
-  | "HAS_BRACKET";
+  | "HAS_BRACKET"
+  | "HAS_PENDING_REQUESTS";
 
 export type EditionStatusDenial =
   | "HAS_GAMES"
@@ -85,12 +124,15 @@ export function evaluateEditionDelete(input: {
   activeTeams: number;
   gameCount: number;
   hasBracket?: boolean;
+  pendingRequestsCount?: number;
 }): EditionDecision<EditionDeleteDenial> {
   if (input.status !== "INACTIVE" && input.status !== "REGISTRATION")
     return { allowed: false, reason: "STATUS_NOT_DELETABLE" };
   if (input.activeTeams > 0) return { allowed: false, reason: "HAS_TEAMS" };
   if (input.gameCount > 0) return { allowed: false, reason: "HAS_GAMES" };
   if (input.hasBracket) return { allowed: false, reason: "HAS_BRACKET" };
+  if ((input.pendingRequestsCount ?? 0) > 0)
+    return { allowed: false, reason: "HAS_PENDING_REQUESTS" };
   return { allowed: true };
 }
 
@@ -127,6 +169,62 @@ export function evaluateEditionStatusChange(input: {
   if (input.to === "ACTIVE" && !input.activeRequirement.ok)
     return { allowed: false, reason: input.activeRequirement.reason };
 
+  return { allowed: true };
+}
+
+export function evaluateRegistrationModeChange(input: {
+  currentMode: LeagueRegistrationMode;
+  nextMode: LeagueRegistrationMode;
+  pendingRequestsCount: number;
+}): EditionDecision<"HAS_PENDING_REQUESTS"> {
+  if (input.currentMode !== input.nextMode && input.pendingRequestsCount > 0) {
+    return { allowed: false, reason: "HAS_PENDING_REQUESTS" };
+  }
+  return { allowed: true };
+}
+
+export type EditionCapacityDenial =
+  | "MAX_TEAMS_BELOW_CURRENT"
+  | "MAX_PLAYERS_BELOW_MIN"
+  | "MAX_PLAYERS_BELOW_CURRENT";
+
+export function evaluateEditionCapacityLimits(input: {
+  maxTeams: number | null;
+  activeTeams: number;
+  minPlayersPerTeam: number | null;
+  maxPlayersPerTeam: number | null;
+  maxCurrentTeamPlayers: number;
+}): EditionDecision<EditionCapacityDenial> {
+  if (input.maxTeams !== null && input.maxTeams < input.activeTeams) {
+    return { allowed: false, reason: "MAX_TEAMS_BELOW_CURRENT" };
+  }
+  const effectiveMin = effectiveMinPlayersPerTeam(input.minPlayersPerTeam);
+  if (
+    input.maxPlayersPerTeam !== null &&
+    input.maxPlayersPerTeam < effectiveMin
+  ) {
+    return { allowed: false, reason: "MAX_PLAYERS_BELOW_MIN" };
+  }
+  if (
+    input.maxPlayersPerTeam !== null &&
+    input.maxPlayersPerTeam < input.maxCurrentTeamPlayers
+  ) {
+    return { allowed: false, reason: "MAX_PLAYERS_BELOW_CURRENT" };
+  }
+  return { allowed: true };
+}
+
+export function evaluateRosterPlayerLimit(input: {
+  currentPlayers: number;
+  addingPlayers: number;
+  maxPlayersPerTeam: number | null | undefined;
+}): EditionDecision<"ROSTER_CAPACITY_FULL"> {
+  if (input.maxPlayersPerTeam === null || input.maxPlayersPerTeam === undefined) {
+    return { allowed: true };
+  }
+  if (input.currentPlayers + input.addingPlayers > input.maxPlayersPerTeam) {
+    return { allowed: false, reason: "ROSTER_CAPACITY_FULL" };
+  }
   return { allowed: true };
 }
 

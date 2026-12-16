@@ -1,0 +1,93 @@
+import type { Request, Response, NextFunction } from "express";
+import { messages } from "../../../language/message.ts";
+import apiResponse from "../../../utils/apiResponse.ts";
+import { notifyAdminEvent } from "../../notifications/lib/notification.dispatcher.ts";
+import leagueRegistrationRequestsService, {
+  type CreateLeagueRegistrationRequestInput,
+} from "./league-registration-requests.service.ts";
+
+async function create(req: Request, res: Response, next: NextFunction) {
+  try {
+    const editionId = Number(req.params.editionId);
+    const input = (req.validatedBody ??
+      req.body) as CreateLeagueRegistrationRequestInput;
+    const { item, notifyMeta } =
+      await leagueRegistrationRequestsService.createRequest(
+        editionId,
+        input,
+        req.actor!,
+      );
+
+    await notifyAdminEvent("league_registration.requested", {
+      actorUserId: req.userId,
+      entityId: notifyMeta.requestId,
+      metadata: {
+        requestId: notifyMeta.requestId,
+        editionId: notifyMeta.editionId,
+        seriesId: notifyMeta.seriesId,
+        seasonId: notifyMeta.seasonId,
+        teamId: notifyMeta.teamId,
+        organizationId: notifyMeta.organizationId,
+      },
+      params: {
+        teamName: notifyMeta.teamName,
+        leagueName: notifyMeta.leagueName,
+      },
+    });
+
+    return apiResponse.sendResponse(
+      res,
+      201,
+      messages.success.leagueRegistrationRequest.created,
+      item,
+    );
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function listMine(req: Request, res: Response, next: NextFunction) {
+  try {
+    const editionId = Number(req.params.editionId);
+    const result = await leagueRegistrationRequestsService.listMyEditionRequests(
+      editionId,
+      req.actor!,
+    );
+    return apiResponse.sendResponse(
+      res,
+      200,
+      messages.success.leagueRegistrationRequest.list,
+      result,
+    );
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function cancel(req: Request, res: Response, next: NextFunction) {
+  try {
+    const requestId = Number(req.params.requestId);
+    const editionId = req.params.editionId
+      ? Number(req.params.editionId)
+      : undefined;
+    const result = await leagueRegistrationRequestsService.cancelRequest(
+      requestId,
+      req.actor!,
+      editionId,
+    );
+    return apiResponse.sendResponse(
+      res,
+      200,
+      messages.success.leagueRegistrationRequest.canceled,
+      result,
+    );
+  } catch (err) {
+    next(err);
+  }
+}
+
+export default {
+  create,
+  listMine,
+  cancel,
+};

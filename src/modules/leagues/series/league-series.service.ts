@@ -259,11 +259,23 @@ async function listPublicSeries(
 
 async function listMySeries(
   userId: number,
-  query: { page: number; pageSize: number },
+  query: {
+    page: number;
+    pageSize: number;
+    status?: "PENDING_APPROVAL" | "REGISTRATION" | "ACTIVE" | "FINISHED";
+    seasonId?: number;
+    ageCategoryId?: number;
+    search?: string;
+  },
   actor: Actor,
 ) {
   const rows = await prisma.leagueEdition.findMany({
-    where: myEditionsWhere(userId, actor),
+    where: myEditionsWhere(userId, actor, {
+      status: query.status,
+      seasonId: query.seasonId,
+      ageCategoryId: query.ageCategoryId,
+      search: query.search,
+    }),
     select: {
       id: true,
       seriesId: true,
@@ -295,10 +307,7 @@ async function listMySeries(
     userId,
     actor,
   );
-  const rolesByEdition = new Map(
-    [...aggregates].map(([editionId, aggregate]) => [editionId, aggregate.roles]),
-  );
-  const entries = buildMySeriesEntries(editions, rolesByEdition);
+  const entries = buildMySeriesEntries(editions, aggregates);
   const start = (query.page - 1) * query.pageSize;
 
   return {
