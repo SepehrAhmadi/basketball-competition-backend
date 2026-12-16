@@ -215,7 +215,12 @@ export const eligibleTeamSchema = z
     }),
     activeRosterCount: z.number().openapi({ example: 8 }),
     alreadyRegistered: z.boolean().openapi({ example: false }),
+    registrationStatus: z
+      .enum(["AVAILABLE", "REGISTERED", "PENDING"])
+      .openapi({ example: "AVAILABLE" }),
+    pendingRequestId: z.number().int().nullable().openapi({ example: null }),
     matchesAgeCategory: z.boolean().openapi({ example: true }),
+    issues: z.array(advisorySchema),
   })
   .openapi("EligibleTeam");
 
@@ -228,6 +233,8 @@ const myLeagueEditionSchema = z
       .array(leagueRoleEnumSchema)
       .openapi({ example: ["MANAGER", "HEAD_COACH"] }),
     myTeamsCount: z.number().openapi({ example: 2 }),
+    pendingRequestsCount: z.number().openapi({ example: 1 }),
+    hasPendingRegistration: z.boolean().openapi({ example: false }),
   })
   .openapi("MyLeagueEdition");
 
@@ -253,10 +260,21 @@ const myLeagueTeamSchema = z
   })
   .openapi("MyLeagueTeam");
 
+const myPendingRegistrationSchema = z.object({
+  id: z.number().int(),
+  status: z.enum(["PENDING"]),
+  note: z.string().nullable(),
+  createdAt: z.string(),
+  team: teamRefSchema,
+  organization: organizationRefSchema,
+  can: z.object({ cancel: z.boolean() }),
+});
+
 const myTeamsResponseSchema = z
   .object({
     edition: editionSummarySchema,
     items: z.array(myLeagueTeamSchema),
+    pendingRequests: z.array(myPendingRegistrationSchema),
     total: z.number(),
   })
   .openapi("MyTeamsResponse");

@@ -140,7 +140,7 @@ async function getPublicLeagueEdition(editionId: number, actor: Actor) {
 export interface MyLeagueEditionsQuery {
   page: number;
   pageSize: number;
-  status?: "REGISTRATION" | "ACTIVE" | "FINISHED";
+  status?: "PENDING_APPROVAL" | "REGISTRATION" | "ACTIVE" | "FINISHED";
   seriesId?: number;
 }
 
@@ -181,6 +181,8 @@ async function listMyLeagueEditions(
         edition: toEditionSummary(leagueEdition),
         myRoles: aggregate?.roles ?? [],
         myTeamsCount: aggregate?.teamsCount ?? 0,
+        pendingRequestsCount: aggregate?.pendingRequestsCount ?? 0,
+        hasPendingRegistration: aggregate?.hasPendingRegistration ?? false,
       };
     }),
     total,
@@ -193,21 +195,38 @@ async function listMyTeams(editionId: number, actor: Actor) {
   const leagueEdition = await loadLeagueEditionContext(editionId, actor);
   const userId = actor.userId!;
 
-  const leagueTeams = await prisma.leagueTeam.findMany({
-    where: { leagueEditionId: editionId, ...myLeagueTeamConditions(userId, actor) },
-    orderBy: [{ id: "asc" }],
-    include: {
-      team: {
-        select: {
-          id: true,
-          name: true,
-          logoUrl: true,
-          organization: { select: { id: true, name: true } },
+  const [leagueTeams, pendingRequestRows] = await Promise.all([
+    prisma.leagueTeam.findMany({
+      where: { leagueEditionId: editionId, ...myLeagueTeamConditions(userId, actor) },
+      orderBy: [{ id: "asc" }],
+      include: {
+        team: {
+          select: {
+            id: true,
+            name: true,
+            logoUrl: true,
+            organization: { select: { id: true, name: true } },
+          },
         },
+        _count: { select: { members: { where: { status: "ACTIVE" } } } },
       },
-      _count: { select: { members: { where: { status: "ACTIVE" } } } },
-    },
-  });
+    }),
+    actor.managedOrgIds.size > 0
+      ? prisma.leagueRegistrationRequest.findMany({
+          where: {
+            leagueEditionId: editionId,
+            status: "PENDING",
+            organizationId: { in: [...actor.managedOrgIds] },
+            team: { status: { not: "DELETED" } },
+          },
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          include: {
+            team: { select: { id: true, name: true, logoUrl: true } },
+            organization: { select: { id: true, name: true } },
+          },
+        })
+      : Promise.resolve([]),
+  ]);
 
   const rows = await loadMyRosterRows(userId, {
     leagueTeamIds: leagueTeams.map((lt) => lt.id),
@@ -232,9 +251,26 @@ async function listMyTeams(editionId: number, actor: Actor) {
     };
   });
 
+  const pendingRequests = pendingRequestRows.map((req) => ({
+    id: req.id,
+    status: req.status,
+    note: req.note,
+    createdAt: req.createdAt.toISOString(),
+    team: {
+      id: req.team.id,
+      name: req.team.name,
+      logoUrl: getPublicFileUrl(req.team.logoUrl, process.env.BASE_URL),
+    },
+    organization: req.organization,
+    can: {
+      cancel: true,
+    },
+  }));
+
   return {
     edition: leagueEdition.summary,
     items,
+    pendingRequests,
     total: items.length,
   };
 }

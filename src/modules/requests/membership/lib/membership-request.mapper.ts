@@ -214,6 +214,7 @@ export function toMembershipRequestItem(
       : [];
 
   return {
+    itemType: "TEAM_INVITE" as const,
     id: row.id,
     kind: row.kind,
     status: row.status,

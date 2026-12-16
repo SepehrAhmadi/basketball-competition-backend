@@ -88,7 +88,9 @@ export const publicLeagueEditionListQuerySchema = paginationQuerySchema.extend({
 });
 
 export const myLeagueEditionsQuerySchema = paginationQuerySchema.extend({
-  status: z.enum(["REGISTRATION", "ACTIVE", "FINISHED"]).optional(),
+  status: z
+    .enum(["PENDING_APPROVAL", "REGISTRATION", "ACTIVE", "FINISHED"])
+    .optional(),
   seriesId: z.coerce
     .number()
     .int()

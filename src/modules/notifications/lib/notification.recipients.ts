@@ -179,3 +179,29 @@ export async function getLeagueTeamLabel(
     leagueName: lt.leagueEdition.series.name,
   };
 }
+
+/**
+ * Resolves organization managers + active head coach of a team in a season
+ * (used for roster deadline reminders and incomplete-roster alerts).
+ */
+export async function getTeamManagerAndHeadCoachUserIds(
+  teamId: number,
+  organizationId: number,
+  seasonId: number,
+): Promise<number[]> {
+  const [managerIds, headCoaches] = await Promise.all([
+    getOrganizationManagerUserIds([organizationId]),
+    prisma.teamSeasonMember.findMany({
+      where: {
+        teamId,
+        seasonId,
+        role: "COACH",
+        isHeadCoach: true,
+        status: "ACTIVE",
+        user: { status: "ACTIVE" },
+      },
+      select: { userId: true },
+    }),
+  ]);
+  return [...new Set([...managerIds, ...headCoaches.map((h) => h.userId)])];
+}

@@ -51,7 +51,9 @@ export interface SentRequestsQuery {
   teamId?: number;
   seasonId?: number;
   role?: "COACH" | "PLAYER";
-  status?: "PENDING" | "ACCEPTED" | "REJECTED" | "CANCELED" | "EXPIRED";
+  status?: "PENDING" | "ACCEPTED" | "APPROVED" | "REJECTED" | "CANCELED" | "EXPIRED";
+  fromDate?: Date;
+  toDate?: Date;
 }
 
 async function mapRequestRows(
@@ -414,10 +416,18 @@ async function listSentRequests(query: SentRequestsQuery, actor: Actor) {
 
   if (query.seasonId !== undefined) where.seasonId = query.seasonId;
   if (forcedRole !== undefined) where.role = forcedRole;
+  if (query.fromDate || query.toDate) {
+    where.createdAt = {
+      ...(query.fromDate ? { gte: query.fromDate } : {}),
+      ...(query.toDate ? { lte: query.toDate } : {}),
+    };
+  }
 
   await expireStaleMembershipRequests(now, where);
 
-  if (query.status !== undefined) where.status = query.status;
+  if (query.status !== undefined) {
+    where.status = query.status === "APPROVED" ? "ACCEPTED" : query.status;
+  }
 
   const [rows, total] = await prisma.$transaction([
     prisma.membershipRequest.findMany({
@@ -780,10 +790,23 @@ async function cancelRequest(requestId: number, actor: Actor) {
   return mapped;
 }
 
+async function hydrateSentByIds(ids: number[], actor: Actor) {
+  if (ids.length === 0) return new Map<number, ReturnType<typeof toMembershipRequestItem>>();
+  const rows = await prisma.membershipRequest.findMany({
+    where: { id: { in: ids } },
+    include: membershipRequestInclude,
+  });
+  const mapped = await mapRequestRows(rows as MembershipRequestRow[], actor, {
+    includeOtherSeasonTeams: false,
+  });
+  return new Map(mapped.map((item) => [item.id, item]));
+}
+
 export default {
   createRequest,
   listIncomingRequests,
   listSentRequests,
+  hydrateSentByIds,
   getSummary,
   acceptRequest,
   rejectRequest,

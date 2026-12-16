@@ -35,6 +35,11 @@ import bracketsAdminRoutes from "../modules/competition/brackets/admin/brackets.
 import notificationsRoutes from "../modules/notifications/notifications.routes.ts";
 import notificationsAdminRoutes from "../modules/notifications/admin/notifications.admin.routes.ts";
 import requestsRoutes from "../modules/requests/requests.routes.ts";
+import {
+  directRegistrationRequestsRouter,
+  editionRegistrationRequestsRouter,
+} from "../modules/requests/league-registration/league-registration-requests.routes.ts";
+import leagueRegistrationRequestsAdminRoutes from "../modules/requests/league-registration/admin/league-registration-requests.admin.routes.ts";
 import homeRoutes from "../modules/home/home.routes.ts";
 import directoryRoutes from "../modules/directory/directory.routes.ts";
 import organizationsPublicRoutes from "../modules/organizations/public/organizations.public.routes.ts";
@@ -65,7 +70,9 @@ router.use("/league-editions/:editionId/groups", groupsRoutes);
 router.use("/league-editions/:editionId/games/:gameId/scoresheet", playerStatsRoutes);
 router.use("/league-editions/:editionId/games", gamesRoutes);
 router.use("/league-editions/:editionId/bracket", bracketsRoutes);
+router.use("/league-editions/:editionId/registration-requests", editionRegistrationRequestsRouter);
 router.use("/league-editions", leagueEditionsRoutes);
+router.use("/league-registration-requests", directRegistrationRequestsRouter);
 router.use("/league-series", leagueSeriesRoutes);
 router.use("/admin/league-series", leagueSeriesAdminRoutes);
 router.use("/admin/league-editions/:editionId/teams", leagueTeamsAdminRoutes);
@@ -76,6 +83,7 @@ router.use("/admin/league-editions/:editionId/games/:gameId/scoresheet", playerS
 router.use("/admin/league-editions/:editionId/games", gamesAdminRoutes);
 router.use("/admin/league-editions/:editionId/bracket", bracketsAdminRoutes);
 router.use("/admin/league-editions", leagueEditionsAdminRoutes);
+router.use("/admin/league-registration-requests", leagueRegistrationRequestsAdminRoutes);
 router.use("/notifications", notificationsRoutes);
 router.use("/admin/notifications", notificationsAdminRoutes);
 router.use("/requests", requestsRoutes);

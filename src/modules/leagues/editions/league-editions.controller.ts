@@ -14,7 +14,10 @@ import leagueRosterService, {
 } from "./services/league-roster.service.ts";
 import type { CandidatesQuery } from "./lib/league-edition.candidates.ts";
 import prisma from "../../../config/db.config.ts";
-import { notifyUserEvent } from "../../notifications/lib/notification.dispatcher.ts";
+import {
+  notifyAdminEvent,
+  notifyUserEvent,
+} from "../../notifications/lib/notification.dispatcher.ts";
 import {
   getLeagueTeamLabel,
   getLeagueTeamsStakeholderUserIds,
@@ -179,16 +182,24 @@ async function register(req: Request, res: Response, next: NextFunction) {
       getTeamStakeholderUserIds(input.teamId),
       getLeagueTeamLabel(result.id),
     ]);
-    await notifyUserEvent("league_team.registered", {
-      recipientUserIds: teamStakeholders.userIds,
-      actorUserId: req.userId,
-      entityId: editionId,
-      metadata: { editionId, teamId: input.teamId, leagueTeamId: result.id },
-      params: {
-        teamName: label?.teamName ?? teamStakeholders.teamName ?? `#${input.teamId}`,
-        leagueName: label?.leagueName ?? `#${editionId}`,
-      },
-    });
+    const teamName =
+      label?.teamName ?? teamStakeholders.teamName ?? `#${input.teamId}`;
+    const leagueName = label?.leagueName ?? `#${editionId}`;
+    await Promise.all([
+      notifyUserEvent("league_team.registered", {
+        recipientUserIds: teamStakeholders.userIds,
+        actorUserId: req.userId,
+        entityId: editionId,
+        metadata: { editionId, teamId: input.teamId, leagueTeamId: result.id },
+        params: { teamName, leagueName },
+      }),
+      notifyAdminEvent("league_team.registered_by_manager", {
+        actorUserId: req.userId,
+        entityId: editionId,
+        metadata: { editionId, teamId: input.teamId, leagueTeamId: result.id },
+        params: { teamName, leagueName },
+      }),
+    ]);
     return apiResponse.sendResponse(
       res,
       201,

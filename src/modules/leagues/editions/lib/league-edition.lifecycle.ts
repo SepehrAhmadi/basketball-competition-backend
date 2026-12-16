@@ -4,6 +4,7 @@ import { tehranDayStart } from "../../../../utils/date.util.ts";
 
 const lifecycleLogger = createModuleLogger("league-lifecycle");
 import {
+  effectiveMinPlayersPerTeam,
   evaluateActiveRequirements,
   isRosterWindowOpen,
   type ActiveRequirementReason,
@@ -12,47 +13,70 @@ import {
   notifyAdminEvent,
   notifyUserEvent,
 } from "../../../notifications/lib/notification.dispatcher.ts";
-import { getLeagueEditionStakeholderUserIds } from "../../../notifications/lib/notification.recipients.ts";
+import {
+  getLeagueEditionStakeholderUserIds,
+  getTeamManagerAndHeadCoachUserIds,
+} from "../../../notifications/lib/notification.recipients.ts";
 
 export { evaluateActiveRequirements };
 export type { ActiveRequirementReason };
 
-/**
- * Lifecycle rule (single description for the whole module):
- * - REGISTRATION always has a today-or-future deadline; clearing the deadline
- *   moves REGISTRATION back to INACTIVE via updateLeague.
- * - Deadline today/future  → REGISTRATION (window open).
- * - Deadline past          → ACTIVE (window closed), if ACTIVE requirements
- *   hold (≥2 teams, each with ≥1 player). Otherwise stays REGISTRATION.
- * Promotion is owned by the background job (advanceExpiredRegistrations);
- * reads never write. Manual status changes by an admin always remain
- * possible (override), subject to target-status requirements.
- */
+const HOUR_MS = 60 * 60 * 1000;
+
+export function rosterDeadlineEndUtc(rosterDeadline: Date): Date {
+  const isoDate = rosterDeadline.toISOString().slice(0, 10);
+  return new Date(`${isoDate}T23:59:59.999+03:30`);
+}
+
+export type ReminderWindow = "NONE" | "48H" | "24H";
+
+export function classifyReminderWindow(
+  rosterDeadline: Date | null,
+  now: Date = new Date(),
+): ReminderWindow {
+  if (!rosterDeadline) return "NONE";
+  const remainingMs = rosterDeadlineEndUtc(rosterDeadline).getTime() - now.getTime();
+  if (remainingMs <= 0) return "NONE";
+  if (remainingMs <= 24 * HOUR_MS) return "24H";
+  if (remainingMs <= 48 * HOUR_MS) return "48H";
+  return "NONE";
+}
+
 /** Single source for "can this edition become ACTIVE?". */
 export async function checkActiveRequirements(
   leagueEditionId: number,
 ): Promise<{ ok: true } | { ok: false; reason: ActiveRequirementReason }> {
-  const teams = await prisma.leagueTeam.findMany({
-    where: {
-      leagueEditionId,
-      status: "ACTIVE",
-      team: { status: { not: "DELETED" } },
-    },
-    select: {
-      id: true,
-      _count: {
-        select: {
-          members: {
-            where: {
-              status: "ACTIVE",
-              teamSeasonMember: { role: "PLAYER" },
+  const [edition, teams] = await Promise.all([
+    prisma.leagueEdition.findUnique({
+      where: { id: leagueEditionId },
+      select: { minPlayersPerTeam: true },
+    }),
+    prisma.leagueTeam.findMany({
+      where: {
+        leagueEditionId,
+        status: "ACTIVE",
+        team: { status: { not: "DELETED" } },
+      },
+      select: {
+        id: true,
+        _count: {
+          select: {
+            members: {
+              where: {
+                status: "ACTIVE",
+                teamSeasonMember: { role: "PLAYER" },
+              },
             },
           },
         },
       },
-    },
-  });
-  return evaluateActiveRequirements(teams.map((t) => t._count.members));
+    }),
+  ]);
+  const res = evaluateActiveRequirements(
+    teams.map((t) => t._count.members),
+    edition?.minPlayersPerTeam,
+  );
+  return res.ok ? { ok: true } : { ok: false, reason: res.reason };
 }
 
 /** Initial status for a newly created / edited league. */
@@ -65,36 +89,50 @@ export function initialStatusForDeadline(
 }
 
 /**
- * Promotes every REGISTRATION league whose deadline passed and whose ACTIVE
- * requirements hold. Batched: one query for expired leagues, one query for
- * all of their teams' player counts, one conditional write. The conditional
- * write (`status: "REGISTRATION"`) makes concurrent runs idempotent.
+ * Sends idempotent 48h and 24h pre-deadline reminders to org managers and head coaches
+ * of ACTIVE league teams whose player count is below the edition's effective minimum.
  */
-export async function advanceExpiredRegistrations(
+export async function processPreDeadlineRosterReminders(
   now = new Date(),
 ): Promise<number> {
-  // A deadline stored at UTC noon compares exactly like the JS
-  // `isRosterWindowOpen` day comparison.
-  const expiredBefore = tehranDayStart(now);
-
-  const expired = await prisma.leagueEdition.findMany({
+  const todayStart = tehranDayStart(now);
+  const candidates = await prisma.leagueEdition.findMany({
     where: {
       status: "REGISTRATION",
-      rosterDeadline: { lt: expiredBefore },
+      rosterDeadline: { gte: todayStart },
     },
-    select: { id: true },
+    select: {
+      id: true,
+      rosterDeadline: true,
+      minPlayersPerTeam: true,
+      series: { select: { id: true, name: true } },
+      ageCategoryCutoff: { select: { seasonId: true } },
+    },
   });
-  if (expired.length === 0) return 0;
-  const expiredIds = expired.map((l) => l.id);
 
+  const windowed = candidates
+    .map((ed) => ({
+      edition: ed,
+      window: classifyReminderWindow(ed.rosterDeadline, now),
+    }))
+    .filter((x) => x.window !== "NONE");
+
+  if (windowed.length === 0) return 0;
+
+  const editionIds = windowed.map((x) => x.edition.id);
   const teams = await prisma.leagueTeam.findMany({
     where: {
-      leagueEditionId: { in: expiredIds },
+      leagueEditionId: { in: editionIds },
       status: "ACTIVE",
       team: { status: { not: "DELETED" } },
     },
     select: {
+      id: true,
       leagueEditionId: true,
+      teamId: true,
+      reminder48hSentAt: true,
+      reminder24hSentAt: true,
+      team: { select: { name: true, organizationId: true } },
       _count: {
         select: {
           members: {
@@ -107,16 +145,229 @@ export async function advanceExpiredRegistrations(
       },
     },
   });
-  const countsByEdition = new Map<number, number[]>();
+
+  const byEdition = new Map<number, typeof teams>();
   for (const t of teams) {
-    const list = countsByEdition.get(t.leagueEditionId);
-    if (list) list.push(t._count.members);
-    else countsByEdition.set(t.leagueEditionId, [t._count.members]);
+    const list = byEdition.get(t.leagueEditionId) ?? [];
+    list.push(t);
+    byEdition.set(t.leagueEditionId, list);
   }
 
-  const promotable = expiredIds.filter((id) =>
-    evaluateActiveRequirements(countsByEdition.get(id) ?? []).ok,
-  );
+  let sentCount = 0;
+
+  for (const { edition, window } of windowed) {
+    const minPlayers = effectiveMinPlayersPerTeam(edition.minPlayersPerTeam);
+    const editionTeams = byEdition.get(edition.id) ?? [];
+
+    for (const lt of editionTeams) {
+      const currentPlayers = lt._count.members;
+      if (currentPlayers >= minPlayers) continue;
+
+      if (window === "48H" && lt.reminder48hSentAt === null) {
+        const claimed = await prisma.leagueTeam.updateMany({
+          where: { id: lt.id, reminder48hSentAt: null },
+          data: { reminder48hSentAt: now },
+        });
+        if (claimed.count > 0) {
+          const recipientUserIds = await getTeamManagerAndHeadCoachUserIds(
+            lt.teamId,
+            lt.team.organizationId,
+            edition.ageCategoryCutoff.seasonId,
+          );
+          await notifyUserEvent("league_roster.deadline_reminder_48h", {
+            recipientUserIds,
+            actorUserId: null,
+            entityId: edition.id,
+            metadata: {
+              editionId: edition.id,
+              seriesId: edition.series.id,
+              leagueTeamId: lt.id,
+              teamId: lt.teamId,
+            },
+            params: {
+              teamName: lt.team.name,
+              leagueName: edition.series.name,
+              currentPlayers,
+              minPlayers,
+            },
+          });
+          sentCount += 1;
+        }
+      } else if (window === "24H" && lt.reminder24hSentAt === null) {
+        const claimed = await prisma.leagueTeam.updateMany({
+          where: { id: lt.id, reminder24hSentAt: null },
+          data: { reminder24hSentAt: now },
+        });
+        if (claimed.count > 0) {
+          const recipientUserIds = await getTeamManagerAndHeadCoachUserIds(
+            lt.teamId,
+            lt.team.organizationId,
+            edition.ageCategoryCutoff.seasonId,
+          );
+          await notifyUserEvent("league_roster.deadline_reminder_24h", {
+            recipientUserIds,
+            actorUserId: null,
+            entityId: edition.id,
+            metadata: {
+              editionId: edition.id,
+              seriesId: edition.series.id,
+              leagueTeamId: lt.id,
+              teamId: lt.teamId,
+            },
+            params: {
+              teamName: lt.team.name,
+              leagueName: edition.series.name,
+              currentPlayers,
+              minPlayers,
+            },
+          });
+          sentCount += 1;
+        }
+      }
+    }
+  }
+
+  return sentCount;
+}
+
+/**
+ * Promotes every REGISTRATION league whose deadline passed and whose ACTIVE
+ * requirements hold. For expired editions whose teams have incomplete rosters,
+ * does NOT auto-delete teams — instead sends one-time alerts to admins and
+ * incomplete teams' managers/head coaches.
+ */
+export async function advanceExpiredRegistrations(
+  now = new Date(),
+): Promise<number> {
+  const expiredBefore = tehranDayStart(now);
+
+  const expired = await prisma.leagueEdition.findMany({
+    where: {
+      status: "REGISTRATION",
+      rosterDeadline: { lt: expiredBefore },
+    },
+    select: {
+      id: true,
+      minPlayersPerTeam: true,
+      deadlineBlockedNotifiedAt: true,
+      series: { select: { id: true, name: true } },
+      ageCategoryCutoff: { select: { seasonId: true } },
+    },
+  });
+  if (expired.length === 0) return 0;
+  const expiredIds = expired.map((l) => l.id);
+
+  const teams = await prisma.leagueTeam.findMany({
+    where: {
+      leagueEditionId: { in: expiredIds },
+      status: "ACTIVE",
+      team: { status: { not: "DELETED" } },
+    },
+    select: {
+      id: true,
+      leagueEditionId: true,
+      teamId: true,
+      deadlineIncompleteNotifiedAt: true,
+      team: { select: { name: true, organizationId: true } },
+      _count: {
+        select: {
+          members: {
+            where: {
+              status: "ACTIVE",
+              teamSeasonMember: { role: "PLAYER" },
+            },
+          },
+        },
+      },
+    },
+  });
+
+  const teamsByEdition = new Map<number, typeof teams>();
+  for (const t of teams) {
+    const list = teamsByEdition.get(t.leagueEditionId) ?? [];
+    list.push(t);
+    teamsByEdition.set(t.leagueEditionId, list);
+  }
+
+  const promotable: number[] = [];
+  const blocked: typeof expired = [];
+
+  for (const edition of expired) {
+    const editionTeams = teamsByEdition.get(edition.id) ?? [];
+    const req = evaluateActiveRequirements(
+      editionTeams.map((t) => t._count.members),
+      edition.minPlayersPerTeam,
+    );
+    if (req.ok) {
+      promotable.push(edition.id);
+    } else {
+      blocked.push(edition);
+    }
+  }
+
+  // Handle blocked editions (one-time admin + incomplete-team notifications, NO auto-delete)
+  for (const edition of blocked) {
+    const minPlayers = effectiveMinPlayersPerTeam(edition.minPlayersPerTeam);
+    const editionTeams = teamsByEdition.get(edition.id) ?? [];
+    const incompleteTeams = editionTeams.filter(
+      (t) => t._count.members < minPlayers,
+    );
+
+    if (edition.deadlineBlockedNotifiedAt === null) {
+      const claimed = await prisma.leagueEdition.updateMany({
+        where: { id: edition.id, deadlineBlockedNotifiedAt: null },
+        data: { deadlineBlockedNotifiedAt: now },
+      });
+      if (claimed.count > 0) {
+        await notifyAdminEvent("league_edition.activation_blocked", {
+          actorUserId: null,
+          entityId: edition.id,
+          metadata: {
+            editionId: edition.id,
+            seriesId: edition.series.id,
+            incompleteCount: incompleteTeams.length,
+          },
+          params: {
+            leagueName: edition.series.name,
+            incompleteCount: incompleteTeams.length,
+          },
+        });
+      }
+    }
+
+    for (const lt of incompleteTeams) {
+      if (lt.deadlineIncompleteNotifiedAt !== null) continue;
+      const claimedTeam = await prisma.leagueTeam.updateMany({
+        where: { id: lt.id, deadlineIncompleteNotifiedAt: null },
+        data: { deadlineIncompleteNotifiedAt: now },
+      });
+      if (claimedTeam.count > 0) {
+        const recipientUserIds = await getTeamManagerAndHeadCoachUserIds(
+          lt.teamId,
+          lt.team.organizationId,
+          edition.ageCategoryCutoff.seasonId,
+        );
+        await notifyUserEvent("league_roster.deadline_incomplete", {
+          recipientUserIds,
+          actorUserId: null,
+          entityId: edition.id,
+          metadata: {
+            editionId: edition.id,
+            seriesId: edition.series.id,
+            leagueTeamId: lt.id,
+            teamId: lt.teamId,
+          },
+          params: {
+            teamName: lt.team.name,
+            leagueName: edition.series.name,
+            currentPlayers: lt._count.members,
+            minPlayers,
+          },
+        });
+      }
+    }
+  }
+
   if (promotable.length === 0) return 0;
 
   const result = await prisma.leagueEdition.updateMany({
@@ -125,6 +376,11 @@ export async function advanceExpiredRegistrations(
   });
 
   if (result.count > 0) {
+    await prisma.leagueRegistrationRequest.updateMany({
+      where: { leagueEditionId: { in: promotable }, status: "PENDING" },
+      data: { status: "EXPIRED", pendingKey: null },
+    });
+
     for (const editionId of promotable) {
       await notifyAdminEvent("league_edition.auto_activated", {
         actorUserId: null,
@@ -144,7 +400,6 @@ export async function advanceExpiredRegistrations(
     }
   }
 
-  // Hook: invalidate league caches here once caching is introduced.
   return result.count;
 }
 
@@ -168,26 +423,28 @@ export async function advanceLeagueEditionIfExpired(
   )
     return;
   if (!(await checkActiveRequirements(leagueEdition.id)).ok) return;
-  await prisma.leagueEdition.updateMany({
+  const updated = await prisma.leagueEdition.updateMany({
     where: { id: leagueEdition.id, status: "REGISTRATION" },
     data: { status: "ACTIVE" },
   });
-  // Hook: invalidate league caches here once caching is introduced.
+  if (updated.count > 0) {
+    await prisma.leagueRegistrationRequest.updateMany({
+      where: { leagueEditionId: leagueEdition.id, status: "PENDING" },
+      data: { status: "EXPIRED", pendingKey: null },
+    });
+  }
 }
 
 let lifecycleJobRunning = false;
 
-/**
- * Owns REGISTRATION → ACTIVE promotion. Runs once at startup, then on the
- * interval. Guarded against overlapping runs; errors are logged.
- * Kept as one function so it can later move to node-cron or an external
- * scheduler without touching callers.
- */
 export function startLeagueEditionLifecycleJob(intervalMs: number): void {
   const tick = () => {
     if (lifecycleJobRunning) return;
     lifecycleJobRunning = true;
-    advanceExpiredRegistrations()
+    Promise.all([
+      processPreDeadlineRosterReminders(),
+      advanceExpiredRegistrations(),
+    ])
       .catch((err) => {
         lifecycleLogger.error(
           { err },

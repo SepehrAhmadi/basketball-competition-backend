@@ -7,6 +7,7 @@ import { registerProcessHandlers } from "./logger/processHandlers.ts";
 import { initSocket } from "./realtime/socket.server.ts";
 import { startLeagueEditionLifecycleJob } from "./modules/leagues/editions/lib/league-edition.lifecycle.ts";
 import { startMembershipRequestLifecycleJob } from "./modules/requests/membership/lib/membership-request.lifecycle.ts";
+import { startLeagueRegistrationRequestLifecycleJob } from "./modules/requests/league-registration/lib/league-registration-request.lifecycle.ts";
 
 const PORT = process.env.PORT || 8081;
 
@@ -31,3 +32,4 @@ startLeagueEditionLifecycleJob(LEAGUE_LIFECYCLE_INTERVAL_MS);
 
 const MEMBERSHIP_REQUEST_LIFECYCLE_INTERVAL_MS = 5 * 60 * 1000;
 startMembershipRequestLifecycleJob(MEMBERSHIP_REQUEST_LIFECYCLE_INTERVAL_MS);
+startLeagueRegistrationRequestLifecycleJob(MEMBERSHIP_REQUEST_LIFECYCLE_INTERVAL_MS);

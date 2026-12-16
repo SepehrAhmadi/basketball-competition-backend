@@ -4,6 +4,7 @@ import { messages } from "../../../../language/message.ts";
 import type { Actor } from "../../../../authz/actor.ts";
 import type { Prisma } from "../../../../prisma/generated/prisma/client.ts";
 import getPublicFileUrl from "../../../../utils/getFileUrl.ts";
+import { makeAdvisory } from "../../../../shared/advisory.ts";
 import {
   leagueTeamListInclude,
   toLeagueTeamListItem,
@@ -242,20 +243,59 @@ async function listEligibleTeams(
   }
 
   const registeredIds = new Set(registered.map((r) => r.teamId));
+  const teamIds = teams.map((t) => t.id);
+  const pendingRows =
+    teamIds.length > 0
+      ? await prisma.leagueRegistrationRequest.findMany({
+          where: {
+            leagueEditionId,
+            teamId: { in: teamIds },
+            status: "PENDING",
+          },
+          select: { id: true, teamId: true },
+        })
+      : [];
+  const pendingByTeamId = new Map(pendingRows.map((p) => [p.teamId, p.id]));
 
   return {
-    items: teams.map((t) => ({
-      team: {
-        id: t.id,
-        name: t.name,
-        logoUrl: getPublicFileUrl(t.logoUrl, process.env.BASE_URL),
-        ageCategory: t.ageCategory,
-      },
-      organization: t.organization,
-      activeRosterCount: t._count.members,
-      alreadyRegistered: registeredIds.has(t.id),
-      matchesAgeCategory: t.ageCategoryId === leagueEdition.ageCategoryId,
-    })),
+    items: teams.map((t) => {
+      const alreadyRegistered = registeredIds.has(t.id);
+      const pendingRequestId = pendingByTeamId.get(t.id) ?? null;
+      const matchesAgeCategory = t.ageCategoryId === leagueEdition.ageCategoryId;
+      const issues =
+        t.ageCategoryId !== null && !matchesAgeCategory
+          ? [
+              makeAdvisory(
+                "AGE_CATEGORY_MISMATCH",
+                "WARNING",
+                messages.advisory.leagueRegistrationRequest.ageCategoryMismatch,
+                {
+                  teamCategory: t.ageCategory?.name ?? "نامشخص",
+                  editionCategory: leagueEdition.summary.ageCategory.name,
+                },
+              ),
+            ]
+          : [];
+      return {
+        team: {
+          id: t.id,
+          name: t.name,
+          logoUrl: getPublicFileUrl(t.logoUrl, process.env.BASE_URL),
+          ageCategory: t.ageCategory,
+        },
+        organization: t.organization,
+        activeRosterCount: t._count.members,
+        alreadyRegistered,
+        registrationStatus: alreadyRegistered
+          ? ("REGISTERED" as const)
+          : pendingRequestId !== null
+            ? ("PENDING" as const)
+            : ("AVAILABLE" as const),
+        pendingRequestId,
+        matchesAgeCategory,
+        issues,
+      };
+    }),
     total,
     page: query.page,
     pageSize: query.pageSize,
