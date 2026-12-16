@@ -76,6 +76,7 @@ async function listRequests(query: AdminRegistrationRequestsQuery) {
         { team: { name: { contains: search } } },
         { organization: { name: { contains: search } } },
         { leagueEdition: { series: { name: { contains: search } } } },
+        { requestedBy: { fullName: { contains: search } } },
       ],
     });
   }
