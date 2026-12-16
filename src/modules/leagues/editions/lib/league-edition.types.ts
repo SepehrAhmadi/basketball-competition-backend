@@ -1,4 +1,7 @@
-import type { LeagueStatus } from "../../../../prisma/generated/prisma/enums.ts";
+import type {
+  LeagueRegistrationMode,
+  LeagueStatus,
+} from "../../../../prisma/generated/prisma/enums.ts";
 import type { EditionSummary } from "./league-edition.mapper.ts";
 
 export type RosterRole = "ADMIN" | "MANAGER" | "HEAD_COACH" | "MEMBER" | null;
@@ -23,6 +26,11 @@ export interface LeagueEditionContext {
   series: { id: number; name: string; logoUrl: string | null };
   status: LeagueStatus;
   rosterDeadline: Date | null;
+  maxTeams: number | null;
+  registrationMode: LeagueRegistrationMode;
+  minPlayersPerTeam: number | null;
+  maxPlayersPerTeam: number | null;
+  activeTeamsCount: number;
   seasonId: number;
   seasonName: string;
   ageCategoryId: number;

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildAppActor, guestActor } from "../../authz/actor.ts";
+import { buildAppActor, guestActor } from "../../../authz/actor.ts";
 import {
   canCancelRequest,
   canCreateInvite,

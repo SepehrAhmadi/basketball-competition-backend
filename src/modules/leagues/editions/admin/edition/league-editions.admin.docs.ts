@@ -18,12 +18,18 @@ import { advisorySchema } from "../../../../../swagger/advisory.docs.ts";
 
 const editionLockSchema = z.union([advisorySchema, z.null()]);
 const leagueEditionSchema = baseLeagueSchema
-  .omit({ can: true })
+  .omit({ can: true, registerLock: true })
   .extend({
+    pendingRequestsCount: z.number().int().openapi({ example: 3 }),
     deleteLock: editionLockSchema.openapi({
       example: null,
       description:
-        "Null when the edition can be deleted. Codes: STATUS_NOT_DELETABLE, HAS_TEAMS, HAS_GAMES, HAS_BRACKET.",
+        "Null when the edition can be deleted. Codes: STATUS_NOT_DELETABLE, HAS_TEAMS, HAS_GAMES, HAS_BRACKET, HAS_PENDING_REQUESTS.",
+    }),
+    registrationModeLock: editionLockSchema.openapi({
+      example: null,
+      description:
+        "Null when registrationMode can be changed. Codes: HAS_PENDING_REQUESTS.",
     }),
     statusOptions: z
       .array(

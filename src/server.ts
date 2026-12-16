@@ -6,7 +6,7 @@ import logger from "./logger/logger.ts";
 import { registerProcessHandlers } from "./logger/processHandlers.ts";
 import { initSocket } from "./realtime/socket.server.ts";
 import { startLeagueEditionLifecycleJob } from "./modules/leagues/editions/lib/league-edition.lifecycle.ts";
-import { startMembershipRequestLifecycleJob } from "./modules/membership-requests/lib/membership-request.lifecycle.ts";
+import { startMembershipRequestLifecycleJob } from "./modules/requests/membership/lib/membership-request.lifecycle.ts";
 
 const PORT = process.env.PORT || 8081;
 

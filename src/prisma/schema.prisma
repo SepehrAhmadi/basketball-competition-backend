@@ -80,6 +80,19 @@ enum LeagueStatus {
   FINISHED
 }
 
+enum LeagueRegistrationMode {
+  OPEN
+  APPROVAL_REQUIRED
+}
+
+enum LeagueRegistrationRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELED
+  EXPIRED
+}
+
 enum LeagueSeriesStatus {
   ACTIVE
   INACTIVE
@@ -191,9 +204,11 @@ model User {
   receivedNotifications       Notification[]      @relation("NotificationRecipient")
   actedNotifications          Notification[]      @relation("NotificationActor")
   notificationReads           NotificationRead[]
-  receivedMembershipRequests  MembershipRequest[] @relation("MembershipRequestTarget")
-  sentMembershipRequests      MembershipRequest[] @relation("MembershipRequestRequester")
-  respondedMembershipRequests MembershipRequest[] @relation("MembershipRequestResponder")
+  receivedMembershipRequests     MembershipRequest[]           @relation("MembershipRequestTarget")
+  sentMembershipRequests         MembershipRequest[]           @relation("MembershipRequestRequester")
+  respondedMembershipRequests    MembershipRequest[]           @relation("MembershipRequestResponder")
+  sentLeagueRegistrationRequests LeagueRegistrationRequest[]   @relation("LeagueRegistrationRequestRequester")
+  reviewedLeagueRegistrationRequests LeagueRegistrationRequest[] @relation("LeagueRegistrationRequestReviewer")
 
   @@index([archivedPhone])
   @@index([archivedEmail])
@@ -246,10 +261,11 @@ model Organization {
   status      OrganizationStatus @default(ACTIVE)
   createdAt   DateTime           @default(now()) @map("created_at")
 
-  managers           OrganizationManager[]
-  teams              Team[]
-  teamSeasonMembers  TeamSeasonMember[]
-  membershipRequests MembershipRequest[]
+  managers                   OrganizationManager[]
+  teams                      Team[]
+  teamSeasonMembers          TeamSeasonMember[]
+  membershipRequests         MembershipRequest[]
+  leagueRegistrationRequests LeagueRegistrationRequest[]
 
   @@index([status, name])
   @@map("organizations")
@@ -328,9 +344,10 @@ model Team {
 
   organization       Organization        @relation(fields: [organizationId], references: [id])
   ageCategory        AgeCategory?        @relation(fields: [ageCategoryId], references: [id], onDelete: SetNull)
-  members            TeamSeasonMember[]
-  leagueTeams        LeagueTeam[]
-  membershipRequests MembershipRequest[]
+  members                    TeamSeasonMember[]
+  leagueTeams                LeagueTeam[]
+  membershipRequests         MembershipRequest[]
+  leagueRegistrationRequests LeagueRegistrationRequest[]
 
   @@index([ageCategoryId])
   @@index([organizationId, status])
@@ -435,19 +452,25 @@ model LeagueEdition {
   rosterDeadline            DateTime?       @map("roster_deadline") @db.Date
   description               String?         @db.Text
   format                    LeagueFormat?
-  winPoints                 Int             @default(2) @map("win_points")
-  lossPoints                Int             @default(1) @map("loss_points")
-  groupRoundType            GroupRoundType? @map("group_round_type")
-  defaultQualifiersPerGroup Int?            @map("default_qualifiers_per_group")
-  createdAt                 DateTime        @default(now()) @map("created_at")
-  updatedAt                 DateTime        @updatedAt @map("updated_at")
+  winPoints                 Int                    @default(2) @map("win_points")
+  lossPoints                Int                    @default(1) @map("loss_points")
+  groupRoundType            GroupRoundType?        @map("group_round_type")
+  defaultQualifiersPerGroup Int?                   @map("default_qualifiers_per_group")
+  maxTeams                  Int?                   @map("max_teams")
+  registrationMode          LeagueRegistrationMode @default(OPEN) @map("registration_mode")
+  minPlayersPerTeam         Int?                   @map("min_players_per_team")
+  maxPlayersPerTeam         Int?                   @map("max_players_per_team")
+  deadlineBlockedNotifiedAt DateTime?              @map("deadline_blocked_notified_at")
+  createdAt                 DateTime               @default(now()) @map("created_at")
+  updatedAt                 DateTime               @updatedAt @map("updated_at")
 
-  series            LeagueSeries      @relation(fields: [seriesId], references: [id])
-  ageCategoryCutoff AgeCategoryCutoff @relation(fields: [ageCategoryCutoffId], references: [id])
-  teams             LeagueTeam[]
-  groups            Group[]
-  games             Game[]
-  bracket           Bracket?
+  series               LeagueSeries                @relation(fields: [seriesId], references: [id])
+  ageCategoryCutoff    AgeCategoryCutoff           @relation(fields: [ageCategoryCutoffId], references: [id])
+  teams                LeagueTeam[]
+  groups               Group[]
+  games                Game[]
+  bracket              Bracket?
+  registrationRequests LeagueRegistrationRequest[]
 
   @@unique([seriesId, ageCategoryCutoffId])
   @@index([ageCategoryCutoffId])
@@ -484,24 +507,28 @@ model GroupTeam {
 }
 
 model LeagueTeam {
-  id              Int              @id @default(autoincrement())
-  leagueEditionId Int              @map("league_edition_id")
-  teamId          Int              @map("team_id")
-  status          LeagueTeamStatus @default(ACTIVE)
-  createdAt       DateTime         @default(now()) @map("created_at")
+  id                           Int              @id @default(autoincrement())
+  leagueEditionId              Int              @map("league_edition_id")
+  teamId                       Int              @map("team_id")
+  status                       LeagueTeamStatus @default(ACTIVE)
+  reminder48hSentAt            DateTime?        @map("reminder_48h_sent_at")
+  reminder24hSentAt            DateTime?        @map("reminder_24h_sent_at")
+  deadlineIncompleteNotifiedAt DateTime?        @map("deadline_incomplete_notified_at")
+  createdAt                    DateTime         @default(now()) @map("created_at")
 
-  leagueEdition LeagueEdition      @relation(fields: [leagueEditionId], references: [id])
-  team          Team               @relation(fields: [teamId], references: [id])
-  members       LeagueTeamMember[]
-  groupTeam     GroupTeam?
-  homeGames            Game[]             @relation("GameHome")
-  awayGames            Game[]             @relation("GameAway")
-  forfeitGames         Game[]             @relation("GameForfeit")
-  bracketSeriesAsTeamA BracketSeries[]    @relation("BracketSeriesTeamA")
-  bracketSeriesAsTeamB BracketSeries[]    @relation("BracketSeriesTeamB")
-  bracketSeriesWon     BracketSeries[]    @relation("BracketSeriesWinner")
-  playerGameStats      PlayerGameStat[]
-  gameEvents           GameEvent[]
+  leagueEdition               LeagueEdition               @relation(fields: [leagueEditionId], references: [id])
+  team                        Team                        @relation(fields: [teamId], references: [id])
+  members                     LeagueTeamMember[]
+  groupTeam                   GroupTeam?
+  homeGames                   Game[]                      @relation("GameHome")
+  awayGames                   Game[]                      @relation("GameAway")
+  forfeitGames                Game[]                      @relation("GameForfeit")
+  bracketSeriesAsTeamA        BracketSeries[]             @relation("BracketSeriesTeamA")
+  bracketSeriesAsTeamB        BracketSeries[]             @relation("BracketSeriesTeamB")
+  bracketSeriesWon            BracketSeries[]             @relation("BracketSeriesWinner")
+  playerGameStats             PlayerGameStat[]
+  gameEvents                  GameEvent[]
+  resultingRegistrationRequests LeagueRegistrationRequest[]
 
   @@unique([leagueEditionId, teamId])
   @@index([teamId])
@@ -764,4 +791,35 @@ model MembershipRequest {
   @@index([teamId, seasonId, status])
   @@index([status, expiresAt])
   @@map("membership_requests")
+}
+
+model LeagueRegistrationRequest {
+  id                    Int                             @id @default(autoincrement())
+  leagueEditionId       Int                             @map("league_edition_id")
+  teamId                Int                             @map("team_id")
+  organizationId        Int                             @map("organization_id")
+  requestedByUserId     Int                             @map("requested_by_user_id")
+  status                LeagueRegistrationRequestStatus @default(PENDING)
+  note                  String?                         @db.VarChar(500)
+  responseNote          String?                         @map("response_note") @db.VarChar(500)
+  reviewedByUserId      Int?                            @map("reviewed_by_user_id")
+  reviewedAt            DateTime?                       @map("reviewed_at")
+  resultingLeagueTeamId Int?                            @map("resulting_league_team_id")
+  pendingKey            String?                         @unique @map("pending_key") @db.VarChar(120)
+  createdAt             DateTime                        @default(now()) @map("created_at")
+  updatedAt             DateTime                        @updatedAt @map("updated_at")
+
+  leagueEdition       LeagueEdition @relation(fields: [leagueEditionId], references: [id])
+  team                Team          @relation(fields: [teamId], references: [id])
+  organization        Organization  @relation(fields: [organizationId], references: [id])
+  requestedBy         User          @relation("LeagueRegistrationRequestRequester", fields: [requestedByUserId], references: [id])
+  reviewedBy          User?         @relation("LeagueRegistrationRequestReviewer", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+  resultingLeagueTeam LeagueTeam?   @relation(fields: [resultingLeagueTeamId], references: [id], onDelete: SetNull)
+
+  @@index([leagueEditionId, status, createdAt])
+  @@index([status, createdAt])
+  @@index([organizationId, status, createdAt])
+  @@index([requestedByUserId, status, createdAt])
+  @@index([teamId, leagueEditionId, status])
+  @@map("league_registration_requests")
 }

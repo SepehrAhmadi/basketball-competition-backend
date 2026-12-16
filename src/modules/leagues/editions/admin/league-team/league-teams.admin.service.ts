@@ -9,7 +9,12 @@ import {
   mapAdminCandidate,
   type CandidatesQuery,
 } from "../../lib/league-edition.candidates.ts";
-import { buildDenialLock } from "../../lib/league-edition.advisories.ts";
+import {
+  buildDenialLock,
+  buildRosterCapacityLock,
+  buildTeamRosterIssues,
+} from "../../lib/league-edition.advisories.ts";
+import { evaluateRosterPlayerLimit } from "../../lib/league-edition.rules.ts";
 import {
   evaluateRegister,
   evaluateRosterEdit,
@@ -39,6 +44,26 @@ async function loadLeagueTeamIdsWithGames(ids: number[]): Promise<Set<number>> {
   return new Set(rows.map((row) => row.id));
 }
 
+async function loadPlayerCountsByLeagueTeam(
+  ids: number[],
+): Promise<Map<number, number>> {
+  const result = new Map<number, number>();
+  if (ids.length === 0) return result;
+  const grouped = await prisma.leagueTeamMember.groupBy({
+    by: ["leagueTeamId"],
+    where: {
+      leagueTeamId: { in: ids },
+      status: "ACTIVE",
+      teamSeasonMember: { role: "PLAYER" },
+    },
+    _count: { _all: true },
+  });
+  for (const g of grouped) {
+    result.set(g.leagueTeamId, g._count._all);
+  }
+  return result;
+}
+
 async function listLeagueTeams(
   leagueEditionId: number,
   query: LeagueTeamsQuery,
@@ -50,7 +75,11 @@ async function listLeagueTeams(
     actor,
     { allowInactive: true },
   );
-  const idsWithGames = await loadLeagueTeamIdsWithGames(items.map((i) => i.id));
+  const teamIds = items.map((i) => i.id);
+  const [idsWithGames, playerCounts] = await Promise.all([
+    loadLeagueTeamIdsWithGames(teamIds),
+    loadPlayerCountsByLeagueTeam(teamIds),
+  ]);
   const registerDecision = evaluateRegister(actor, leagueEdition, 0);
   const registerLock = buildDenialLock(
     registerDecision.allowed ? null : registerDecision.reason,
@@ -64,11 +93,17 @@ async function listLeagueTeams(
         row.team.organization.id,
         { hasGames: idsWithGames.has(row.id) },
       );
+      const playersCount = playerCounts.get(row.id) ?? 0;
       return {
         ...toLeagueTeamListItem(row),
         ...(leagueEdition.status === "FINISHED"
           ? { teamStatus: row.team.status }
           : {}),
+        playersCount,
+        issues: buildTeamRosterIssues(
+          playersCount,
+          leagueEdition.minPlayersPerTeam,
+        ),
         unregisterLock: buildDenialLock(
           decision.allowed ? null : decision.reason,
         ),
@@ -97,6 +132,8 @@ async function registerTeam(
   });
   return {
     ...toLeagueTeamListItem(row),
+    playersCount: 0,
+    issues: buildTeamRosterIssues(0, leagueEdition.minPlayersPerTeam),
     unregisterLock: buildDenialLock(decision.allowed ? null : decision.reason),
   };
 }
@@ -107,22 +144,29 @@ async function listMembers(
   query: MembersQuery,
   actor: Actor,
 ) {
-  const { leagueEdition, items, total, access } = await fetchMembersPage(
-    leagueEditionId,
-    leagueTeamId,
-    query,
-    actor,
-    { allowInactive: true },
-  );
+  const { leagueEdition, items, total, playersCount, access } =
+    await fetchMembersPage(leagueEditionId, leagueTeamId, query, actor, {
+      allowInactive: true,
+    });
   const rows = items.map((row) =>
     toAdminMemberItem(toLeagueTeamMemberRow(row)),
   );
   const decision = evaluateRosterEdit(access, leagueEdition);
+  const rosterFull = !evaluateRosterPlayerLimit({
+    currentPlayers: playersCount,
+    addingPlayers: 1,
+    maxPlayersPerTeam: leagueEdition.maxPlayersPerTeam,
+  }).allowed;
   return {
     items: rows,
     total,
     page: query.page,
     pageSize: query.pageSize,
+    playersCount,
+    minPlayersPerTeam: leagueEdition.minPlayersPerTeam,
+    maxPlayersPerTeam: leagueEdition.maxPlayersPerTeam,
+    issues: buildTeamRosterIssues(playersCount, leagueEdition.minPlayersPerTeam),
+    addPlayersLock: buildRosterCapacityLock(rosterFull),
     rosterLock: buildDenialLock(decision.allowed ? null : decision.reason),
   };
 }
@@ -133,7 +177,7 @@ async function listCandidates(
   query: CandidatesQuery,
   actor: Actor,
 ) {
-  const { leagueEdition, access, members, total, otherUserIds } =
+  const { leagueEdition, access, members, total, otherUserIds, playersCount } =
     await fetchCandidatesPage(leagueEditionId, leagueTeamId, query, actor, {
       allowInactive: true,
     });
@@ -141,11 +185,21 @@ async function listCandidates(
     mapAdminCandidate(m, leagueEdition, otherUserIds),
   );
   const decision = evaluateRosterEdit(access, leagueEdition);
+  const rosterFull = !evaluateRosterPlayerLimit({
+    currentPlayers: playersCount,
+    addingPlayers: 1,
+    maxPlayersPerTeam: leagueEdition.maxPlayersPerTeam,
+  }).allowed;
   return {
     items,
     total,
     page: query.page,
     pageSize: query.pageSize,
+    playersCount,
+    minPlayersPerTeam: leagueEdition.minPlayersPerTeam,
+    maxPlayersPerTeam: leagueEdition.maxPlayersPerTeam,
+    issues: buildTeamRosterIssues(playersCount, leagueEdition.minPlayersPerTeam),
+    addPlayersLock: buildRosterCapacityLock(rosterFull),
     rosterLock: buildDenialLock(decision.allowed ? null : decision.reason),
   };
 }

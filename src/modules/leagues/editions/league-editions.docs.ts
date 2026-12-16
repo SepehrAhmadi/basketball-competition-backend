@@ -70,6 +70,12 @@ export const leagueEditionSchema = z
       .number()
       .nullable()
       .openapi({ example: 2 }),
+    maxTeams: z.number().nullable().openapi({ example: 16 }),
+    registrationMode: z
+      .enum(["OPEN", "APPROVAL_REQUIRED"])
+      .openapi({ example: "OPEN" }),
+    minPlayersPerTeam: z.number().nullable().openapi({ example: 5 }),
+    maxPlayersPerTeam: z.number().nullable().openapi({ example: 12 }),
     ageCategory: z.object({
       id: z.number().openapi({ example: 1 }),
       name: z.string().openapi({ example: "نوجوانان" }),
@@ -80,9 +86,12 @@ export const leagueEditionSchema = z
     }),
     minBirthDate: z.string().nullable().openapi({ example: "1390/10/11" }),
     teamsCount: z.number().openapi({ example: 4 }),
+    remainingSlots: z.number().nullable().openapi({ example: 12 }),
+    isFull: z.boolean().openapi({ example: false }),
     createdAt: z.date().openapi({ example: "2026-01-01T10:00:00.000Z" }),
     updatedAt: z.date().openapi({ example: "2026-01-01T10:00:00.000Z" }),
     can: leagueCanSchema.optional(),
+    registerLock: z.union([advisorySchema, z.null()]).optional(),
   })
   .openapi("LeagueEdition");
 
@@ -134,6 +143,11 @@ export const leagueMemberSchema = z
 const leagueMemberListDataSchema = paginatedResponseSchema(
   leagueMemberSchema,
 ).extend({
+  playersCount: z.number().int(),
+  minPlayersPerTeam: z.number().int().nullable(),
+  maxPlayersPerTeam: z.number().int().nullable(),
+  issues: z.array(advisorySchema),
+  addPlayersLock: z.union([advisorySchema, z.null()]),
   can: leagueTeamCanSchema.optional(),
 });
 
@@ -173,7 +187,13 @@ export const leagueCandidateSchema = leagueMemberSchema
 
 const leagueCandidateListDataSchema = paginatedResponseSchema(
   leagueCandidateSchema,
-);
+).extend({
+  playersCount: z.number().int(),
+  minPlayersPerTeam: z.number().int().nullable(),
+  maxPlayersPerTeam: z.number().int().nullable(),
+  issues: z.array(advisorySchema),
+  addPlayersLock: z.union([advisorySchema, z.null()]),
+});
 
 export const eligibleTeamSchema = z
   .object({

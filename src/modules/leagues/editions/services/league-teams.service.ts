@@ -18,7 +18,7 @@ import type {
   LeagueEditionContext,
   LeagueTeamAccess,
 } from "../lib/league-edition.types.ts";
-import { addHeadCoachToLeagueRoster } from "../lib/league-edition.head-coach-sync.ts";
+import { createOrReactivateLeagueTeamInTx } from "../lib/league-team.writes.ts";
 import {
   evaluateRegister,
   evaluateUnregister,
@@ -26,7 +26,10 @@ import {
   throwDenial,
 } from "../league-editions.policy.ts";
 import { runReadCommittedTransaction } from "../../../../shared/transaction.ts";
-import { lockLeagueTeams } from "../lib/league-edition.locks.ts";
+import {
+  lockLeagueEdition,
+  lockLeagueTeams,
+} from "../lib/league-edition.locks.ts";
 import { paginateSelectedFirst } from "../lib/league-edition.candidates.ts";
 
 /** Registration (and unregistration) is for admins and organization managers only. */
@@ -280,6 +283,13 @@ export async function createOrReactivateLeagueTeam(
 
   assertCanRegister(actor, leagueEdition, team.organizationId);
 
+  if (!actor.isAdmin && leagueEdition.registrationMode === "APPROVAL_REQUIRED") {
+    throw new AppError(
+      409,
+      messages.error.leagueEdition.registrationApprovalRequired,
+    );
+  }
+
   if (team.status !== "ACTIVE" || team.organization.status !== "ACTIVE")
     throw new AppError(400, messages.error.leagueTeam.teamNotActive);
 
@@ -294,37 +304,59 @@ export async function createOrReactivateLeagueTeam(
   if (seasonRoster === 0)
     throw new AppError(400, messages.error.leagueTeam.noSeasonRoster);
 
-  const existing = await prisma.leagueTeam.findUnique({
-    where: { leagueEditionId_teamId: { leagueEditionId, teamId } },
-  });
-  if (existing?.status === "ACTIVE")
-    throw new AppError(409, messages.error.leagueTeam.alreadyRegistered);
-
   try {
-    const row = await prisma.$transaction(async (tx) => {
-      const leagueTeamId = existing
-        ? (
-            await tx.leagueTeam.update({
-              where: { id: existing.id },
-              data: { status: "ACTIVE" },
-            })
-          ).id
-        : (
-            await tx.leagueTeam.create({
-              data: { leagueEditionId, teamId, status: "ACTIVE" },
-            })
-          ).id;
-      await addHeadCoachToLeagueRoster(tx, {
-        leagueTeamId,
+    const { freshContext, row } = await runReadCommittedTransaction(async (tx) => {
+      await lockLeagueEdition(tx, leagueEditionId);
+
+      const [freshEdition, activeTeamsCount] = await Promise.all([
+        tx.leagueEdition.findUnique({
+          where: { id: leagueEditionId },
+          select: {
+            id: true,
+            status: true,
+            rosterDeadline: true,
+            maxTeams: true,
+            registrationMode: true,
+          },
+        }),
+        tx.leagueTeam.count({
+          where: {
+            leagueEditionId,
+            status: "ACTIVE",
+            team: { status: { not: "DELETED" } },
+          },
+        }),
+      ]);
+      if (!freshEdition) {
+        throw new AppError(404, messages.error.leagueEdition.notFound);
+      }
+
+      if (!actor.isAdmin && freshEdition.registrationMode === "APPROVAL_REQUIRED") {
+        throw new AppError(
+          409,
+          messages.error.leagueEdition.registrationApprovalRequired,
+        );
+      }
+
+      const freshCtx: LeagueEditionContext = {
+        ...leagueEdition,
+        status: freshEdition.status,
+        rosterDeadline: freshEdition.rosterDeadline,
+        maxTeams: freshEdition.maxTeams,
+        registrationMode: freshEdition.registrationMode,
+        activeTeamsCount,
+      };
+      assertCanRegister(actor, freshCtx, team.organizationId);
+
+      const createdRow = await createOrReactivateLeagueTeamInTx(tx, {
+        leagueEditionId,
         teamId,
         seasonId: leagueEdition.seasonId,
       });
-      return tx.leagueTeam.findUniqueOrThrow({
-        where: { id: leagueTeamId },
-        include: leagueTeamListInclude,
-      });
+
+      return { freshContext: freshCtx, row: createdRow };
     });
-    return { leagueEdition, team, row };
+    return { leagueEdition: freshContext, team, row };
   } catch (err: any) {
     if (err instanceof AppError) throw err;
     if (err?.code === "P2002")

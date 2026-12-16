@@ -1,11 +1,11 @@
 import { z } from "zod";
-import { registry } from "../../swagger/registry.ts";
+import { registry } from "../../../swagger/registry.ts";
 import {
   errorResponseSchema,
   successResponseSchema,
-} from "../../swagger/helpers.ts";
-import { advisorySchema } from "../../swagger/advisory.docs.ts";
-import { paginatedResponseSchema } from "../../shared/schemas.validation.ts";
+} from "../../../swagger/helpers.ts";
+import { advisorySchema } from "../../../swagger/advisory.docs.ts";
+import { paginatedResponseSchema } from "../../../shared/schemas.validation.ts";
 import {
   createRequestSchema,
   incomingRequestsQuerySchema,

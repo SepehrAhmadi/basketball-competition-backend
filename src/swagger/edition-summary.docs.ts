@@ -23,6 +23,12 @@ export const editionSummarySchema = z
       .openapi({ example: "ONE_ROUND" }),
     defaultQualifiersPerGroup: z.number().nullable().openapi({ example: 2 }),
     rosterDeadline: z.string().nullable().openapi({ example: "1404/05/20" }),
+    maxTeams: z.number().nullable().openapi({ example: 16 }),
+    registrationMode: z
+      .enum(["OPEN", "APPROVAL_REQUIRED"])
+      .openapi({ example: "OPEN" }),
+    minPlayersPerTeam: z.number().nullable().openapi({ example: 5 }),
+    maxPlayersPerTeam: z.number().nullable().openapi({ example: 12 }),
     series: z.object({
       id: z.number().openapi({ example: 1 }),
       name: z.string().openapi({ example: "ستارگان" }),

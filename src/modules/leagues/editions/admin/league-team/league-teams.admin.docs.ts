@@ -27,7 +27,11 @@ import {
 
 const leagueTeamSchema = leagueTeamItemSchema
   .omit({ can: true })
-  .extend({ unregisterLock: z.union([advisorySchema, z.null()]) })
+  .extend({
+    playersCount: z.number().int().openapi({ example: 5 }),
+    issues: z.array(advisorySchema),
+    unregisterLock: z.union([advisorySchema, z.null()]),
+  })
   .openapi("AdminLeagueEditionTeam");
 
 const leagueTeamListDataSchema = paginatedResponseSchema(
@@ -50,6 +54,11 @@ const memberSchema = baseLeagueMemberSchema
   .openapi("AdminLeagueEditionMember");
 
 const memberListDataSchema = paginatedResponseSchema(memberSchema).extend({
+  playersCount: z.number().int(),
+  minPlayersPerTeam: z.number().int().nullable(),
+  maxPlayersPerTeam: z.number().int().nullable(),
+  issues: z.array(advisorySchema),
+  addPlayersLock: z.union([advisorySchema, z.null()]),
   rosterLock: z.union([advisorySchema, z.null()]),
 });
 
@@ -63,6 +72,11 @@ const candidateSchema = baseLeagueCandidateSchema
 
 const candidateListDataSchema = paginatedResponseSchema(candidateSchema).extend(
   {
+    playersCount: z.number().int(),
+    minPlayersPerTeam: z.number().int().nullable(),
+    maxPlayersPerTeam: z.number().int().nullable(),
+    issues: z.array(advisorySchema),
+    addPlayersLock: z.union([advisorySchema, z.null()]),
     rosterLock: z.union([advisorySchema, z.null()]),
   },
 );

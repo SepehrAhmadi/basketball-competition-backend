@@ -23,7 +23,12 @@ import {
   myLeagueTeamConditions,
 } from "../lib/league-edition.my-scope.ts";
 import { aggregateMyEditions } from "../lib/league-edition.my-aggregate.ts";
-import { leagueEditionPolicy, leagueTeamPolicy } from "../league-editions.policy.ts";
+import {
+  evaluateEditionRegisterDecision,
+  leagueEditionPolicy,
+  leagueTeamPolicy,
+} from "../league-editions.policy.ts";
+import { buildDenialLock } from "../lib/league-edition.advisories.ts";
 import { isEditionPubliclyVisible, publicEditionWhere } from "../lib/league-edition.visibility.ts";
 
 export interface PublicLeagueEditionListQuery {
@@ -81,13 +86,23 @@ async function listPublicLeagueEditions(
   ]);
 
   return {
-    items: items.map((row) => ({
-      ...toLeagueEditionResponse(row),
-      can: leagueEditionPolicy(actor, {
+    items: items.map((row) => {
+      const state = {
         status: row.status,
         rosterDeadline: row.rosterDeadline,
-      }),
-    })),
+        maxTeams: row.maxTeams,
+        activeTeamsCount: row._count.teams,
+      };
+      const decision = evaluateEditionRegisterDecision(actor, state);
+      return {
+        ...toLeagueEditionResponse(row),
+        can: leagueEditionPolicy(actor, state),
+        registerLock:
+          actor.userId !== null && (actor.isAdmin || actor.managedOrgIds.size > 0)
+            ? buildDenialLock(decision.allowed ? null : decision.reason)
+            : null,
+      };
+    }),
     total,
     page: query.page,
     pageSize: query.pageSize,
@@ -105,12 +120,20 @@ async function getPublicLeagueEdition(editionId: number, actor: Actor) {
   if (!leagueEdition) throw new AppError(404, messages.error.leagueEdition.notFound);
   if (!isEditionPubliclyVisible(leagueEdition, actor))
     throw new AppError(404, messages.error.leagueEdition.notFound);
+  const state = {
+    status: leagueEdition.status,
+    rosterDeadline: leagueEdition.rosterDeadline,
+    maxTeams: leagueEdition.maxTeams,
+    activeTeamsCount: leagueEdition._count.teams,
+  };
+  const decision = evaluateEditionRegisterDecision(actor, state);
   return {
     ...toLeagueEditionResponse(leagueEdition),
-    can: leagueEditionPolicy(actor, {
-      status: leagueEdition.status,
-      rosterDeadline: leagueEdition.rosterDeadline,
-    }),
+    can: leagueEditionPolicy(actor, state),
+    registerLock:
+      actor.userId !== null && (actor.isAdmin || actor.managedOrgIds.size > 0)
+        ? buildDenialLock(decision.allowed ? null : decision.reason)
+        : null,
   };
 }
 

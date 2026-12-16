@@ -118,15 +118,19 @@ export function mapPublicCandidate(
   leagueEdition: LeagueEditionContext,
   access: LeagueTeamAccess,
   otherUserIds: Set<number>,
+  options?: { rosterFull?: boolean },
 ) {
   const base = evaluateCandidateBase(m, leagueEdition, otherUserIds);
   const decision = rosterRowPolicy(access, leagueEdition, {
     teamSeasonMemberId: m.id,
     isHeadCoach: m.isHeadCoach,
   });
+  const blockedByCapacity =
+    Boolean(options?.rosterFull) && !base.selected && m.role === "PLAYER";
   return toPublicCandidateItem(m, {
     ...base,
-    canToggle: decision.canToggle && (base.selected || base.eligible),
+    canToggle:
+      decision.canToggle && !blockedByCapacity && (base.selected || base.eligible),
     toggleLock: buildToggleLock(decision.lockReason),
   });
 }
