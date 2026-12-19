@@ -1,5 +1,9 @@
 export const messages = {
   error: {
+    common: {
+      tooManyRequests:
+        "تعداد درخواست‌های شما بیش از حد مجاز است. لطفاً کمی بعد دوباره تلاش کنید",
+    },
     auth: {
       phoneOrEmailInUse: "شماره تلفن یا ایمیل قبلاً استفاده شده است",
       phoneInUse: "این شماره تلفن قبلاً ثبت شده است",

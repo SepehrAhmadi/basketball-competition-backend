@@ -3,6 +3,7 @@ import validate from "../../middleware/validate.ts";
 import verifyJWT from "../../middleware/auth/verifyJWT.middleware.ts";
 import { attachActor } from "../../middleware/auth/attachActor.middleware.ts";
 import createUploader from "../../middleware/upload/createUploader.ts";
+import { writeActionLimiter } from "../../middleware/rateLimit.middleware.ts";
 import uploadConfig from "../../config/upload.config.ts";
 import teamsValidation from "./teams.validation.ts";
 import teamsController from "./teams.controller.ts";
@@ -46,6 +47,7 @@ router.get(
 router.post(
   "/",
   verifyJWT,
+  writeActionLimiter,
   attachActor,
   teamLogoUploader.single("logo"),
   validate(teamsValidation.createTeamSchema),
@@ -55,6 +57,7 @@ router.post(
 router.put(
   "/:teamId",
   verifyJWT,
+  writeActionLimiter,
   attachActor,
   validate(teamsValidation.teamIdParamSchema, "params"),
   teamLogoUploader.single("logo"),
@@ -73,6 +76,7 @@ router.delete(
 router.put(
   "/:teamId/logo",
   verifyJWT,
+  writeActionLimiter,
   attachActor,
   validate(teamsValidation.teamIdParamSchema, "params"),
   teamLogoUploader.single("logo"),
