@@ -131,6 +131,7 @@ export const envSchema = z
     LOG_DASHBOARD_PASS: z.string().optional(),
 
     TRUST_PROXY: z.string().optional(),
+    JOBS_ENABLED: optionalBooleanString,
     RATE_LIMIT_ENABLED: optionalBooleanString,
     RATE_LIMIT_GLOBAL_WINDOW_MS: optionalPositiveIntString,
     RATE_LIMIT_GLOBAL_MAX: optionalPositiveIntString,
