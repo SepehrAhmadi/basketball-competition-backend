@@ -1,9 +1,6 @@
 import prisma from "../../../../config/db.config.ts";
-import { createModuleLogger } from "../../../../logger/logger.ts";
 import type { Prisma } from "../../../../prisma/generated/prisma/client.ts";
 import { tehranDayStart } from "../../../../utils/date.util.ts";
-
-const lifecycleLogger = createModuleLogger("membership-request-lifecycle");
 
 export function buildStalePendingWhere(
   now: Date = new Date(),
@@ -31,25 +28,4 @@ export async function expireStaleMembershipRequests(
     data: { status: "EXPIRED", pendingKey: null },
   });
   return result.count;
-}
-
-let lifecycleJobRunning = false;
-
-export function startMembershipRequestLifecycleJob(intervalMs: number): void {
-  const tick = () => {
-    if (lifecycleJobRunning) return;
-    lifecycleJobRunning = true;
-    expireStaleMembershipRequests()
-      .catch((err) => {
-        lifecycleLogger.error(
-          { err },
-          "Membership request lifecycle job tick failed",
-        );
-      })
-      .finally(() => {
-        lifecycleJobRunning = false;
-      });
-  };
-  tick();
-  setInterval(tick, intervalMs).unref?.();
 }

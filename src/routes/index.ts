@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { heavyReadLimiter } from "../middleware/rateLimit.middleware.ts";
 import authRoutes from "../modules/people/auth/auth.routes.ts";
 import userRoutes from "../modules/people/user/user.routes.ts";
 import adminUsersRoutes from "../modules/people/user/admin/users.admin.routes.ts";
@@ -87,13 +88,13 @@ router.use("/admin/league-registration-requests", leagueRegistrationRequestsAdmi
 router.use("/notifications", notificationsRoutes);
 router.use("/admin/notifications", notificationsAdminRoutes);
 router.use("/requests", requestsRoutes);
-router.use("/home", homeRoutes);
-router.use("/directory", directoryRoutes);
+router.use("/home", heavyReadLimiter, homeRoutes);
+router.use("/directory", heavyReadLimiter, directoryRoutes);
 router.use("/games", gamesScheduleRoutes);
 router.use("/public/organizations", organizationsPublicRoutes);
 router.use("/public/teams", teamsPublicRoutes);
 router.use("/public/users", usersPublicRoutes);
-router.use("/reports", reportsRoutes);
+router.use("/reports", heavyReadLimiter, reportsRoutes);
 router.use("/admin/reports", reportsAdminRoutes);
 
 export default router;

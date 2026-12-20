@@ -3,6 +3,7 @@ import validate from "../../../../middleware/validate.ts";
 import verifyJWT from "../../../../middleware/auth/verifyJWT.middleware.ts";
 import verifyAdminLevel from "../../../../middleware/auth/verifyAdminLevel.middleware.ts";
 import verifyPermission from "../../../../middleware/auth/verifyPermission.middleware.ts";
+import { liveScoresheetLimiter } from "../../../../middleware/rateLimit.middleware.ts";
 import playerStatsAdminValidation from "./player-stats.admin.validation.ts";
 import playerStatsAdminController from "./player-stats.admin.controller.ts";
 
@@ -10,6 +11,7 @@ const router = Router({ mergeParams: true });
 
 router.use(verifyJWT);
 router.use(verifyAdminLevel("ADMIN", "SUPER_ADMIN"));
+router.use(liveScoresheetLimiter);
 
 router.get(
   "/",

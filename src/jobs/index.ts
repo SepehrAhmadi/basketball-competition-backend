@@ -1,0 +1,64 @@
+import { createModuleLogger } from "../logger/logger.ts";
+import {
+  advanceExpiredRegistrations,
+  processPreDeadlineRosterReminders,
+} from "../modules/leagues/editions/lib/league-edition.lifecycle.ts";
+import { expireStaleLeagueRegistrationRequests } from "../modules/requests/league-registration/lib/league-registration-request.lifecycle.ts";
+import { expireStaleMembershipRequests } from "../modules/requests/membership/lib/membership-request.lifecycle.ts";
+import { JobScheduler } from "./jobScheduler.ts";
+
+const jobsLogger = createModuleLogger("jobs");
+
+const LEAGUE_LIFECYCLE_INTERVAL_MS = 90 * 1000;
+const REQUEST_LIFECYCLE_INTERVAL_MS = 5 * 60 * 1000;
+
+// Lifecycle (single description lives in league-edition.lifecycle.ts): REGISTRATION
+// always carries a today-or-future deadline; once it passes, the job below
+// promotes to ACTIVE when requirements hold (≥2 teams, each with ≥1 player).
+// Reads never write. Status changes follow the leagues.update permission and
+// the game and team rules.
+const scheduler = new JobScheduler([
+  {
+    name: "league-edition.pre-deadline-reminders",
+    intervalMs: LEAGUE_LIFECYCLE_INTERVAL_MS,
+    initialDelayMs: 2_000,
+    run: () => processPreDeadlineRosterReminders(),
+  },
+  {
+    name: "league-edition.advance-expired-registrations",
+    intervalMs: LEAGUE_LIFECYCLE_INTERVAL_MS,
+    initialDelayMs: 5_000,
+    run: () => advanceExpiredRegistrations(),
+  },
+  {
+    name: "membership-request.expire-stale",
+    intervalMs: REQUEST_LIFECYCLE_INTERVAL_MS,
+    initialDelayMs: 10_000,
+    run: () => expireStaleMembershipRequests(),
+  },
+  {
+    name: "league-registration-request.expire-stale",
+    intervalMs: REQUEST_LIFECYCLE_INTERVAL_MS,
+    initialDelayMs: 15_000,
+    run: () => expireStaleLeagueRegistrationRequests(),
+  },
+]);
+
+export function areBackgroundJobsEnabled(
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  return env.JOBS_ENABLED?.trim().toLowerCase() !== "false";
+}
+
+export function startBackgroundJobs(): void {
+  if (!areBackgroundJobsEnabled()) {
+    jobsLogger.info("Background jobs are disabled via JOBS_ENABLED=false");
+    return;
+  }
+
+  scheduler.start();
+}
+
+export async function stopBackgroundJobs(): Promise<void> {
+  await scheduler.stop();
+}

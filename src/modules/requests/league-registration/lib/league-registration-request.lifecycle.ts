@@ -1,11 +1,8 @@
 import prisma from "../../../../config/db.config.ts";
-import { createModuleLogger } from "../../../../logger/logger.ts";
 import type { Prisma } from "../../../../prisma/generated/prisma/client.ts";
 import { tehranDayStart } from "../../../../utils/date.util.ts";
 import { notifyUserEvent } from "../../../notifications/lib/notification.dispatcher.ts";
 import { getOrganizationManagerUserIds } from "../../../notifications/lib/notification.recipients.ts";
-
-const lifecycleLogger = createModuleLogger("league-registration-request-lifecycle");
 
 export function buildStalePendingRegistrationWhere(
   now: Date = new Date(),
@@ -82,27 +79,4 @@ export async function expireStaleLeagueRegistrationRequests(
   }
 
   return updated.count;
-}
-
-let lifecycleJobRunning = false;
-
-export function startLeagueRegistrationRequestLifecycleJob(
-  intervalMs: number,
-): void {
-  const tick = () => {
-    if (lifecycleJobRunning) return;
-    lifecycleJobRunning = true;
-    expireStaleLeagueRegistrationRequests()
-      .catch((err) => {
-        lifecycleLogger.error(
-          { err },
-          "League registration request lifecycle job tick failed",
-        );
-      })
-      .finally(() => {
-        lifecycleJobRunning = false;
-      });
-  };
-  tick();
-  setInterval(tick, intervalMs).unref?.();
 }

@@ -3,6 +3,7 @@ import validate from "../../../middleware/validate.ts";
 import verifyJWT from "../../../middleware/auth/verifyJWT.middleware.ts";
 import { attachActor } from "../../../middleware/auth/attachActor.middleware.ts";
 import createUploader from "../../../middleware/upload/createUploader.ts";
+import { writeActionLimiter } from "../../../middleware/rateLimit.middleware.ts";
 import uploadConfig from "../../../config/upload.config.ts";
 import userValidation from "./user.validation.ts";
 import userController from "./user.controller.ts";
@@ -34,6 +35,7 @@ router.patch(
 
 router.post(
   "/me/avatar",
+  writeActionLimiter,
   avatarUpload.single("file"),
   userController.uploadAvatar,
 );
@@ -41,6 +43,7 @@ router.delete("/me/avatar", userController.removeAvatar);
 
 router.patch(
   "/me/password",
+  writeActionLimiter,
   validate(userValidation.changePasswordSchema),
   userController.changePassword,
 );

@@ -1,8 +1,5 @@
 import prisma from "../../../../config/db.config.ts";
-import { createModuleLogger } from "../../../../logger/logger.ts";
 import { tehranDayStart } from "../../../../utils/date.util.ts";
-
-const lifecycleLogger = createModuleLogger("league-lifecycle");
 import {
   effectiveMinPlayersPerTeam,
   evaluateActiveRequirements,
@@ -433,28 +430,4 @@ export async function advanceLeagueEditionIfExpired(
       data: { status: "EXPIRED", pendingKey: null },
     });
   }
-}
-
-let lifecycleJobRunning = false;
-
-export function startLeagueEditionLifecycleJob(intervalMs: number): void {
-  const tick = () => {
-    if (lifecycleJobRunning) return;
-    lifecycleJobRunning = true;
-    Promise.all([
-      processPreDeadlineRosterReminders(),
-      advanceExpiredRegistrations(),
-    ])
-      .catch((err) => {
-        lifecycleLogger.error(
-          { err },
-          "League edition lifecycle job tick failed",
-        );
-      })
-      .finally(() => {
-        lifecycleJobRunning = false;
-      });
-  };
-  tick();
-  setInterval(tick, intervalMs).unref?.();
 }

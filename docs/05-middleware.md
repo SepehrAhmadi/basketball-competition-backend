@@ -3,6 +3,8 @@
 | Middleware | Responsibility | Location |
 |---|---|---|
 | `credentials` | Sets `Access-Control-Allow-Credentials` for listed origins | `src/middleware/credentials.ts` |
+| `helmet` | Sets HTTP security headers (`cross-origin` CORP for `/uploads`, prod-only HSTS, relaxed inline CSP for `/docs` & `/dev/logs`) | `src/middleware/helmet.middleware.ts` |
+| `rateLimit` | Tiered `express-rate-limit` presets (`globalApi`, `authStrict`, `authIp`, `authRegister`, `authRefresh`, `logDashboard`, `heavyRead`, `writeAction`, `liveScoresheet`) returning Persian `AppError(429)` | `src/middleware/rateLimit.middleware.ts` |
 | `verifyJWT` | Verifies Bearer token, attaches `userId/roles/adminLevel/permissions`; skips `/uploads` paths | `src/middleware/auth/verifyJWT.middleware.ts` |
 | `optionalJWT` | Non-failing variant for public reads; missing/invalid token → guest | `src/middleware/auth/optionalJWT.middleware.ts` |
 | `attachActor` / `optionalActor` | Builds `req.actor` once per request via `loadActor()`; protected vs public variant | `src/middleware/auth/attachActor.middleware.ts` |
@@ -22,3 +24,4 @@ Notes:
 - Record-level ownership is enforced by domain policies (`*.policy.ts` + `assertAllowed`), not by middleware — there is no `verifyOrgAccess`/`verifyTeamAccess` middleware in this codebase.
 - `httpLogger` sets `X-Request-Id` on every response and ignores `/uploads`, `/docs`, `/dev/logs`, and `/favicon.ico` in auto-logging (see `docs/10-logging.md`).
 - `optionalJWT` + `optionalActor` are used by public league routes (`GET /league-editions*` and `GET /league-series/:seriesId`); logged-in callers additionally get `can` flags.
+- `app.set("trust proxy", rateLimitConfig.trustProxy)` is configured in `src/app.ts` via `TRUST_PROXY` (`false` locally, `1` behind Nginx). Rate limiters sit after `cors` + `httpLogger` so `429` responses retain CORS headers and `X-Request-Id` logs, and static `/uploads` stays excluded.

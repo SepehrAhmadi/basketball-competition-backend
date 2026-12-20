@@ -2,6 +2,7 @@ import { Router } from "express";
 import validate from "../../../middleware/validate.ts";
 import verifyJWT from "../../../middleware/auth/verifyJWT.middleware.ts";
 import { attachActor } from "../../../middleware/auth/attachActor.middleware.ts";
+import { writeActionLimiter } from "../../../middleware/rateLimit.middleware.ts";
 import validation from "./league-registration-requests.validation.ts";
 import controller from "./league-registration-requests.controller.ts";
 
@@ -12,6 +13,7 @@ editionRegistrationRequestsRouter.use(attachActor);
 
 editionRegistrationRequestsRouter.post(
   "/",
+  writeActionLimiter,
   validate(validation.editionIdParamSchema, "params"),
   validate(validation.createLeagueRegistrationRequestSchema),
   controller.create,
@@ -25,6 +27,7 @@ editionRegistrationRequestsRouter.get(
 
 editionRegistrationRequestsRouter.post(
   "/:requestId/cancel",
+  writeActionLimiter,
   validate(validation.editionRegistrationRequestParamSchema, "params"),
   controller.cancel,
 );
@@ -36,6 +39,7 @@ directRegistrationRequestsRouter.use(attachActor);
 
 directRegistrationRequestsRouter.post(
   "/:requestId/cancel",
+  writeActionLimiter,
   validate(validation.registrationRequestIdParamSchema, "params"),
   controller.cancel,
 );

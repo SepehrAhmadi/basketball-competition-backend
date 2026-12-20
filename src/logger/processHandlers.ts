@@ -2,6 +2,7 @@ import type http from "node:http";
 import logger from "./logger.ts";
 import prisma from "../config/db.config.ts";
 import { closeSocket } from "../realtime/socket.server.ts";
+import { stopBackgroundJobs } from "../jobs/index.ts";
 
 let registered = false;
 
@@ -24,10 +25,12 @@ export function registerProcessHandlers(server: http.Server): void {
     forceTimer.unref?.();
 
     try {
+      const stopJobsPromise = stopBackgroundJobs();
       await closeSocket();
       await new Promise<void>((resolve) => {
         server.close(() => resolve());
       });
+      await stopJobsPromise;
       await prisma.$disconnect();
     } catch (err) {
       logger.error({ err, signal }, "Error during graceful shutdown");
