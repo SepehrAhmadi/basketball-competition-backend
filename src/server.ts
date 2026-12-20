@@ -1,5 +1,6 @@
 import "./swagger/zod-extend.ts";
 import "dotenv/config";
+import "./config/env.config.ts";
 import http from "node:http";
 import app from "./app.ts";
 import logger from "./logger/logger.ts";
