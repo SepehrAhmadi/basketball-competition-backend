@@ -15,6 +15,7 @@ import {
   logDashboardLimiter,
 } from "./middleware/rateLimit.middleware.ts";
 import logDashboardRoutes from "./logger/dashboard/dashboard.routes.ts";
+import healthRoutes from "./routes/health.routes.ts";
 import routes from "./routes/index.ts";
 import { openApiDocument } from "./swagger/swagger.ts";
 
@@ -46,6 +47,8 @@ if (process.env.NODE_ENV !== "production") {
 }
 
 app.use(httpLogger);
+
+app.use("/health", healthRoutes);
 
 app.use("/dev/logs", logDashboardLimiter, logDashboardRoutes);
 
