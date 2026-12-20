@@ -3,6 +3,7 @@ import validate from "../../middleware/validate.ts";
 import verifyJWT from "../../middleware/auth/verifyJWT.middleware.ts";
 import { attachActor } from "../../middleware/auth/attachActor.middleware.ts";
 import createUploader from "../../middleware/upload/createUploader.ts";
+import { writeActionLimiter } from "../../middleware/rateLimit.middleware.ts";
 import uploadConfig from "../../config/upload.config.ts";
 import { idParamSchema } from "../../shared/schemas.validation.ts";
 import organizationsValidation from "./organizations.validation.ts";
@@ -34,6 +35,7 @@ router.get(
 router.post(
   "/",
   verifyJWT,
+  writeActionLimiter,
   attachActor,
   organizationLogoUploader.single("logo"),
   validate(organizationsValidation.createOrganizationSchema),
@@ -43,6 +45,7 @@ router.post(
 router.put(
   "/:id",
   verifyJWT,
+  writeActionLimiter,
   attachActor,
   validate(idParamSchema, "params"),
   organizationLogoUploader.single("logo"),

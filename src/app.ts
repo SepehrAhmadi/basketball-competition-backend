@@ -6,9 +6,16 @@ import { fileURLToPath } from "url";
 import swaggerUi from "swagger-ui-express";
 import errorHandler from "./middleware/errorHandler.ts";
 import corsOptions from "./config/corsOptions.ts";
+import { rateLimitConfig } from "./config/rateLimit.config.ts";
 import credentials from "./middleware/credentials.ts";
+import helmetMiddleware from "./middleware/helmet.middleware.ts";
 import httpLogger from "./middleware/httpLogger.middleware.ts";
+import {
+  globalApiLimiter,
+  logDashboardLimiter,
+} from "./middleware/rateLimit.middleware.ts";
 import logDashboardRoutes from "./logger/dashboard/dashboard.routes.ts";
+import healthRoutes from "./routes/health.routes.ts";
 import routes from "./routes/index.ts";
 import { openApiDocument } from "./swagger/swagger.ts";
 
@@ -17,6 +24,9 @@ const __dirname = path.dirname(__filename);
 
 const app = express();
 
+app.set("trust proxy", rateLimitConfig.trustProxy);
+
+app.use(helmetMiddleware);
 app.use(credentials);
 app.use(cors(corsOptions));
 app.use(express.urlencoded({ extended: false }));
@@ -38,9 +48,11 @@ if (process.env.NODE_ENV !== "production") {
 
 app.use(httpLogger);
 
-app.use("/dev/logs", logDashboardRoutes);
+app.use("/health", healthRoutes);
 
-app.use("/api/v1", routes);
+app.use("/dev/logs", logDashboardLimiter, logDashboardRoutes);
+
+app.use("/api/v1", globalApiLimiter, routes);
 
 app.use(errorHandler); // must stay last
 

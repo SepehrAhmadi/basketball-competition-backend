@@ -6,6 +6,7 @@ import verifyPermission from "../../../../middleware/auth/verifyPermission.middl
 import leagueSeriesAdminValidation from "./league-series.admin.validation.ts";
 import leagueSeriesAdminController from "./league-series.admin.controller.ts";
 import createUploader from "../../../../middleware/upload/createUploader.ts";
+import { writeActionLimiter } from "../../../../middleware/rateLimit.middleware.ts";
 import uploadConfig from "../../../../config/upload.config.ts";
 import { seriesIdParamSchema } from "../league-series.validation.ts";
 
@@ -36,6 +37,7 @@ const seriesLogoUploader = createUploader({
 router.post(
   "/",
   verifyPermission("league-series.create"),
+  writeActionLimiter,
   seriesLogoUploader.single("logo"),
   validate(leagueSeriesAdminValidation.createLeagueSeriesSchema),
   leagueSeriesAdminController.create,
@@ -44,6 +46,7 @@ router.post(
 router.put(
   "/:seriesId",
   verifyPermission("league-series.update"),
+  writeActionLimiter,
   validate(seriesIdParamSchema, "params"),
   seriesLogoUploader.single("logo"),
   validate(leagueSeriesAdminValidation.updateLeagueSeriesSchema),
