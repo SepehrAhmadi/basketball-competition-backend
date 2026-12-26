@@ -3,6 +3,7 @@ import authService from "./auth.service.ts";
 import { messages } from "../../../language/message.ts";
 import apiResponse from "../../../utils/apiResponse.ts";
 import { disconnectUserSockets } from "../../../realtime/socket.server.ts";
+import { notifyUserEvent } from "../../notifications/lib/notification.dispatcher.ts";
 import {
   getClearRefreshCookieOptions,
   getRefreshCookieOptions,
@@ -48,6 +49,83 @@ async function adminLogin(req: Request, res: Response, next: NextFunction) {
       accessToken,
       user: { id: user.id, fullName: user.fullName, roles, adminLevel, permissions },
     });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function requestOtp(req: Request, res: Response, next: NextFunction) {
+  try {
+    const data = await authService.requestOtp(
+      req.validatedBody ?? req.body,
+      getClientMeta(req),
+    );
+    return apiResponse.sendResponse(res, 200, messages.success.auth.otpSent, data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function verifyOtp(req: Request, res: Response, next: NextFunction) {
+  try {
+    const data = await authService.verifyOtp(
+      req.validatedBody ?? req.body,
+      getClientMeta(req),
+    );
+    return apiResponse.sendResponse(res, 200, messages.success.auth.otpVerified, data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function loginWithOtp(req: Request, res: Response, next: NextFunction) {
+  try {
+    const { user, roles, adminLevel, permissions, accessToken, refreshToken } =
+      await authService.loginWithOtp(
+        req.validatedBody ?? req.body,
+        getClientMeta(req),
+      );
+    res.cookie(REFRESH_COOKIE_NAME, refreshToken, getRefreshCookieOptions());
+    return apiResponse.sendResponse(res, 200, messages.success.auth.loginSuccessful, {
+      accessToken,
+      user: { id: user.id, fullName: user.fullName, roles, adminLevel, permissions },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function adminLoginWithOtp(req: Request, res: Response, next: NextFunction) {
+  try {
+    const { user, roles, adminLevel, permissions, accessToken, refreshToken } =
+      await authService.adminLoginWithOtp(
+        req.validatedBody ?? req.body,
+        getClientMeta(req),
+      );
+    res.cookie(REFRESH_COOKIE_NAME, refreshToken, getRefreshCookieOptions());
+    return apiResponse.sendResponse(res, 200, messages.success.auth.loginSuccessful, {
+      accessToken,
+      user: { id: user.id, fullName: user.fullName, roles, adminLevel, permissions },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function resetPassword(req: Request, res: Response, next: NextFunction) {
+  try {
+    const { userId } = await authService.resetPassword(
+      req.validatedBody ?? req.body,
+    );
+    await notifyUserEvent("user.password_reset", {
+      recipientUserIds: [userId],
+      actorUserId: userId,
+      entityId: userId,
+      params: {},
+    });
+    await disconnectUserSockets(userId);
+    res.clearCookie(REFRESH_COOKIE_NAME, getClearRefreshCookieOptions());
+    return apiResponse.sendResponse(res, 200, messages.success.auth.passwordReset);
   } catch (err) {
     next(err);
   }
@@ -141,6 +219,11 @@ export default {
   register,
   login,
   adminLogin,
+  requestOtp,
+  verifyOtp,
+  loginWithOtp,
+  adminLoginWithOtp,
+  resetPassword,
   refreshToken,
   logout,
   logoutAll,

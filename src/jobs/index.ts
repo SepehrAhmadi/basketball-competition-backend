@@ -6,6 +6,7 @@ import {
 import { expireStaleLeagueRegistrationRequests } from "../modules/requests/league-registration/lib/league-registration-request.lifecycle.ts";
 import { expireStaleMembershipRequests } from "../modules/requests/membership/lib/membership-request.lifecycle.ts";
 import { cleanupExpiredSessions } from "../modules/people/auth/lib/auth.session.ts";
+import { cleanupExpiredOtpCodes } from "../modules/people/auth/lib/auth.otp.ts";
 import { JobScheduler } from "./jobScheduler.ts";
 
 const jobsLogger = createModuleLogger("jobs");
@@ -49,6 +50,12 @@ const scheduler = new JobScheduler([
     intervalMs: SESSION_CLEANUP_INTERVAL_MS,
     initialDelayMs: 60_000,
     run: () => cleanupExpiredSessions(),
+  },
+  {
+    name: "otp-code.cleanup-expired",
+    intervalMs: SESSION_CLEANUP_INTERVAL_MS,
+    initialDelayMs: 90_000,
+    run: () => cleanupExpiredOtpCodes(),
   },
 ]);
 
