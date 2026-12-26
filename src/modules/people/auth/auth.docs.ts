@@ -8,6 +8,7 @@ import {
 import {
   registerSchema,
   loginSchema,
+  sessionIdParamSchema,
 } from "./auth.validation.ts";
 
 // ---- response models ----
@@ -42,8 +43,37 @@ const loginDataSchema = z.object({
   user: userInfoSchema,
 });
 
+const sessionItemSchema = z
+  .object({
+    id: z.number().openapi({ example: 12 }),
+    deviceLabel: z.string().openapi({ example: "Chrome روی Windows" }),
+    userAgent: z.string().nullable().openapi({ example: "Mozilla/5.0 ..." }),
+    ipAddress: z.string().nullable().openapi({ example: "127.0.0.1" }),
+    createdAt: z.string().datetime(),
+    lastUsedAt: z.string().datetime(),
+    expiresAt: z.string().datetime(),
+    isCurrent: z.boolean().openapi({ example: true }),
+  })
+  .openapi("UserSessionItem");
+
+const sessionsListDataSchema = z.object({
+  items: z.array(sessionItemSchema),
+});
+
+const logoutAllDataSchema = z.object({
+  revokedCount: z.number().openapi({ example: 3 }),
+});
+
+const revokeSessionDataSchema = z.object({
+  revokedCurrent: z.boolean().openapi({ example: false }),
+});
+
 const unauthorizedError = errorResponseSchema(401, "Unauthorized");
 const forbiddenError = errorResponseSchema(403, "Forbidden");
+const notFoundSessionError = errorResponseSchema(
+  404,
+  messages.error.auth.sessionNotFound,
+);
 
 // ---- path registrations ----
 registry.registerPath({
@@ -194,7 +224,7 @@ registry.registerPath({
   tags: ["Auth"],
   summary: "Refresh the access token",
   description:
-    "Uses the httpOnly refresh-token cookie (`jwt`) set at login. No request body.",
+    "Uses the httpOnly refresh-token cookie (`jwt`) set at login. Rotates the refresh token cookie (with a 15-second multi-tab grace window) and returns a new access token.",
   security: [],
   request: {},
   responses: {
@@ -237,9 +267,9 @@ registry.registerPath({
   method: "post",
   path: "/auth/logout",
   tags: ["Auth"],
-  summary: "Log out",
+  summary: "Log out current device",
   description:
-    "Invalidates the stored refresh token and clears the httpOnly cookie.",
+    "Revokes the current session matching the httpOnly refresh-token cookie and clears the cookie without affecting other active devices.",
   security: [],
   request: {},
   responses: {
@@ -251,6 +281,98 @@ registry.registerPath({
             messageExample: messages.success.auth.loggedOut,
           }),
         },
+      },
+    },
+  },
+});
+
+registry.registerPath({
+  method: "post",
+  path: "/auth/logout-all",
+  tags: ["Auth"],
+  summary: "Log out from all devices",
+  description:
+    "Revokes all active sessions for the authenticated user, disconnects active sockets, and clears the current session cookie.",
+  request: {},
+  responses: {
+    "200": {
+      description: "Logged out from all devices",
+      content: {
+        "application/json": {
+          schema: successResponseSchema(logoutAllDataSchema, {
+            messageExample: messages.success.auth.loggedOutAll,
+          }),
+        },
+      },
+    },
+    "401": {
+      description: "Missing or invalid access token",
+      content: {
+        "application/json": { schema: unauthorizedError },
+      },
+    },
+  },
+});
+
+registry.registerPath({
+  method: "get",
+  path: "/auth/sessions",
+  tags: ["Auth"],
+  summary: "List active sessions",
+  description:
+    "Returns all active, non-expired sessions for the authenticated user ordered by most recent activity.",
+  request: {},
+  responses: {
+    "200": {
+      description: "Active sessions fetched",
+      content: {
+        "application/json": {
+          schema: successResponseSchema(sessionsListDataSchema, {
+            messageExample: messages.success.auth.sessionsFetched,
+          }),
+        },
+      },
+    },
+    "401": {
+      description: "Missing or invalid access token",
+      content: {
+        "application/json": { schema: unauthorizedError },
+      },
+    },
+  },
+});
+
+registry.registerPath({
+  method: "delete",
+  path: "/auth/sessions/{sessionId}",
+  tags: ["Auth"],
+  summary: "Revoke a specific active session",
+  description:
+    "Revokes a single active session belonging to the authenticated user. Clears the refresh cookie if the current session was revoked.",
+  request: {
+    params: sessionIdParamSchema,
+  },
+  responses: {
+    "200": {
+      description: "Session revoked",
+      content: {
+        "application/json": {
+          schema: successResponseSchema(revokeSessionDataSchema, {
+            messageExample: messages.success.auth.sessionRevoked,
+          }),
+        },
+      },
+    },
+    "401": {
+      description: "Missing or invalid access token",
+      content: {
+        "application/json": { schema: unauthorizedError },
+      },
+    },
+    "404": {
+      description: "Active session not found",
+      content: {
+        "application/json": { schema: notFoundSessionError },
       },
     },
   },

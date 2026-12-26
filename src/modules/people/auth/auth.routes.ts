@@ -6,6 +6,7 @@ import {
   authRefreshLimiter,
   authRegisterLimiter,
   authStrictLimiter,
+  writeActionLimiter,
 } from "../../../middleware/rateLimit.middleware.ts";
 import authValidation from "./auth.validation.ts";
 import authController from "./auth.controller.ts";
@@ -40,6 +41,24 @@ router.post(
 router.post(
   "/logout",
   authController.logout
+);
+router.post(
+  "/logout-all",
+  verifyJWT,
+  writeActionLimiter,
+  authController.logoutAll
+);
+router.get(
+  "/sessions",
+  verifyJWT,
+  authController.listSessions
+);
+router.delete(
+  "/sessions/:sessionId",
+  verifyJWT,
+  writeActionLimiter,
+  validate(authValidation.sessionIdParamSchema, "params"),
+  authController.revokeSession
 );
 router.delete(
   "/account",

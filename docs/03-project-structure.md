@@ -2,12 +2,14 @@
 
 ```
 src/
-├── app.ts                  # middleware order, static, /docs, /api/v1, errorHandler last
-├── server.ts               # dotenv + zod-extend preload, listen
-├── config/                 # db, cors, origins, upload limits
+├── app.ts                  # middleware order, trust proxy, helmet, static, /docs, /health, /api/v1, errorHandler last
+├── server.ts               # env validation + dotenv + zod-extend preload, listen, background jobs
+├── config/                 # db, env, cors, origins, logger, rateLimit, upload limits
+├── jobs/                   # JobScheduler + registered lifecycle jobs (JOBS_ENABLED toggle)
+├── logger/                 # Pino logger, processHandlers (graceful shutdown), /dev/logs dashboard
 ├── realtime/               # Socket.IO server & rooms (live scoresheet, notifications)
-├── routes/index.ts         # mounts all module routers under /api/v1
-├── middleware/             # see 05-middleware.md (auth/*, validate, errorHandler, upload/*)
+├── routes/                 # index.ts (/api/v1 module routers) + health.routes.ts (/health)
+├── middleware/             # see 05-middleware.md (auth/*, helmet, rateLimit, validate, errorHandler, upload/*, security.test.ts)
 ├── authz/                  # Actor loader types + assertAllowed (see 09-authorization.md)
 ├── utils/                  # see 06-utilities.md
 ├── shared/                 # PERMISSION_CATALOG, shared Zod schemas (id/editionId/pagination/search), Advisory, transaction.ts
@@ -48,7 +50,7 @@ src/
 ```
 
 - `src/` — all runtime code; `rootDir: ./src`, ESM with `.ts` import suffixes.
-- `src/config/` — DB adapter, CORS, upload limits.
+- `src/config/` — DB adapter, Zod env validation, CORS, Pino logger, rate limits, upload limits.
 - `src/middleware/` — cross-cutting request handlers; details in `05-middleware.md`.
 - `src/utils/` + `src/shared/` — plain helpers; details in `06-utilities.md` (`shared/advisory.ts` holds the `Advisory` contract).
 - `src/modules/` — domain folders; details in `modules/*.md`.

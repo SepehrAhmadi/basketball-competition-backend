@@ -43,4 +43,8 @@ export const loginSchema = z.object({
     .openapi({ format: "password", example: "secret123" }),
 });
 
-export default { registerSchema, loginSchema };
+export const sessionIdParamSchema = z.object({
+  sessionId: z.coerce.number().int().positive().openapi({ example: 1 }),
+});
+
+export default { registerSchema, loginSchema, sessionIdParamSchema };

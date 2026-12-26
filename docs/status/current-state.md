@@ -39,6 +39,11 @@
 | games/schedule | ✅ Done (`GET /games/schedule` & `GET /games/my` public & personal schedules/results) | Out of scope |
 | public profiles (`public/*`) | ✅ Done (`/public/organizations`, `/public/teams`, `/public/users` profiles, scoped stats, career, rosters, recent results) | Out of scope |
 | reports (public + admin) | ✅ Done (`/reports/leaders/*` with `search`, `/reports/records`, `/admin/reports/*` dashboard, players, teams, competitions, organizations, audit) | Out of scope |
+| security (`helmet` + `trust proxy` + `rateLimit`) | ✅ Done (`src/config/rateLimit.config.ts`, `helmet.middleware.ts`, tiered `rateLimit.middleware.ts`, `security.test.ts` — 10 tests) | Out of scope |
+| health check (`/health`) | ✅ Done (`src/routes/health.routes.ts` — DB `SELECT 1` ping, `200`/`503`, `no-store`) | Out of scope |
+| env validation (`env.config.ts`) | ✅ Done (Zod startup validation, production secret & `TRUST_PROXY` guards) | Out of scope |
+| global Prisma error handling | ✅ Done (`errorHandler.ts` maps Prisma known/validation/init/panic errors to localized JSON) | Out of scope |
+| background job scheduler (`src/jobs/`) | ✅ Done (`JobScheduler` with overlap prevention, `JOBS_ENABLED`, graceful shutdown) | Out of scope |
 | media / uploads | ⏳ In Progress (infra only, no module) | Out of scope |
 
 Based on mounted routes in `src/routes/index.ts` and existing service files.
