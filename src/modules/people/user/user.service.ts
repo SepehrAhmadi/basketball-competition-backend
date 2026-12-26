@@ -46,6 +46,7 @@ export function toUserProfile(user: {
   id: number;
   fullName: string;
   phone: string | null;
+  phoneVerifiedAt: Date | null;
   email: string | null;
   avatarUrl: string | null;
   birthDate: Date | null;
@@ -63,6 +64,7 @@ export function toUserProfile(user: {
     id: user.id,
     fullName: user.fullName,
     phone: user.phone,
+    phoneVerifiedAt: user.phoneVerifiedAt,
     email: user.email,
     avatarUrl: getPublicFileUrl(user.avatarUrl, baseUrl),
     birthDate: gregorianToJalali(user.birthDate),
@@ -287,12 +289,18 @@ export async function applyProfileUpdate(
   const updateData: {
     fullName?: string;
     phone?: string;
+    phoneVerifiedAt?: Date | null;
     email?: string;
     birthDate?: Date | null;
     nationalId?: string;
   } = {};
   if (data.fullName !== undefined) updateData.fullName = data.fullName;
-  if (data.phone !== undefined) updateData.phone = data.phone;
+  if (data.phone !== undefined) {
+    updateData.phone = data.phone;
+    if (data.phone !== existing.phone) {
+      updateData.phoneVerifiedAt = null;
+    }
+  }
   if (data.email !== undefined) updateData.email = data.email;
   if (data.birthDate !== undefined) {
     updateData.birthDate =

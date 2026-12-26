@@ -13,6 +13,7 @@ import {
 import { messages } from "../language/message.ts";
 import { createModuleLogger } from "../logger/logger.ts";
 import AppError from "../utils/appError.ts";
+import { normalizeIdentifier } from "../utils/phone.util.ts";
 
 const rateLimitLogger = createModuleLogger("rate-limit");
 
@@ -50,7 +51,9 @@ export function getAuthIdentifierKey(req: Request): string {
   const rawIdentifier = body?.identifier ?? body?.phone ?? body?.email;
 
   if (typeof rawIdentifier === "string") {
-    const normalized = rawIdentifier.trim().toLowerCase().slice(0, 120);
+    const normalized = normalizeIdentifier(rawIdentifier)
+      .toLowerCase()
+      .slice(0, 120);
     if (normalized) {
       return `ip:${ip}:id:${normalized}`;
     }
@@ -104,6 +107,8 @@ export interface RateLimiters {
   authStrictLimiter: RequestHandler;
   authIpLimiter: RequestHandler;
   authRegisterLimiter: RequestHandler;
+  authOtpRequestLimiter: RequestHandler;
+  authOtpVerifyLimiter: RequestHandler;
   authRefreshLimiter: RequestHandler;
   logDashboardLimiter: RequestHandler;
   heavyReadLimiter: RequestHandler;
@@ -147,6 +152,24 @@ export function createRateLimiters(
       rule: rules.authRegister,
       enabled,
       skipSuccessfulRequests: false,
+    }),
+
+    // SMS OTP request throttling per IP + phone to prevent SMS bombing
+    authOtpRequestLimiter: createRateLimiter({
+      identifier: "auth-otp-request",
+      rule: rules.authOtpRequest,
+      enabled,
+      keyGenerator: getAuthIdentifierKey,
+      skipSuccessfulRequests: false,
+    }),
+
+    // OTP verify/login/reset brute-force guard per IP + phone
+    authOtpVerifyLimiter: createRateLimiter({
+      identifier: "auth-otp-verify",
+      rule: rules.authOtpVerify,
+      enabled,
+      keyGenerator: getAuthIdentifierKey,
+      skipSuccessfulRequests: true,
     }),
 
     // Moderate limit on refresh-token to tolerate multiple tabs while capping abuse
@@ -197,6 +220,8 @@ export const {
   authStrictLimiter,
   authIpLimiter,
   authRegisterLimiter,
+  authOtpRequestLimiter,
+  authOtpVerifyLimiter,
   authRefreshLimiter,
   logDashboardLimiter,
   heavyReadLimiter,

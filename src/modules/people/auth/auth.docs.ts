@@ -8,6 +8,10 @@ import {
 import {
   registerSchema,
   loginSchema,
+  requestOtpSchema,
+  verifyOtpSchema,
+  loginWithOtpSchema,
+  resetPasswordSchema,
   sessionIdParamSchema,
 } from "./auth.validation.ts";
 
@@ -62,6 +66,16 @@ const sessionsListDataSchema = z.object({
 
 const logoutAllDataSchema = z.object({
   revokedCount: z.number().openapi({ example: 3 }),
+});
+
+const otpRequestDataSchema = z.object({
+  expiresInSeconds: z.number().openapi({ example: 60 }),
+  resendAvailableInSeconds: z.number().openapi({ example: 60 }),
+});
+
+const otpVerifyDataSchema = z.object({
+  otpVerificationToken: z.string().openapi({ example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." }),
+  expiresInSeconds: z.number().openapi({ example: 600 }),
 });
 
 const revokeSessionDataSchema = z.object({
@@ -375,6 +389,147 @@ registry.registerPath({
         "application/json": { schema: notFoundSessionError },
       },
     },
+  },
+});
+
+registry.registerPath({
+  method: "post",
+  path: "/auth/otp/request",
+  tags: ["Auth"],
+  summary: "Request a 6-digit SMS OTP code",
+  description:
+    "Issues and dispatches a 6-digit OTP code via the configured ISmsProvider (console, fixed, or sms). Checks phone availability for REGISTER and user existence/status/admin level for LOGIN, ADMIN_LOGIN, and RESET_PASSWORD.",
+  security: [],
+  request: {
+    body: { content: { "application/json": { schema: requestOtpSchema } } },
+  },
+  responses: {
+    "200": {
+      description: "OTP sent",
+      content: {
+        "application/json": {
+          schema: successResponseSchema(otpRequestDataSchema, {
+            messageExample: messages.success.auth.otpSent,
+          }),
+        },
+      },
+    },
+    "403": { description: "Account inactive or not authorized for admin panel", content: { "application/json": { schema: forbiddenError } } },
+    "404": { description: "User not found", content: { "application/json": { schema: errorResponseSchema(404, messages.error.auth.userNotFound) } } },
+    "409": { description: "Phone already in use", content: { "application/json": { schema: errorResponseSchema(409, messages.error.auth.phoneInUse) } } },
+    "429": { description: "Cooldown or rate limit exceeded", content: { "application/json": { schema: errorResponseSchema(429, messages.error.auth.otpCooldownActive) } } },
+  },
+});
+
+registry.registerPath({
+  method: "post",
+  path: "/auth/otp/verify",
+  tags: ["Auth"],
+  summary: "Verify OTP code for registration or password reset",
+  description:
+    "Verifies the 6-digit code for REGISTER or RESET_PASSWORD and returns a short-lived otpVerificationToken to submit with /auth/register or /auth/reset-password.",
+  security: [],
+  request: {
+    body: { content: { "application/json": { schema: verifyOtpSchema } } },
+  },
+  responses: {
+    "200": {
+      description: "OTP verified",
+      content: {
+        "application/json": {
+          schema: successResponseSchema(otpVerifyDataSchema, {
+            messageExample: messages.success.auth.otpVerified,
+          }),
+        },
+      },
+    },
+    "400": { description: "Invalid or expired OTP code", content: { "application/json": { schema: errorResponseSchema(400, messages.error.auth.otpInvalid) } } },
+    "429": { description: "Too many failed attempts", content: { "application/json": { schema: errorResponseSchema(429, messages.error.auth.otpTooManyAttempts) } } },
+  },
+});
+
+registry.registerPath({
+  method: "post",
+  path: "/auth/login/otp",
+  tags: ["Auth"],
+  summary: "Login with phone and OTP code",
+  description:
+    "Consumes a valid LOGIN OTP code, marks phoneVerifiedAt if unset, creates a multi-device UserSession, and returns an access token + refresh cookie.",
+  security: [],
+  request: {
+    body: { content: { "application/json": { schema: loginWithOtpSchema } } },
+  },
+  responses: {
+    "200": {
+      description: "Login successful",
+      content: {
+        "application/json": {
+          schema: successResponseSchema(loginDataSchema, {
+            messageExample: messages.success.auth.loginSuccessful,
+          }),
+        },
+      },
+    },
+    "400": { description: "Invalid or expired OTP code", content: { "application/json": { schema: errorResponseSchema(400, messages.error.auth.otpInvalid) } } },
+    "403": { description: "Account not active", content: { "application/json": { schema: forbiddenError } } },
+    "404": { description: "User not found", content: { "application/json": { schema: errorResponseSchema(404, messages.error.auth.userNotFound) } } },
+    "429": { description: "Too many failed attempts", content: { "application/json": { schema: errorResponseSchema(429, messages.error.auth.otpTooManyAttempts) } } },
+  },
+});
+
+registry.registerPath({
+  method: "post",
+  path: "/auth/admin/login/otp",
+  tags: ["Auth"],
+  summary: "Admin login with phone and OTP code",
+  description:
+    "Same as /auth/login/otp but enforces ADMIN/SUPER_ADMIN access before consuming OTP or issuing tokens.",
+  security: [],
+  request: {
+    body: { content: { "application/json": { schema: loginWithOtpSchema } } },
+  },
+  responses: {
+    "200": {
+      description: "Login successful",
+      content: {
+        "application/json": {
+          schema: successResponseSchema(loginDataSchema, {
+            messageExample: messages.success.auth.loginSuccessful,
+          }),
+        },
+      },
+    },
+    "400": { description: "Invalid or expired OTP code", content: { "application/json": { schema: errorResponseSchema(400, messages.error.auth.otpInvalid) } } },
+    "403": { description: "Not authorized for admin panel", content: { "application/json": { schema: forbiddenError } } },
+    "404": { description: "User not found", content: { "application/json": { schema: errorResponseSchema(404, messages.error.auth.userNotFound) } } },
+  },
+});
+
+registry.registerPath({
+  method: "post",
+  path: "/auth/reset-password",
+  tags: ["Auth"],
+  summary: "Reset forgotten password using verified OTP token",
+  description:
+    "Atomically consumes the RESET_PASSWORD otpVerificationToken, updates passwordHash, sets phoneVerifiedAt if unset, revokes all active UserSessions, and disconnects user sockets.",
+  security: [],
+  request: {
+    body: { content: { "application/json": { schema: resetPasswordSchema } } },
+  },
+  responses: {
+    "200": {
+      description: "Password reset successful",
+      content: {
+        "application/json": {
+          schema: successResponseSchema(z.null(), {
+            messageExample: messages.success.auth.passwordReset,
+          }),
+        },
+      },
+    },
+    "400": { description: "Invalid or expired OTP verification token", content: { "application/json": { schema: errorResponseSchema(400, messages.error.auth.otpVerificationTokenInvalid) } } },
+    "403": { description: "Account not active", content: { "application/json": { schema: forbiddenError } } },
+    "404": { description: "User not found", content: { "application/json": { schema: errorResponseSchema(404, messages.error.auth.userNotFound) } } },
   },
 });
 

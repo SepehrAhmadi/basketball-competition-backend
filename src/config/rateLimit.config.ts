@@ -15,6 +15,8 @@ export interface RateLimitConfig {
     authStrict: RateLimitRuleConfig;
     authIp: RateLimitRuleConfig;
     authRegister: RateLimitRuleConfig;
+    authOtpRequest: RateLimitRuleConfig;
+    authOtpVerify: RateLimitRuleConfig;
     authRefresh: RateLimitRuleConfig;
     logDashboard: RateLimitRuleConfig;
     heavyRead: RateLimitRuleConfig;
@@ -90,6 +92,20 @@ export function getRateLimitConfig(
           15 * 60_000,
         ),
         limit: parsePositiveInt(env.RATE_LIMIT_REGISTER_MAX, 10),
+      },
+      authOtpRequest: {
+        windowMs: parsePositiveInt(
+          env.RATE_LIMIT_OTP_REQUEST_WINDOW_MS,
+          15 * 60_000,
+        ),
+        limit: parsePositiveInt(env.RATE_LIMIT_OTP_REQUEST_MAX, 5),
+      },
+      authOtpVerify: {
+        windowMs: parsePositiveInt(
+          env.RATE_LIMIT_OTP_VERIFY_WINDOW_MS,
+          15 * 60_000,
+        ),
+        limit: parsePositiveInt(env.RATE_LIMIT_OTP_VERIFY_MAX, 10),
       },
       authRefresh: {
         windowMs: parsePositiveInt(

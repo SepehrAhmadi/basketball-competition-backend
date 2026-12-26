@@ -176,10 +176,18 @@ enum MembershipRequestStatus {
   EXPIRED
 }
 
+enum OtpPurpose {
+  REGISTER
+  LOGIN
+  ADMIN_LOGIN
+  RESET_PASSWORD
+}
+
 model User {
   id                 Int        @id @default(autoincrement())
   fullName           String     @map("full_name")
   phone              String?    @unique
+  phoneVerifiedAt    DateTime?  @map("phone_verified_at")
   email              String?    @unique
   passwordHash       String     @map("password_hash")
   avatarUrl          String?    @map("avatar_url")
@@ -235,6 +243,24 @@ model UserSession {
   @@index([previousTokenHash])
   @@index([expiresAt])
   @@map("user_sessions")
+}
+
+model OtpCode {
+  id          Int        @id @default(autoincrement())
+  phone       String     @db.VarChar(20)
+  purpose     OtpPurpose
+  codeHash    String     @map("code_hash") @db.VarChar(64)
+  attempts    Int        @default(0)
+  maxAttempts Int        @default(5) @map("max_attempts")
+  expiresAt   DateTime   @map("expires_at")
+  verifiedAt  DateTime?  @map("verified_at")
+  consumedAt  DateTime?  @map("consumed_at")
+  ipAddress   String?    @map("ip_address") @db.VarChar(64)
+  createdAt   DateTime   @default(now()) @map("created_at")
+
+  @@index([phone, purpose, createdAt])
+  @@index([expiresAt])
+  @@map("otp_codes")
 }
 
 model UserRole {
