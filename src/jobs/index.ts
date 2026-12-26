@@ -5,12 +5,14 @@ import {
 } from "../modules/leagues/editions/lib/league-edition.lifecycle.ts";
 import { expireStaleLeagueRegistrationRequests } from "../modules/requests/league-registration/lib/league-registration-request.lifecycle.ts";
 import { expireStaleMembershipRequests } from "../modules/requests/membership/lib/membership-request.lifecycle.ts";
+import { cleanupExpiredSessions } from "../modules/people/auth/lib/auth.session.ts";
 import { JobScheduler } from "./jobScheduler.ts";
 
 const jobsLogger = createModuleLogger("jobs");
 
 const LEAGUE_LIFECYCLE_INTERVAL_MS = 90 * 1000;
 const REQUEST_LIFECYCLE_INTERVAL_MS = 5 * 60 * 1000;
+const SESSION_CLEANUP_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
 // Lifecycle (single description lives in league-edition.lifecycle.ts): REGISTRATION
 // always carries a today-or-future deadline; once it passes, the job below
@@ -41,6 +43,12 @@ const scheduler = new JobScheduler([
     intervalMs: REQUEST_LIFECYCLE_INTERVAL_MS,
     initialDelayMs: 15_000,
     run: () => expireStaleLeagueRegistrationRequests(),
+  },
+  {
+    name: "user-session.cleanup-expired",
+    intervalMs: SESSION_CLEANUP_INTERVAL_MS,
+    initialDelayMs: 60_000,
+    run: () => cleanupExpiredSessions(),
   },
 ]);
 

@@ -157,6 +157,7 @@ async function resetPassword(
       params.id,
       input.newPassword,
     );
+    await disconnectUserSockets(params.id);
     await notifyAdminEvent("user.password_reset", {
       actorUserId: req.userId,
       entityId: params.id,

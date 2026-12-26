@@ -6,6 +6,7 @@ export interface AccessTokenPayload {
   roles: Role[];
   adminLevel: AdminLevel | null;
   permissions: string[];
+  sessionId?: number;
 }
 
 export function verifyAccessToken(token: string): AccessTokenPayload {

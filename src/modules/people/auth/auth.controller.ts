@@ -2,15 +2,19 @@ import type { Request, Response, NextFunction } from "express";
 import authService from "./auth.service.ts";
 import { messages } from "../../../language/message.ts";
 import apiResponse from "../../../utils/apiResponse.ts";
+import { disconnectUserSockets } from "../../../realtime/socket.server.ts";
+import {
+  getClearRefreshCookieOptions,
+  getRefreshCookieOptions,
+  REFRESH_COOKIE_NAME,
+} from "./lib/auth.cookies.ts";
 
-const isProd = process.env.NODE_ENV === "production";
-
-const refreshCookieOptions = {
-  httpOnly: true,
-  secure: isProd,
-  sameSite: (isProd ? "None" : "Lax") as "None" | "Lax",
-  maxAge: 24 * 60 * 60 * 1000,
-};
+function getClientMeta(req: Request) {
+  return {
+    userAgent: req.get("user-agent"),
+    ipAddress: req.ip,
+  };
+}
 
 async function register(req: Request, res: Response, next: NextFunction) {
   try {
@@ -23,8 +27,9 @@ async function register(req: Request, res: Response, next: NextFunction) {
 
 async function login(req: Request, res: Response, next: NextFunction) {
   try {
-    const { user, roles, adminLevel, permissions, accessToken, refreshToken } = await authService.login(req.body);
-    res.cookie("jwt", refreshToken, refreshCookieOptions);
+    const { user, roles, adminLevel, permissions, accessToken, refreshToken } =
+      await authService.login(req.body, getClientMeta(req));
+    res.cookie(REFRESH_COOKIE_NAME, refreshToken, getRefreshCookieOptions());
     return apiResponse.sendResponse(res, 200, messages.success.auth.loginSuccessful, {
       accessToken,
       user: { id: user.id, fullName: user.fullName, roles, adminLevel, permissions },
@@ -36,8 +41,9 @@ async function login(req: Request, res: Response, next: NextFunction) {
 
 async function adminLogin(req: Request, res: Response, next: NextFunction) {
   try {
-    const { user, roles, adminLevel, permissions, accessToken, refreshToken } = await authService.adminLogin(req.body);
-    res.cookie("jwt", refreshToken, refreshCookieOptions);
+    const { user, roles, adminLevel, permissions, accessToken, refreshToken } =
+      await authService.adminLogin(req.body, getClientMeta(req));
+    res.cookie(REFRESH_COOKIE_NAME, refreshToken, getRefreshCookieOptions());
     return apiResponse.sendResponse(res, 200, messages.success.auth.loginSuccessful, {
       accessToken,
       user: { id: user.id, fullName: user.fullName, roles, adminLevel, permissions },
@@ -49,7 +55,14 @@ async function adminLogin(req: Request, res: Response, next: NextFunction) {
 
 async function refreshToken(req: Request, res: Response, next: NextFunction) {
   try {
-    const { accessToken } = await authService.refreshAccessToken(req.cookies?.jwt);
+    const { accessToken, refreshToken: newRefreshToken } =
+      await authService.refreshAccessToken(
+        req.cookies?.[REFRESH_COOKIE_NAME],
+        getClientMeta(req),
+      );
+    if (newRefreshToken) {
+      res.cookie(REFRESH_COOKIE_NAME, newRefreshToken, getRefreshCookieOptions());
+    }
     return apiResponse.sendResponse(res, 200, messages.success.auth.tokenRefreshed, { accessToken });
   } catch (err) {
     next(err);
@@ -58,9 +71,55 @@ async function refreshToken(req: Request, res: Response, next: NextFunction) {
 
 async function logout(req: Request, res: Response, next: NextFunction) {
   try {
-    await authService.logout(req.cookies?.jwt);
-    res.clearCookie("jwt", refreshCookieOptions);
+    await authService.logout(req.cookies?.[REFRESH_COOKIE_NAME]);
+    res.clearCookie(REFRESH_COOKIE_NAME, getClearRefreshCookieOptions());
     return apiResponse.sendResponse(res, 200, messages.success.auth.loggedOut);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function logoutAll(req: Request, res: Response, next: NextFunction) {
+  try {
+    const userId = req.userId as number;
+    const data = await authService.logoutAll(userId);
+    await disconnectUserSockets(userId);
+    res.clearCookie(REFRESH_COOKIE_NAME, getClearRefreshCookieOptions());
+    return apiResponse.sendResponse(res, 200, messages.success.auth.loggedOutAll, data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function listSessions(req: Request, res: Response, next: NextFunction) {
+  try {
+    const userId = req.userId as number;
+    const currentSessionId = await authService.resolveCurrentSessionId(
+      userId,
+      req.sessionId,
+      req.cookies?.[REFRESH_COOKIE_NAME],
+    );
+    const data = await authService.listSessions(userId, currentSessionId);
+    return apiResponse.sendResponse(res, 200, messages.success.auth.sessionsFetched, data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function revokeSession(req: Request, res: Response, next: NextFunction) {
+  try {
+    const userId = req.userId as number;
+    const { sessionId } = (req.validatedParams ?? req.params) as { sessionId: number };
+    const currentSessionId = await authService.resolveCurrentSessionId(
+      userId,
+      req.sessionId,
+      req.cookies?.[REFRESH_COOKIE_NAME],
+    );
+    const data = await authService.revokeSession(userId, sessionId, currentSessionId);
+    if (data.revokedCurrent) {
+      res.clearCookie(REFRESH_COOKIE_NAME, getClearRefreshCookieOptions());
+    }
+    return apiResponse.sendResponse(res, 200, messages.success.auth.sessionRevoked, data);
   } catch (err) {
     next(err);
   }
@@ -68,8 +127,10 @@ async function logout(req: Request, res: Response, next: NextFunction) {
 
 async function deleteAccount(req: Request, res: Response, next: NextFunction) {
   try {
-    await authService.deleteOwnAccount(req.userId as number);
-    res.clearCookie("jwt", refreshCookieOptions);
+    const userId = req.userId as number;
+    await authService.deleteOwnAccount(userId);
+    await disconnectUserSockets(userId);
+    res.clearCookie(REFRESH_COOKIE_NAME, getClearRefreshCookieOptions());
     return apiResponse.sendResponse(res, 200, messages.success.auth.accountDeleted);
   } catch (err) {
     next(err);
@@ -82,5 +143,8 @@ export default {
   adminLogin,
   refreshToken,
   logout,
+  logoutAll,
+  listSessions,
+  revokeSession,
   deleteAccount,
 };

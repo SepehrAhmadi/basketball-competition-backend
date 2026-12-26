@@ -106,6 +106,8 @@ export const envSchema = z
       .string({ required_error: "REFRESH_TOKEN_SECRET is required" })
       .trim()
       .min(1, "REFRESH_TOKEN_SECRET is required"),
+    REFRESH_TOKEN_TTL_DAYS: optionalPositiveIntString,
+    MAX_ACTIVE_SESSIONS_PER_USER: optionalPositiveIntString,
 
     LOG_LEVEL: z
       .string()

@@ -21,6 +21,7 @@ import {
   disconnectUserSockets,
   syncAdminSocketRooms,
 } from "../../../../realtime/socket.server.ts";
+import { revokeAllUserSessions } from "../../auth/lib/auth.session.ts";
 
 interface AdminCreateUserInput {
   fullName: string;
@@ -224,9 +225,12 @@ async function resetUserPasswordByAdmin(
   }
 
   const passwordHash = await bcrypt.hash(newPassword, 10);
-  await prisma.user.update({
-    where: { id: userId },
-    data: { passwordHash, refreshToken: null },
+  await prisma.$transaction(async (tx) => {
+    await tx.user.update({
+      where: { id: userId },
+      data: { passwordHash },
+    });
+    await revokeAllUserSessions(userId, tx);
   });
 }
 
