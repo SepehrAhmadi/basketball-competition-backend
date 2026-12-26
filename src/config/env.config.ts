@@ -109,6 +109,20 @@ export const envSchema = z
     REFRESH_TOKEN_TTL_DAYS: optionalPositiveIntString,
     MAX_ACTIVE_SESSIONS_PER_USER: optionalPositiveIntString,
 
+    SMS_PROVIDER: z
+      .enum(["console", "fixed", "sms"])
+      .optional()
+      .default("console"),
+    SMS_FIXED_CODE: z.string().optional(),
+    SMS_API_KEY: z.string().optional(),
+    SMS_API_URL: z.string().optional(),
+    SMS_OTP_TEMPLATE: z.string().optional(),
+
+    OTP_TTL_SECONDS: optionalPositiveIntString,
+    OTP_RESEND_COOLDOWN_SECONDS: optionalPositiveIntString,
+    OTP_MAX_ATTEMPTS: optionalPositiveIntString,
+    OTP_VERIFICATION_TOKEN_TTL_SECONDS: optionalPositiveIntString,
+
     LOG_LEVEL: z
       .string()
       .optional()
@@ -143,6 +157,10 @@ export const envSchema = z
     RATE_LIMIT_AUTH_IP_MAX: optionalPositiveIntString,
     RATE_LIMIT_REGISTER_WINDOW_MS: optionalPositiveIntString,
     RATE_LIMIT_REGISTER_MAX: optionalPositiveIntString,
+    RATE_LIMIT_OTP_REQUEST_WINDOW_MS: optionalPositiveIntString,
+    RATE_LIMIT_OTP_REQUEST_MAX: optionalPositiveIntString,
+    RATE_LIMIT_OTP_VERIFY_WINDOW_MS: optionalPositiveIntString,
+    RATE_LIMIT_OTP_VERIFY_MAX: optionalPositiveIntString,
     RATE_LIMIT_REFRESH_WINDOW_MS: optionalPositiveIntString,
     RATE_LIMIT_REFRESH_MAX: optionalPositiveIntString,
     RATE_LIMIT_LOG_DASHBOARD_WINDOW_MS: optionalPositiveIntString,
@@ -196,6 +214,47 @@ export const envSchema = z
           path: ["TRUST_PROXY"],
           message:
             'TRUST_PROXY must not be "true" in production (use a numeric hop count like "1" instead)',
+        });
+      }
+
+      if (data.SMS_PROVIDER === "fixed") {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["SMS_PROVIDER"],
+          message: 'SMS_PROVIDER="fixed" is forbidden in production',
+        });
+      }
+    }
+
+    if (data.SMS_PROVIDER === "fixed") {
+      const fixedCode = data.SMS_FIXED_CODE?.trim() || "123456";
+      if (!/^\d{6}$/.test(fixedCode)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["SMS_FIXED_CODE"],
+          message: "SMS_FIXED_CODE must be exactly 6 digits",
+        });
+      }
+    }
+
+    if (data.SMS_PROVIDER === "sms") {
+      if (!data.SMS_API_KEY?.trim()) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["SMS_API_KEY"],
+          message: "SMS_API_KEY is required when SMS_PROVIDER=sms",
+        });
+      }
+      const apiUrl = data.SMS_API_URL?.trim() ?? "";
+      if (
+        !apiUrl ||
+        (!apiUrl.startsWith("http://") && !apiUrl.startsWith("https://"))
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["SMS_API_URL"],
+          message:
+            "SMS_API_URL must be a valid http:// or https:// URL when SMS_PROVIDER=sms",
         });
       }
     }

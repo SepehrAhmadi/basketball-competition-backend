@@ -59,6 +59,7 @@ export interface UserProfile {
   id: number;
   fullName: string;
   phone: string | null;
+  phoneVerifiedAt: Date | null;
   email: string | null;
   avatarUrl: string | null;
   birthDate: string | null;

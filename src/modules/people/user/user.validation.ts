@@ -5,6 +5,10 @@ import { z } from "zod";
 import { messages } from "../../../language/message.ts";
 import { paginationQuerySchema } from "../../../shared/schemas.validation.ts";
 import { jalaliToGregorian } from "../../../utils/date.util.ts";
+import {
+  isValidIranPhone,
+  normalizeIranPhone,
+} from "../../../utils/phone.util.ts";
 
 // Empty string from the client is treated as null (not set / clear).
 const emptyToNull = (value: unknown) => (value === "" ? null : value);
@@ -31,9 +35,11 @@ export const jalaliBirthDate = z.preprocess(
 );
 
 export const phoneSchema = z
-  .string()
+  .string({ required_error: messages.error.auth.phoneRequired })
   .trim()
-  .min(1, messages.error.auth.phoneRequired);
+  .min(1, messages.error.auth.phoneRequired)
+  .transform(normalizeIranPhone)
+  .refine(isValidIranPhone, messages.error.auth.phoneInvalid);
 
 export const emailSchema = z
   .string()

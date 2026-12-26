@@ -32,6 +32,18 @@ export const messages = {
       userNotFound: "کاربر یافت نشد",
       fullNameRequired: "نام کامل الزامی است",
       phoneRequired: "شماره تلفن الزامی است",
+      phoneInvalid: "شماره موبایل معتبر نیست (مثال: 09123456789)",
+      otpCodeInvalidFormat: "کد تایید باید ۶ رقم عددی باشد",
+      otpInvalid: "کد تایید نامعتبر است",
+      otpExpired: "کد تایید منقضی شده است؛ لطفاً کد جدید دریافت کنید",
+      otpTooManyAttempts:
+        "تعداد تلاش‌های ناموفق بیش از حد مجاز است؛ لطفاً کد جدید دریافت کنید",
+      otpCooldownActive: "لطفاً پیش از درخواست مجدد کد، کمی صبر کنید",
+      otpVerificationTokenRequired: "تایید شماره موبایل الزامی است",
+      otpVerificationTokenInvalid:
+        "توکن تایید شماره موبایل نامعتبر یا منقضی است؛ لطفاً دوباره کد بگیرید",
+      smsDeliveryFailed:
+        "ارسال پیامک تایید با خطا مواجه شد؛ لطفاً لحظاتی بعد دوباره تلاش کنید",
       invalidEmail: "ایمیل نامعتبر است",
       passwordMinLength: "رمز عبور باید حداقل ۸ کاراکتر باشد",
       identifierRequired: "شماره تلفن یا ایمیل الزامی است",
@@ -333,6 +345,9 @@ export const messages = {
   success: {
     auth: {
       accountCreated: "حساب کاربری با موفقیت ایجاد شد",
+      otpSent: "کد تایید به شماره موبایل شما ارسال شد",
+      otpVerified: "شماره موبایل با موفقیت تایید شد",
+      passwordReset: "رمز عبور با موفقیت بازنشانی شد؛ لطفاً با رمز جدید وارد شوید",
       loginSuccessful: "ورود با موفقیت انجام شد",
       tokenRefreshed: "توکن با موفقیت تازه‌سازی شد",
       loggedOut: "خروج با موفقیت انجام شد",

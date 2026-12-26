@@ -3,6 +3,8 @@ import validate from "../../../middleware/validate.ts";
 import verifyJWT from "../../../middleware/auth/verifyJWT.middleware.ts";
 import {
   authIpLimiter,
+  authOtpRequestLimiter,
+  authOtpVerifyLimiter,
   authRefreshLimiter,
   authRegisterLimiter,
   authStrictLimiter,
@@ -32,6 +34,41 @@ router.post(
   authStrictLimiter,
   validate(authValidation.loginSchema),
   authController.adminLogin
+);
+router.post(
+  "/otp/request",
+  authIpLimiter,
+  authOtpRequestLimiter,
+  validate(authValidation.requestOtpSchema),
+  authController.requestOtp
+);
+router.post(
+  "/otp/verify",
+  authIpLimiter,
+  authOtpVerifyLimiter,
+  validate(authValidation.verifyOtpSchema),
+  authController.verifyOtp
+);
+router.post(
+  "/login/otp",
+  authIpLimiter,
+  authOtpVerifyLimiter,
+  validate(authValidation.loginWithOtpSchema),
+  authController.loginWithOtp
+);
+router.post(
+  "/admin/login/otp",
+  authIpLimiter,
+  authOtpVerifyLimiter,
+  validate(authValidation.loginWithOtpSchema),
+  authController.adminLoginWithOtp
+);
+router.post(
+  "/reset-password",
+  authIpLimiter,
+  authOtpVerifyLimiter,
+  validate(authValidation.resetPasswordSchema),
+  authController.resetPassword
 );
 router.post(
   "/refresh-token",
