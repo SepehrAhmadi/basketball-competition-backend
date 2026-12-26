@@ -56,10 +56,9 @@ async function createRequest(
     throw new AppError(400, messages.error.leagueRegistrationRequest.teamNotActive);
   }
 
-  const seasonRosterCount = await prisma.teamSeasonMember.count({
+  const seasonRosterCount = await prisma.teamMember.count({
     where: {
       teamId: input.teamId,
-      seasonId: leagueEdition.seasonId,
       status: "ACTIVE",
       user: { status: "ACTIVE" },
     },

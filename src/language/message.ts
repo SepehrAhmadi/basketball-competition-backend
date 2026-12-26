@@ -177,12 +177,12 @@ export const messages = {
       notFound: "تیم در این لیگ یافت نشد",
       alreadyRegistered: "این تیم قبلاً در این لیگ ثبت‌نام شده است",
       teamNotActive: "تیم یا سازمان آن فعال نیست",
-      noSeasonRoster: "این تیم در فصل این لیگ راستر فعالی ندارد",
+      noSeasonRoster: "این تیم راستر فعالی ندارد",
     },
     leagueRoster: {
       notFound: "عضو راستر لیگ یافت نشد",
       teamMemberNotFound:
-        "عضو انتخاب‌شده در راستر فعال این تیم در فصل لیگ یافت نشد",
+        "عضو انتخاب‌شده در راستر فعال این تیم یافت نشد",
       alreadyInRoster: "این عضو قبلاً در راستر لیگ ثبت شده است",
       birthDateRequired: "تاریخ تولد بازیکن ثبت نشده است",
       ageIneligible: "سن بازیکن با رده سنی این لیگ مطابقت ندارد",
@@ -201,7 +201,7 @@ export const messages = {
         "برای این تیم در این دوره‌ی لیگ هم‌اکنون یک درخواست در انتظار بررسی وجود دارد",
       notPending: "این درخواست دیگر در وضعیت در انتظار بررسی نیست",
       teamNotActive: "تیم یا سازمان آن فعال نیست",
-      noSeasonRoster: "این تیم در فصل این لیگ راستر فعالی ندارد",
+      noSeasonRoster: "این تیم راستر فعالی ندارد",
       alreadyRegistered: "این تیم هم‌اکنون در این دوره‌ی لیگ ثبت‌نام شده است",
     },
     notification: {
@@ -630,7 +630,7 @@ export const messages = {
       capacityFull: "ظرفیت تیم‌های این دوره‌ی لیگ تکمیل شده است",
       teamNotActive: "تیم غیرفعال یا حذف شده است",
       orgNotActive: "سازمان غیرفعال یا حذف شده است",
-      noSeasonRoster: "تیم در فصل این دوره راستر فعالی ندارد",
+      noSeasonRoster: "تیم راستر فعالی ندارد",
       alreadyRegistered: "تیم هم‌اکنون در این دوره‌ی لیگ ثبت شده است",
       ageCategoryMismatch: "مغایرت رده سنی: تیم «{teamCategory}» در دوره «{editionCategory}»",
       noEligiblePlayers: "هیچ بازیکن واجد شرایط سنی برای این دوره در راستر تیم نیست",

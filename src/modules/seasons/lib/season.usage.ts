@@ -4,18 +4,12 @@ export async function loadSeasonUsageMap(seasonIds: number[]): Promise<Map<numbe
   const usage = new Map(seasonIds.map((seasonId) => [seasonId, false]));
   if (seasonIds.length === 0) return usage;
 
-  const [cutoffs, members] = await Promise.all([
-    prisma.ageCategoryCutoff.groupBy({
-      by: ["seasonId"],
-      where: { seasonId: { in: seasonIds } },
-    }),
-    prisma.teamSeasonMember.groupBy({
-      by: ["seasonId"],
-      where: { seasonId: { in: seasonIds } },
-    }),
-  ]);
+  const cutoffs = await prisma.ageCategoryCutoff.groupBy({
+    by: ["seasonId"],
+    where: { seasonId: { in: seasonIds } },
+  });
 
-  for (const row of [...cutoffs, ...members]) usage.set(row.seasonId, true);
+  for (const row of cutoffs) usage.set(row.seasonId, true);
   return usage;
 }
 

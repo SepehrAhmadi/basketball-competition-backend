@@ -45,11 +45,7 @@ const publicUserProfileSchema = z
     ),
     careerHistory: z.array(
       z.object({
-        season: z.object({
-          id: z.number(),
-          name: z.string(),
-          isActive: z.boolean(),
-        }),
+        joinedAt: z.string(),
         role: z.enum(["COACH", "PLAYER"]),
         jerseyNumber: z.number().nullable(),
         isHeadCoach: z.boolean(),

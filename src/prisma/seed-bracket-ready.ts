@@ -220,10 +220,9 @@ async function main() {
           data: { userId: coachUser.id, degree: "LEVEL_2" },
         });
 
-        const coachSeasonMember = await tx.teamSeasonMember.create({
+        const coachMember = await tx.teamMember.create({
           data: {
             teamId: team.id,
-            seasonId: season.id,
             userId: coachUser.id,
             organizationId: organization.id,
             role: "COACH",
@@ -235,7 +234,10 @@ async function main() {
         await tx.leagueTeamMember.create({
           data: {
             leagueTeamId: leagueTeam.id,
-            teamSeasonMemberId: coachSeasonMember.id,
+            teamMemberId: coachMember.id,
+            userId: coachUser.id,
+            role: "COACH",
+            isHeadCoach: true,
             status: "ACTIVE",
           },
         });
@@ -275,10 +277,9 @@ async function main() {
             },
           });
 
-          const seasonMember = await tx.teamSeasonMember.create({
+          const teamMember = await tx.teamMember.create({
             data: {
               teamId: team.id,
-              seasonId: season.id,
               userId: playerUser.id,
               organizationId: organization.id,
               role: "PLAYER",
@@ -291,7 +292,11 @@ async function main() {
           await tx.leagueTeamMember.create({
             data: {
               leagueTeamId: leagueTeam.id,
-              teamSeasonMemberId: seasonMember.id,
+              teamMemberId: teamMember.id,
+              userId: playerUser.id,
+              role: "PLAYER",
+              jerseyNumber: j + 4,
+              isHeadCoach: false,
               status: "ACTIVE",
             },
           });

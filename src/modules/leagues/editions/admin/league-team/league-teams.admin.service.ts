@@ -54,7 +54,7 @@ async function loadPlayerCountsByLeagueTeam(
     where: {
       leagueTeamId: { in: ids },
       status: "ACTIVE",
-      teamSeasonMember: { role: "PLAYER" },
+      role: "PLAYER",
     },
     _count: { _all: true },
   });
@@ -207,13 +207,13 @@ async function listCandidates(
 async function addMembers(
   leagueEditionId: number,
   leagueTeamId: number,
-  teamSeasonMemberIds: number[],
+  teamMemberIds: number[],
   actor: Actor,
 ) {
   const created = await persistAddedMembers(
     leagueEditionId,
     leagueTeamId,
-    teamSeasonMemberIds,
+    teamMemberIds,
     actor,
     { allowInactive: true },
   );

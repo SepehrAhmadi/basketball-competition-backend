@@ -204,10 +204,9 @@ export async function queryAdminPlayersReport(params: {
         COALESCE(SUM(pgs.pf), 0) AS pf
       FROM player_game_stats pgs
       INNER JOIN league_team_members ltm ON ltm.id = pgs.league_team_member_id
-      INNER JOIN team_season_members tsm ON tsm.id = ltm.team_season_member_id
       INNER JOIN league_teams lt ON lt.id = ltm.league_team_id
       INNER JOIN teams t ON t.id = lt.team_id
-      INNER JOIN users u ON u.id = tsm.user_id
+      INNER JOIN users u ON u.id = ltm.user_id
       LEFT JOIN players p ON p.user_id = u.id
       INNER JOIN games g ON g.id = pgs.game_id
       INNER JOIN league_editions le ON le.id = g.league_edition_id
@@ -216,7 +215,6 @@ export async function queryAdminPlayersReport(params: {
       WHERE u.status <> 'DELETED'
         AND lt.status = 'ACTIVE'
         AND ltm.status = 'ACTIVE'
-        AND tsm.status = 'ACTIVE'
         AND g.status = 'FINISHED'
         AND g.result_type = 'NORMAL'
         AND ${PLAYER_APPEARED_SQL}
@@ -235,10 +233,9 @@ export async function queryAdminPlayersReport(params: {
         SELECT u.id, COUNT(DISTINCT pgs.game_id) AS gp
         FROM player_game_stats pgs
         INNER JOIN league_team_members ltm ON ltm.id = pgs.league_team_member_id
-        INNER JOIN team_season_members tsm ON tsm.id = ltm.team_season_member_id
         INNER JOIN league_teams lt ON lt.id = ltm.league_team_id
         INNER JOIN teams t ON t.id = lt.team_id
-        INNER JOIN users u ON u.id = tsm.user_id
+        INNER JOIN users u ON u.id = ltm.user_id
         INNER JOIN games g ON g.id = pgs.game_id
         INNER JOIN league_editions le ON le.id = g.league_edition_id
         INNER JOIN league_series ls ON ls.id = le.series_id
@@ -246,7 +243,6 @@ export async function queryAdminPlayersReport(params: {
         WHERE u.status <> 'DELETED'
           AND lt.status = 'ACTIVE'
           AND ltm.status = 'ACTIVE'
-          AND tsm.status = 'ACTIVE'
           AND g.status = 'FINISHED'
           AND g.result_type = 'NORMAL'
           AND ${PLAYER_APPEARED_SQL}
@@ -274,14 +270,11 @@ export async function queryAdminPlayersReport(params: {
 
   if (userIds.length > 0) {
     const [memberships, playerRows] = await Promise.all([
-      prisma.teamSeasonMember.findMany({
+      prisma.teamMember.findMany({
         where: {
           userId: { in: userIds },
           status: "ACTIVE",
           role: "PLAYER",
-          ...(params.scope.seasonId !== undefined
-            ? { seasonId: params.scope.seasonId }
-            : {}),
           ...(params.scope.teamId !== undefined
             ? { teamId: params.scope.teamId }
             : {}),
@@ -289,7 +282,7 @@ export async function queryAdminPlayersReport(params: {
             ? { organizationId: params.scope.organizationId }
             : {}),
         },
-        orderBy: [{ season: { startDate: "desc" } }, { id: "desc" }],
+        orderBy: [{ joinedAt: "desc" }, { id: "desc" }],
         select: {
           userId: true,
           team: {
@@ -1128,7 +1121,18 @@ export async function queryAdminOrganizationsReport(params: {
       : Prisma.empty;
   const memberSeasonSql =
     params.scope.seasonId !== undefined
-      ? Prisma.sql`AND tsm.season_id = ${params.scope.seasonId}`
+      ? Prisma.sql`AND EXISTS (
+          SELECT 1
+          FROM league_team_members ltm_s
+          INNER JOIN league_teams lt_s ON lt_s.id = ltm_s.league_team_id
+          INNER JOIN league_editions le_s ON le_s.id = lt_s.league_edition_id
+          INNER JOIN age_category_cutoffs acc_s ON acc_s.id = le_s.age_category_cutoff_id
+          WHERE ltm_s.user_id = tm.user_id
+            AND lt_s.team_id = tm.team_id
+            AND ltm_s.status = 'ACTIVE'
+            AND lt_s.status = 'ACTIVE'
+            AND acc_s.season_id = ${params.scope.seasonId}
+        )`
       : Prisma.empty;
   const editionClauses: Prisma.Sql[] = [];
   if (params.scope.seasonId !== undefined) {
@@ -1186,18 +1190,18 @@ export async function queryAdminOrganizationsReport(params: {
       ),
       org_members AS (
         SELECT
-          tsm.organization_id AS orgId,
-          COUNT(DISTINCT CASE WHEN tsm.role = 'PLAYER' THEN tsm.user_id END) AS playersCount,
-          COUNT(DISTINCT CASE WHEN tsm.role = 'COACH' THEN tsm.user_id END) AS coachesCount
-        FROM team_season_members tsm
-        INNER JOIN teams t ON t.id = tsm.team_id
-        INNER JOIN users u ON u.id = tsm.user_id
-        WHERE tsm.status = 'ACTIVE'
+          tm.organization_id AS orgId,
+          COUNT(DISTINCT CASE WHEN tm.role = 'PLAYER' THEN tm.user_id END) AS playersCount,
+          COUNT(DISTINCT CASE WHEN tm.role = 'COACH' THEN tm.user_id END) AS coachesCount
+        FROM team_members tm
+        INNER JOIN teams t ON t.id = tm.team_id
+        INNER JOIN users u ON u.id = tm.user_id
+        WHERE tm.status = 'ACTIVE'
           AND t.status <> 'DELETED'
           AND u.status <> 'DELETED'
           ${memberSeasonSql}
           ${teamAgeSql}
-        GROUP BY tsm.organization_id
+        GROUP BY tm.organization_id
       ),
       org_outcomes AS (
         SELECT
@@ -1674,8 +1678,7 @@ export async function queryAdminAuditReport(
         SUM(pgs.pf) AS totalFouls
       FROM player_game_stats pgs
       INNER JOIN league_team_members ltm ON ltm.id = pgs.league_team_member_id
-      INNER JOIN team_season_members tsm ON tsm.id = ltm.team_season_member_id
-      INNER JOIN users u ON u.id = tsm.user_id
+      INNER JOIN users u ON u.id = ltm.user_id
       LEFT JOIN players p ON p.user_id = u.id
       INNER JOIN games g ON g.id = pgs.game_id
       INNER JOIN league_editions le ON le.id = g.league_edition_id
@@ -1683,7 +1686,6 @@ export async function queryAdminAuditReport(
       INNER JOIN age_category_cutoffs acc ON acc.id = le.age_category_cutoff_id
       WHERE u.status <> 'DELETED'
         AND ltm.status = 'ACTIVE'
-        AND tsm.status = 'ACTIVE'
         AND g.status = 'FINISHED'
         AND g.result_type = 'NORMAL'
         AND ${PLAYER_APPEARED_SQL}
@@ -1698,14 +1700,13 @@ export async function queryAdminAuditReport(
   const foulUserIds = foulRows.map((r) => Number(r.userId));
   const foulTeamByUserId = new Map<number, { id: number; name: string }>();
   if (foulUserIds.length > 0) {
-    const memberships = await prisma.teamSeasonMember.findMany({
+    const memberships = await prisma.teamMember.findMany({
       where: {
         userId: { in: foulUserIds },
         status: "ACTIVE",
         role: "PLAYER",
-        ...(scope.seasonId !== undefined ? { seasonId: scope.seasonId } : {}),
       },
-      orderBy: [{ season: { startDate: "desc" } }, { id: "desc" }],
+      orderBy: [{ joinedAt: "desc" }, { id: "desc" }],
       select: {
         userId: true,
         team: { select: { id: true, name: true } },

@@ -375,7 +375,7 @@ async function updateLeagueEdition(
                 members: {
                   where: {
                     status: "ACTIVE",
-                    teamSeasonMember: { role: "PLAYER" },
+                    role: "PLAYER",
                   },
                 },
               },

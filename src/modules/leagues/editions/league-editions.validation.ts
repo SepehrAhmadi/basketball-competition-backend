@@ -51,7 +51,7 @@ export const registerTeamSchema = z
 
 export const addMembersSchema = z
   .object({
-    teamSeasonMemberIds: z.array(
+    teamMemberIds: z.array(
       z.coerce
         .number({ invalid_type_error: "The value must be a number" })
         .int()

@@ -61,7 +61,7 @@ export async function checkActiveRequirements(
             members: {
               where: {
                 status: "ACTIVE",
-                teamSeasonMember: { role: "PLAYER" },
+                role: "PLAYER",
               },
             },
           },
@@ -135,7 +135,7 @@ export async function processPreDeadlineRosterReminders(
           members: {
             where: {
               status: "ACTIVE",
-              teamSeasonMember: { role: "PLAYER" },
+              role: "PLAYER",
             },
           },
         },
@@ -169,7 +169,6 @@ export async function processPreDeadlineRosterReminders(
           const recipientUserIds = await getTeamManagerAndHeadCoachUserIds(
             lt.teamId,
             lt.team.organizationId,
-            edition.ageCategoryCutoff.seasonId,
           );
           await notifyUserEvent("league_roster.deadline_reminder_48h", {
             recipientUserIds,
@@ -199,7 +198,6 @@ export async function processPreDeadlineRosterReminders(
           const recipientUserIds = await getTeamManagerAndHeadCoachUserIds(
             lt.teamId,
             lt.team.organizationId,
-            edition.ageCategoryCutoff.seasonId,
           );
           await notifyUserEvent("league_roster.deadline_reminder_24h", {
             recipientUserIds,
@@ -271,7 +269,7 @@ export async function advanceExpiredRegistrations(
           members: {
             where: {
               status: "ACTIVE",
-              teamSeasonMember: { role: "PLAYER" },
+              role: "PLAYER",
             },
           },
         },
@@ -342,7 +340,6 @@ export async function advanceExpiredRegistrations(
         const recipientUserIds = await getTeamManagerAndHeadCoachUserIds(
           lt.teamId,
           lt.team.organizationId,
-          edition.ageCategoryCutoff.seasonId,
         );
         await notifyUserEvent("league_roster.deadline_incomplete", {
           recipientUserIds,

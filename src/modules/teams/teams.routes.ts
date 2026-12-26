@@ -106,7 +106,6 @@ router.delete(
   verifyJWT,
   attachActor,
   validate(teamsValidation.rosterMemberParamSchema, "params"),
-  validate(teamsValidation.removeRosterMemberSchema),
   teamsController.removeRosterMember,
 );
 
@@ -115,7 +114,6 @@ router.post(
   verifyJWT,
   attachActor,
   validate(teamsValidation.rosterMemberParamSchema, "params"),
-  validate(teamsValidation.removeRosterMemberSchema),
   teamsController.leaveRosterMember,
 );
 

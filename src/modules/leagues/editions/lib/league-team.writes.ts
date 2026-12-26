@@ -10,7 +10,7 @@ import { addHeadCoachToLeagueRoster } from "./league-edition.head-coach-sync.ts"
  */
 export async function createOrReactivateLeagueTeamInTx(
   tx: TransactionClient,
-  params: { leagueEditionId: number; teamId: number; seasonId: number },
+  params: { leagueEditionId: number; teamId: number },
 ) {
   const existing = await tx.leagueTeam.findUnique({
     where: {
@@ -49,7 +49,6 @@ export async function createOrReactivateLeagueTeamInTx(
   await addHeadCoachToLeagueRoster(tx, {
     leagueTeamId,
     teamId: params.teamId,
-    seasonId: params.seasonId,
   });
 
   return tx.leagueTeam.findUniqueOrThrow({

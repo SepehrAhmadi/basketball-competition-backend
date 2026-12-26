@@ -26,14 +26,14 @@ export function teamPolicy(
   return { view: manager || member, edit: manager, delete: manager };
 }
 
-export function canViewSeasonRoster(
+export function canViewTeamRoster(
   actor: Actor,
-  params: { organizationId: number; teamId: number; seasonId: number },
+  params: { organizationId: number; teamId: number },
 ): boolean {
   if (actor.isAdmin || actor.managedOrgIds.has(params.organizationId)) {
     return true;
   }
-  return actor.membershipFor(params.teamId, params.seasonId) !== undefined;
+  return actor.membershipFor(params.teamId) !== undefined;
 }
 
 export function rosterPolicy(
@@ -41,20 +41,12 @@ export function rosterPolicy(
   params: {
     organizationId: number;
     teamId: number;
-    seasonId: number;
-    seasonEditable?: boolean;
   },
 ): RosterCan {
-  if (actor.isAdmin) {
+  if (actor.isAdmin || actor.managedOrgIds.has(params.organizationId)) {
     return { assignHeadCoach: true, manageCoaches: true, managePlayers: true };
   }
-  if (params.seasonEditable === false) {
-    return { assignHeadCoach: false, manageCoaches: false, managePlayers: false };
-  }
-  if (actor.managedOrgIds.has(params.organizationId)) {
-    return { assignHeadCoach: true, manageCoaches: true, managePlayers: true };
-  }
-  const membership = actor.membershipFor(params.teamId, params.seasonId);
+  const membership = actor.membershipFor(params.teamId);
   if (!membership || membership.role !== "COACH") {
     return { assignHeadCoach: false, manageCoaches: false, managePlayers: false };
   }

@@ -129,10 +129,7 @@ export async function loadOpenLeagueUserIds(
   const rows = await prisma.leagueTeamMember.findMany({
     where: {
       status: "ACTIVE",
-      teamSeasonMember: {
-        status: "ACTIVE",
-        userId: { in: userIds },
-      },
+      userId: { in: userIds },
       leagueTeam: {
         status: "ACTIVE",
         leagueEdition: {
@@ -141,10 +138,10 @@ export async function loadOpenLeagueUserIds(
       },
     },
     select: {
-      teamSeasonMember: { select: { userId: true } },
+      userId: true,
     },
   });
-  return new Set(rows.map((r) => r.teamSeasonMember.userId));
+  return new Set(rows.map((r) => r.userId));
 }
 
 export function buildUserDeleteLock(

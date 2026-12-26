@@ -3,7 +3,6 @@ import type { Actor } from "../../../../authz/actor.ts";
 import { messages } from "../../../../language/message.ts";
 import { makeAdvisory, type Advisory } from "../../../../shared/advisory.ts";
 import getPublicFileUrl from "../../../../utils/getFileUrl.ts";
-import { isSeasonEditable } from "../../../seasons/lib/season.rules.ts";
 import {
   canCancelRequest,
   canRespondRequest,
@@ -30,7 +29,6 @@ export const membershipRequestInclude = {
       ageCategory: { select: { id: true, name: true } },
     },
   },
-  season: { select: { id: true, name: true, isActive: true, endDate: true } },
   targetUser: {
     select: { id: true, fullName: true, phone: true, avatarUrl: true },
   },
@@ -48,7 +46,6 @@ export interface MembershipRequestRow {
   status: "PENDING" | "ACCEPTED" | "REJECTED" | "CANCELED" | "EXPIRED";
   organizationId: number;
   teamId: number;
-  seasonId: number;
   targetUserId: number;
   requestedByUserId: number;
   role: "COACH" | "PLAYER";
@@ -69,7 +66,6 @@ export interface MembershipRequestRow {
     logoUrl: string | null;
     ageCategory: { id: number; name: string } | null;
   };
-  season: { id: number; name: string; isActive: boolean; endDate: Date };
   targetUser: {
     id: number;
     fullName: string;
@@ -89,7 +85,6 @@ export async function resolveRequesterRoles(
   const orgIds = [...new Set(rows.map((r) => r.organizationId))];
   const requesterIds = [...new Set(rows.map((r) => r.requestedByUserId))];
   const teamIds = [...new Set(rows.map((r) => r.teamId))];
-  const seasonIds = [...new Set(rows.map((r) => r.seasonId))];
 
   const [managers, coaches] = await Promise.all([
     prisma.organizationManager.findMany({
@@ -99,17 +94,15 @@ export async function resolveRequesterRoles(
       },
       select: { organizationId: true, userId: true },
     }),
-    prisma.teamSeasonMember.findMany({
+    prisma.teamMember.findMany({
       where: {
         teamId: { in: teamIds },
-        seasonId: { in: seasonIds },
         userId: { in: requesterIds },
         role: "COACH",
         status: "ACTIVE",
       },
       select: {
         teamId: true,
-        seasonId: true,
         userId: true,
         isHeadCoach: true,
       },
@@ -121,7 +114,7 @@ export async function resolveRequesterRoles(
   );
   const coachMap = new Map<string, boolean>();
   for (const c of coaches) {
-    coachMap.set(`${c.teamId}:${c.seasonId}:${c.userId}`, c.isHeadCoach);
+    coachMap.set(`${c.teamId}:${c.userId}`, c.isHeadCoach);
   }
 
   for (const row of rows) {
@@ -129,7 +122,7 @@ export async function resolveRequesterRoles(
       result.set(row.id, "MANAGER");
       continue;
     }
-    const coachKey = `${row.teamId}:${row.seasonId}:${row.requestedByUserId}`;
+    const coachKey = `${row.teamId}:${row.requestedByUserId}`;
     if (coachMap.has(coachKey)) {
       result.set(row.id, coachMap.get(coachKey) ? "HEAD_COACH" : "COACH");
       continue;
@@ -140,7 +133,7 @@ export async function resolveRequesterRoles(
   return result;
 }
 
-export async function loadOtherSeasonTeamsForRequests(
+export async function loadOtherTeamsForRequests(
   rows: readonly MembershipRequestRow[],
 ): Promise<Map<number, OtherSeasonTeamInfo[]>> {
   const result = new Map<number, OtherSeasonTeamInfo[]>();
@@ -150,34 +143,30 @@ export async function loadOtherSeasonTeamsForRequests(
   if (pendingPlayerRows.length === 0) return result;
 
   const userIds = [...new Set(pendingPlayerRows.map((r) => r.targetUserId))];
-  const seasonIds = [...new Set(pendingPlayerRows.map((r) => r.seasonId))];
 
-  const memberships = await prisma.teamSeasonMember.findMany({
+  const memberships = await prisma.teamMember.findMany({
     where: {
       userId: { in: userIds },
-      seasonId: { in: seasonIds },
       status: "ACTIVE",
       team: { status: { not: "DELETED" } },
     },
     select: {
       userId: true,
-      seasonId: true,
       team: { select: { id: true, name: true } },
     },
   });
 
-  const byUserSeason = new Map<string, OtherSeasonTeamInfo[]>();
+  const byUser = new Map<number, OtherSeasonTeamInfo[]>();
   for (const m of memberships) {
-    const key = `${m.userId}:${m.seasonId}`;
-    const list = byUserSeason.get(key) ?? [];
+    const list = byUser.get(m.userId) ?? [];
     if (!list.some((t) => t.id === m.team.id)) {
       list.push({ id: m.team.id, name: m.team.name });
     }
-    byUserSeason.set(key, list);
+    byUser.set(m.userId, list);
   }
 
   for (const row of pendingPlayerRows) {
-    const list = byUserSeason.get(`${row.targetUserId}:${row.seasonId}`) ?? [];
+    const list = byUser.get(row.targetUserId) ?? [];
     const others = list.filter((t) => t.id !== row.teamId);
     if (others.length > 0) {
       result.set(row.id, others);
@@ -197,8 +186,8 @@ export function toMembershipRequestItem(
   },
 ) {
   const now = ctx.now ?? new Date();
-  const respondCan = canRespondRequest(ctx.actor, row, row.season, now);
-  const cancelCan = canCancelRequest(ctx.actor, row, row.season, now);
+  const respondCan = canRespondRequest(ctx.actor, row, now);
+  const cancelCan = canCancelRequest(ctx.actor, row, now);
   const otherTeams = ctx.otherSeasonTeams ?? [];
 
   const advisories: Advisory<RequestAdvisoryCode>[] =
@@ -240,11 +229,6 @@ export function toMembershipRequestItem(
       name: row.team.name,
       logoUrl: getPublicFileUrl(row.team.logoUrl, baseUrl),
       ageCategory: row.team.ageCategory,
-    },
-    season: {
-      id: row.season.id,
-      name: row.season.name,
-      isEditable: isSeasonEditable(row.season, now),
     },
     targetUser: {
       id: row.targetUser.id,

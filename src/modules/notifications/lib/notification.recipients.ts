@@ -15,12 +15,11 @@ export async function getOrganizationManagerUserIds(
 }
 
 /**
- * Resolves active players/coaches of a team (optionally scoped to a season)
+ * Resolves active players/coaches of a team
  * plus the team's organization managers.
  */
 export async function getTeamStakeholderUserIds(
   teamId: number,
-  seasonId?: number,
 ): Promise<{ userIds: number[]; teamName: string | null }> {
   const team = await prisma.team.findUnique({
     where: { id: teamId },
@@ -29,11 +28,10 @@ export async function getTeamStakeholderUserIds(
   if (!team) return { userIds: [], teamName: null };
 
   const [members, managerIds] = await Promise.all([
-    prisma.teamSeasonMember.findMany({
+    prisma.teamMember.findMany({
       where: {
         teamId,
         status: "ACTIVE",
-        ...(seasonId !== undefined ? { seasonId } : {}),
       },
       select: { userId: true },
     }),
@@ -60,16 +58,14 @@ export async function getLeagueTeamsStakeholderUserIds(
       team: { select: { organizationId: true } },
       members: {
         where: { status: "ACTIVE" },
-        select: {
-          teamSeasonMember: { select: { userId: true } },
-        },
+        select: { userId: true },
       },
     },
   });
 
   const orgIds = leagueTeams.map((lt) => lt.team.organizationId);
   const memberUserIds = leagueTeams.flatMap((lt) =>
-    lt.members.map((m) => m.teamSeasonMember.userId),
+    lt.members.map((m) => m.userId),
   );
   const managerIds = await getOrganizationManagerUserIds(orgIds);
 
@@ -150,14 +146,14 @@ export async function getLeagueEditionStakeholderUserIds(
 }
 
 /**
- * Resolves userIds from a list of TeamSeasonMember IDs.
+ * Resolves userIds from a list of TeamMember IDs.
  */
-export async function getUserIdsFromTeamSeasonMembers(
-  teamSeasonMemberIds: readonly number[],
+export async function getUserIdsFromTeamMembers(
+  teamMemberIds: readonly number[],
 ): Promise<number[]> {
-  if (teamSeasonMemberIds.length === 0) return [];
-  const rows = await prisma.teamSeasonMember.findMany({
-    where: { id: { in: [...teamSeasonMemberIds] } },
+  if (teamMemberIds.length === 0) return [];
+  const rows = await prisma.teamMember.findMany({
+    where: { id: { in: [...teamMemberIds] } },
     select: { userId: true },
   });
   return [...new Set(rows.map((r) => r.userId))];
@@ -181,20 +177,18 @@ export async function getLeagueTeamLabel(
 }
 
 /**
- * Resolves organization managers + active head coach of a team in a season
+ * Resolves organization managers + active head coach of a team
  * (used for roster deadline reminders and incomplete-roster alerts).
  */
 export async function getTeamManagerAndHeadCoachUserIds(
   teamId: number,
   organizationId: number,
-  seasonId: number,
 ): Promise<number[]> {
   const [managerIds, headCoaches] = await Promise.all([
     getOrganizationManagerUserIds([organizationId]),
-    prisma.teamSeasonMember.findMany({
+    prisma.teamMember.findMany({
       where: {
         teamId,
-        seasonId,
         role: "COACH",
         isHeadCoach: true,
         status: "ACTIVE",

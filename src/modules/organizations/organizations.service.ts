@@ -46,8 +46,6 @@ interface ListOrganizationsQuery {
 
 type MembershipInfo = {
   id: number;
-  seasonId: number;
-  seasonName: string;
   teamId: number;
   teamName: string;
   role: string;
@@ -62,11 +60,10 @@ async function getMembershipInfoForOrgs(userId: number, orgIds: number[]) {
       where: { userId, organizationId: { in: orgIds } },
       select: { organizationId: true },
     }),
-    prisma.teamSeasonMember.findMany({
+    prisma.teamMember.findMany({
       where: { userId, status: "ACTIVE", organizationId: { in: orgIds } },
       include: {
         team: { select: { id: true, name: true } },
-        season: { select: { id: true, name: true, isActive: true, endDate: true } },
       },
     }),
   ]);
@@ -75,10 +72,8 @@ async function getMembershipInfoForOrgs(userId: number, orgIds: number[]) {
     memberRows.map((m) => ({
       id: m.id,
       teamId: m.teamId,
-      seasonId: m.seasonId,
       role: m.role,
       isHeadCoach: m.isHeadCoach,
-      season: { isActive: m.season.isActive, endDate: m.season.endDate },
     })),
   );
 
@@ -90,8 +85,6 @@ async function getMembershipInfoForOrgs(userId: number, orgIds: number[]) {
     const denial = leaveDenials.get(m.id) ?? null;
     membershipsByOrgId.get(m.organizationId)!.push({
       id: m.id,
-      seasonId: m.season.id,
-      seasonName: m.season.name,
       teamId: m.team.id,
       teamName: m.team.name,
       role: m.role,
@@ -110,7 +103,7 @@ async function getAllOrganizations(actor: Actor, query: ListOrganizationsQuery) 
   if (!actor.isAdmin && userId !== null) {
     where.OR = [
       { managers: { some: { userId } } },
-      { teamSeasonMembers: { some: { userId, status: "ACTIVE" } } },
+      { teamMembers: { some: { userId, status: "ACTIVE" } } },
     ];
   } else if (!actor.isAdmin) {
     // Guest (or tokenless) actor: matches nothing.

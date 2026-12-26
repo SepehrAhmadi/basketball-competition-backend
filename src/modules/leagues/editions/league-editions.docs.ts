@@ -130,7 +130,7 @@ const leagueTeamListDataSchema = paginatedResponseSchema(leagueTeamItemSchema);
 export const leagueMemberSchema = z
   .object({
     id: z.number().openapi({ example: 1 }),
-    teamSeasonMemberId: z.number().openapi({ example: 3 }),
+    teamMemberId: z.number().nullable().openapi({ example: 3 }),
     userId: z.number().openapi({ example: 7 }),
     fullName: z.string().openapi({ example: "علی رضایی" }),
     avatarUrl: z.string().nullable().openapi({ example: null }),
@@ -585,7 +585,7 @@ registry.registerPath({
       },
     },
     "400": {
-      description: "Team not active or without season roster",
+      description: "Team not active or without active roster",
       content: { "application/json": { schema: badRequestError } },
     },
     "401": {

@@ -89,7 +89,6 @@ router.delete(
   "/:teamId/roster/:memberId",
   verifyPermission("roster.delete"),
   validate(teamsValidation.rosterMemberParamSchema, "params"),
-  validate(teamsValidation.removeRosterMemberSchema),
   teamsAdminController.removeRosterMember,
 );
 

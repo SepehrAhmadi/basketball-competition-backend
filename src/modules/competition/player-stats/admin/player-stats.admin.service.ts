@@ -195,10 +195,7 @@ async function updateLineup(
     );
     const activeById = new Map(
       eligiblePlayers
-        .filter(
-          (p) =>
-            p.status === "ACTIVE" && p.teamSeasonMember.status === "ACTIVE",
-        )
+        .filter((p) => p.status === "ACTIVE")
         .map((p) => [p.id, p]),
     );
 
@@ -400,10 +397,7 @@ async function recordEvent(
       tx,
     );
     const target = players.find(
-      (p) =>
-        p.id === input.leagueTeamMemberId &&
-        p.status === "ACTIVE" &&
-        p.teamSeasonMember.status === "ACTIVE",
+      (p) => p.id === input.leagueTeamMemberId && p.status === "ACTIVE",
     );
     if (!target) {
       throw new AppError(409, messages.error.scoresheet.playerNotInGame);
@@ -701,11 +695,7 @@ async function saveManualStats(
     );
     const allowedById = new Map(
       players
-        .filter(
-          (p) =>
-            (p.status === "ACTIVE" && p.teamSeasonMember.status === "ACTIVE") ||
-            existingMemberIds.has(p.id),
-        )
+        .filter((p) => p.status === "ACTIVE" || existingMemberIds.has(p.id))
         .map((p) => [p.id, p]),
     );
 

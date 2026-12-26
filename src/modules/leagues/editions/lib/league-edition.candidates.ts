@@ -21,18 +21,16 @@ export interface CandidatesQuery {
 /** Builds the base candidate filter plus the selected/unselected variants. */
 export function buildCandidateFilters(
   teamId: number,
-  seasonId: number,
   leagueTeamId: number,
   query: CandidatesQuery,
 ): {
-  where: Prisma.TeamSeasonMemberWhereInput;
-  selectedFilter: Prisma.TeamSeasonMemberWhereInput;
-  unselectedFilter: Prisma.TeamSeasonMemberWhereInput;
+  where: Prisma.TeamMemberWhereInput;
+  selectedFilter: Prisma.TeamMemberWhereInput;
+  unselectedFilter: Prisma.TeamMemberWhereInput;
 } {
   const search = query.search;
-  const where: Prisma.TeamSeasonMemberWhereInput = {
+  const where: Prisma.TeamMemberWhereInput = {
     teamId,
-    seasonId,
     status: "ACTIVE",
     user: { status: "ACTIVE" },
   };
@@ -66,9 +64,14 @@ export const candidateInclude = {
   },
   leagueMemberships: {
     where: { status: "ACTIVE" },
-    select: { id: true, leagueTeamId: true },
+    select: {
+      id: true,
+      leagueTeamId: true,
+      jerseyNumber: true,
+      isHeadCoach: true,
+    },
   },
-} satisfies Prisma.TeamSeasonMemberInclude;
+} satisfies Prisma.TeamMemberInclude;
 
 /**
  * Pure: page boundaries for two-phase paging over the virtual list
@@ -122,7 +125,7 @@ export function mapPublicCandidate(
 ) {
   const base = evaluateCandidateBase(m, leagueEdition, otherUserIds);
   const decision = rosterRowPolicy(access, leagueEdition, {
-    teamSeasonMemberId: m.id,
+    teamMemberId: m.id,
     isHeadCoach: m.isHeadCoach,
   });
   const blockedByCapacity =

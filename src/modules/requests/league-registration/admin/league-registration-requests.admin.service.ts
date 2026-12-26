@@ -177,10 +177,9 @@ async function approveRequest(requestId: number, reviewerUserId: number) {
               team: { status: { not: "DELETED" } },
             },
           }),
-          tx.teamSeasonMember.count({
+          tx.teamMember.count({
             where: {
               teamId: reqRow.teamId,
-              seasonId,
               status: "ACTIVE",
               user: { status: "ACTIVE" },
             },
@@ -211,7 +210,6 @@ async function approveRequest(requestId: number, reviewerUserId: number) {
       const createdTeamRow = await createOrReactivateLeagueTeamInTx(tx, {
         leagueEditionId: reqRow.leagueEditionId,
         teamId: reqRow.teamId,
-        seasonId,
       });
 
       const approved = await tx.leagueRegistrationRequest.update({
