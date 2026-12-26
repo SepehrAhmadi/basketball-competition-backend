@@ -51,21 +51,13 @@ export const leagueTeamListInclude = {
 } as const;
 
 export const memberInclude = {
-  teamSeasonMember: {
+  user: {
     select: {
       id: true,
-      role: true,
-      jerseyNumber: true,
-      isHeadCoach: true,
-      user: {
-        select: {
-          id: true,
-          fullName: true,
-          avatarUrl: true,
-          phone: true,
-          birthDate: true,
-        },
-      },
+      fullName: true,
+      avatarUrl: true,
+      phone: true,
+      birthDate: true,
     },
   },
 } as const;
@@ -274,7 +266,7 @@ export function toLeagueTeamListItem(
 
 type MemberRow = {
   id: number;
-  teamSeasonMemberId: number;
+  teamMemberId: number | null;
   userId: number;
   fullName: string;
   avatarUrl: string | null;
@@ -286,7 +278,7 @@ type MemberRow = {
 export function toPublicMemberItem(row: MemberRow) {
   return {
     id: row.id,
-    teamSeasonMemberId: row.teamSeasonMemberId,
+    teamMemberId: row.teamMemberId,
     userId: row.userId,
     fullName: row.fullName,
     avatarUrl: getPublicFileUrl(row.avatarUrl, process.env.BASE_URL),
@@ -308,46 +300,44 @@ export function toAdminMemberItem(
 
 type LeagueTeamMemberRow = {
   id: number;
-  teamSeasonMember: {
+  teamMemberId: number | null;
+  role: string;
+  jerseyNumber: number | null;
+  isHeadCoach: boolean;
+  user: {
     id: number;
-    role: string;
-    jerseyNumber: number | null;
-    isHeadCoach: boolean;
-    user: {
-      id: number;
-      fullName: string;
-      avatarUrl: string | null;
-      phone: string | null;
-      birthDate: Date | null;
-    };
+    fullName: string;
+    avatarUrl: string | null;
+    phone: string | null;
+    birthDate: Date | null;
   };
 };
 
 export function toLeagueTeamMemberRow(row: LeagueTeamMemberRow) {
   return {
     id: row.id,
-    teamSeasonMemberId: row.teamSeasonMember.id,
-    userId: row.teamSeasonMember.user.id,
-    fullName: row.teamSeasonMember.user.fullName,
-    avatarUrl: row.teamSeasonMember.user.avatarUrl,
-    role: row.teamSeasonMember.role,
-    jerseyNumber: row.teamSeasonMember.jerseyNumber,
-    isHeadCoach: row.teamSeasonMember.isHeadCoach,
-    phone: row.teamSeasonMember.user.phone,
-    birthDate: row.teamSeasonMember.user.birthDate,
+    teamMemberId: row.teamMemberId,
+    userId: row.user.id,
+    fullName: row.user.fullName,
+    avatarUrl: row.user.avatarUrl,
+    role: row.role,
+    jerseyNumber: row.jerseyNumber,
+    isHeadCoach: row.isHeadCoach,
+    phone: row.user.phone,
+    birthDate: row.user.birthDate,
   };
 }
 
 // head coach first, COACH before PLAYER, then jersey number, then id.
 // (jerseyNumber NULLs follow the database default ordering.)
 export const memberOrderBy: Prisma.LeagueTeamMemberOrderByWithRelationInput[] = [
-  { teamSeasonMember: { isHeadCoach: "desc" } },
-  { teamSeasonMember: { role: "asc" } },
-  { teamSeasonMember: { jerseyNumber: "asc" } },
+  { isHeadCoach: "desc" },
+  { role: "asc" },
+  { jerseyNumber: "asc" },
   { id: "asc" },
 ];
 
-export const teamSeasonMemberOrderBy: Prisma.TeamSeasonMemberOrderByWithRelationInput[] = [
+export const teamMemberOrderBy: Prisma.TeamMemberOrderByWithRelationInput[] = [
   { isHeadCoach: "desc" },
   { role: "asc" },
   { jerseyNumber: "asc" },
@@ -366,7 +356,11 @@ export type CandidateRow = {
     phone: string | null;
     birthDate: Date | null;
   };
-  leagueMemberships: { id: number }[];
+  leagueMemberships: {
+    id: number;
+    jerseyNumber: number | null;
+    isHeadCoach: boolean;
+  }[];
 };
 
 export interface CandidateBaseExtras {
@@ -381,15 +375,16 @@ export interface PublicCandidateExtras extends CandidateBaseExtras {
 }
 
 function toCandidateBase(row: CandidateRow, extras: CandidateBaseExtras) {
+  const snapshot = extras.selected ? row.leagueMemberships[0] : undefined;
   return {
-    leagueTeamMemberId: extras.selected ? row.leagueMemberships[0].id : null,
-    teamSeasonMemberId: row.id,
+    leagueTeamMemberId: snapshot ? snapshot.id : null,
+    teamMemberId: row.id,
     userId: row.userId,
     fullName: row.user.fullName,
     avatarUrl: getPublicFileUrl(row.user.avatarUrl, process.env.BASE_URL),
     role: row.role,
-    jerseyNumber: row.jerseyNumber,
-    isHeadCoach: row.isHeadCoach,
+    jerseyNumber: snapshot ? snapshot.jerseyNumber : row.jerseyNumber,
+    isHeadCoach: snapshot ? snapshot.isHeadCoach : row.isHeadCoach,
     selected: extras.selected,
     eligible: extras.eligible,
     ineligibility: extras.ineligibility,

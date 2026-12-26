@@ -236,7 +236,7 @@ async function listMyTeams(editionId: number, actor: Actor) {
   const items = leagueTeams.map((lt) => {
     const rowsForTeam = byTeam.get(lt.id) ?? [];
     const orgId = lt.team.organization.id;
-    const access = buildAccess(actor, orgId, rowsForTeam, leagueEdition.seasonId);
+    const access = buildAccess(actor, orgId, rowsForTeam);
     return {
       leagueTeamId: lt.id,
       team: {
@@ -311,21 +311,21 @@ async function getLeagueTeamDetail(
       where: {
         leagueTeamId,
         status: "ACTIVE",
-        teamSeasonMember: { role: "COACH" },
+        role: "COACH",
       },
     }),
     prisma.leagueTeamMember.count({
       where: {
         leagueTeamId,
         status: "ACTIVE",
-        teamSeasonMember: { role: "PLAYER" },
+        role: "PLAYER",
       },
     }),
     loadMyRosterRows(actor.userId, { leagueTeamIds: [leagueTeamId] }),
   ]);
 
   const orgId = leagueTeam.team.organization.id;
-  const access = buildAccess(actor, orgId, rows, leagueEdition.seasonId);
+  const access = buildAccess(actor, orgId, rows);
 
   return {
     id: leagueTeam.id,

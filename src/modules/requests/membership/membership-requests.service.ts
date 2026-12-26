@@ -3,9 +3,7 @@ import AppError from "../../../utils/appError.ts";
 import { messages } from "../../../language/message.ts";
 import type { Actor } from "../../../authz/actor.ts";
 import type { Prisma } from "../../../prisma/generated/prisma/client.ts";
-import { tehranDayStart } from "../../../utils/date.util.ts";
-import { isSeasonEditable } from "../../seasons/lib/season.rules.ts";
-import { upsertTeamSeasonMember } from "../../teams/lib/team-roster.writes.ts";
+import { upsertTeamMember } from "../../teams/lib/team-roster.writes.ts";
 import { notifyUserEvent } from "../../notifications/lib/notification.dispatcher.ts";
 import { getOrganizationManagerUserIds } from "../../notifications/lib/notification.recipients.ts";
 import {
@@ -20,7 +18,7 @@ import {
 } from "./lib/membership-request.rules.ts";
 import { expireStaleMembershipRequests } from "./lib/membership-request.lifecycle.ts";
 import {
-  loadOtherSeasonTeamsForRequests,
+  loadOtherTeamsForRequests,
   membershipRequestInclude,
   resolveRequesterRoles,
   toMembershipRequestItem,
@@ -29,7 +27,6 @@ import {
 
 export interface CreateMembershipRequestInput {
   teamId: number;
-  seasonId: number;
   userId: number;
   role: "COACH" | "PLAYER";
   jerseyNumber?: number;
@@ -49,7 +46,6 @@ export interface SentRequestsQuery {
   scope: "ALL" | "MINE";
   organizationId?: number;
   teamId?: number;
-  seasonId?: number;
   role?: "COACH" | "PLAYER";
   status?: "PENDING" | "ACCEPTED" | "APPROVED" | "REJECTED" | "CANCELED" | "EXPIRED";
   fromDate?: Date;
@@ -64,7 +60,7 @@ async function mapRequestRows(
   const [requesterRoles, otherTeamsMap] = await Promise.all([
     resolveRequesterRoles(rows),
     options.includeOtherSeasonTeams
-      ? loadOtherSeasonTeamsForRequests(rows)
+      ? loadOtherTeamsForRequests(rows)
       : Promise.resolve(new Map()),
   ]);
 
@@ -100,10 +96,8 @@ async function createRequest(data: CreateMembershipRequestInput, actor: Actor) {
   const inviteEval = evaluateCreateInvite(actor, {
     organizationId: team.organizationId,
     teamId: data.teamId,
-    seasonId: data.seasonId,
     role: data.role,
     isHeadCoach,
-    seasonEditable: true,
   });
   if (!inviteEval.allowed) {
     if (inviteEval.reason === "COACH_ONLY_PLAYER") {
@@ -115,27 +109,21 @@ async function createRequest(data: CreateMembershipRequestInput, actor: Actor) {
     throw new AppError(403, messages.error.team.notAuthorized);
   }
 
-  const [season, targetUser, hasUserRole] = await Promise.all([
-    prisma.season.findFirst({ where: { id: data.seasonId } }),
+  const [targetUser, hasUserRole] = await Promise.all([
     prisma.user.findFirst({ where: { id: data.userId, status: "ACTIVE" } }),
     prisma.userRole.findFirst({
       where: { userId: data.userId, role: data.role },
     }),
   ]);
-  if (!season) throw new AppError(404, messages.error.team.seasonNotFound);
-  if (!actor.isAdmin && !isSeasonEditable(season)) {
-    throw new AppError(409, messages.error.team.seasonClosed);
-  }
   if (!targetUser) throw new AppError(404, messages.error.team.userNotFound);
   if (!hasUserRole) throw new AppError(400, messages.error.team.userMissingRole);
 
   const jerseyNumber =
     data.role === "PLAYER" ? (data.jerseyNumber ?? null) : null;
 
-  const existingActiveMember = await prisma.teamSeasonMember.findFirst({
+  const existingActiveMember = await prisma.teamMember.findFirst({
     where: {
       teamId: data.teamId,
-      seasonId: data.seasonId,
       userId: data.userId,
       role: data.role,
       status: "ACTIVE",
@@ -147,10 +135,9 @@ async function createRequest(data: CreateMembershipRequestInput, actor: Actor) {
   }
 
   if (jerseyNumber !== null) {
-    const jerseyHolder = await prisma.teamSeasonMember.findFirst({
+    const jerseyHolder = await prisma.teamMember.findFirst({
       where: {
         teamId: data.teamId,
-        seasonId: data.seasonId,
         jerseyNumber,
         status: "ACTIVE",
       },
@@ -165,9 +152,8 @@ async function createRequest(data: CreateMembershipRequestInput, actor: Actor) {
   if (actor.managedOrgIds.has(team.organizationId) && data.userId === actorUserId) {
     try {
       const member = await prisma.$transaction(async (tx) => {
-        const result = await upsertTeamSeasonMember(tx, {
+        const result = await upsertTeamMember(tx, {
           teamId: data.teamId,
-          seasonId: data.seasonId,
           userId: data.userId,
           organizationId: team.organizationId,
           role: data.role,
@@ -179,10 +165,9 @@ async function createRequest(data: CreateMembershipRequestInput, actor: Actor) {
       return { mode: "DIRECT" as const, member };
     } catch (err: any) {
       if (err?.code === "P2002") {
-        const duplicate = await prisma.teamSeasonMember.findFirst({
+        const duplicate = await prisma.teamMember.findFirst({
           where: {
             teamId: data.teamId,
-            seasonId: data.seasonId,
             userId: data.userId,
             role: data.role,
             status: "ACTIVE",
@@ -202,14 +187,12 @@ async function createRequest(data: CreateMembershipRequestInput, actor: Actor) {
   const now = new Date();
   await expireStaleMembershipRequests(now, {
     teamId: data.teamId,
-    seasonId: data.seasonId,
   });
 
   if (isHeadCoach) {
     const headCoachPending = await prisma.membershipRequest.findFirst({
       where: {
         teamId: data.teamId,
-        seasonId: data.seasonId,
         role: "COACH",
         isHeadCoach: true,
         status: "PENDING",
@@ -227,7 +210,6 @@ async function createRequest(data: CreateMembershipRequestInput, actor: Actor) {
   const pendingKey = buildPendingKey(
     "TEAM_INVITE",
     data.teamId,
-    data.seasonId,
     data.userId,
     data.role,
   );
@@ -240,7 +222,6 @@ async function createRequest(data: CreateMembershipRequestInput, actor: Actor) {
         status: "PENDING",
         organizationId: team.organizationId,
         teamId: data.teamId,
-        seasonId: data.seasonId,
         targetUserId: data.userId,
         requestedByUserId: actorUserId,
         role: data.role,
@@ -266,7 +247,6 @@ async function createRequest(data: CreateMembershipRequestInput, actor: Actor) {
     metadata: {
       requestId: created.id,
       teamId: data.teamId,
-      seasonId: data.seasonId,
       organizationId: team.organizationId,
       role: data.role,
       isHeadCoach,
@@ -373,29 +353,21 @@ async function listSentRequests(query: SentRequestsQuery, actor: Actor) {
         };
       }
 
-      if (query.seasonId !== undefined) {
-        const visibility = resolveTeamRequestsVisibility(actor, {
-          organizationId: team.organizationId,
-          teamId: team.id,
-          seasonId: query.seasonId,
-          role: query.role,
-        });
-        if (!visibility.allowed) {
-          throw new AppError(
-            403,
-            messages.error.membershipRequest.notAuthorized,
-          );
-        }
-        if (visibility.forcedRole) {
-          forcedRole = visibility.forcedRole;
-        }
-        where.teamId = team.id;
-      } else {
-        where.teamId = team.id;
-        if (!actor.isAdmin && !actor.managedOrgIds.has(team.organizationId)) {
-          where.requestedByUserId = userId!;
-        }
+      const visibility = resolveTeamRequestsVisibility(actor, {
+        organizationId: team.organizationId,
+        teamId: team.id,
+        role: query.role,
+      });
+      if (!visibility.allowed) {
+        throw new AppError(
+          403,
+          messages.error.membershipRequest.notAuthorized,
+        );
       }
+      if (visibility.forcedRole) {
+        forcedRole = visibility.forcedRole;
+      }
+      where.teamId = team.id;
     } else if (query.organizationId !== undefined) {
       if (!actor.isAdmin && !actor.managedOrgIds.has(query.organizationId)) {
         throw new AppError(403, messages.error.membershipRequest.notAuthorized);
@@ -414,7 +386,6 @@ async function listSentRequests(query: SentRequestsQuery, actor: Actor) {
     }
   }
 
-  if (query.seasonId !== undefined) where.seasonId = query.seasonId;
   if (forcedRole !== undefined) where.role = forcedRole;
   if (query.fromDate || query.toDate) {
     where.createdAt = {
@@ -460,16 +431,11 @@ async function getSummary(actor: Actor) {
   }
 
   const now = new Date();
-  const todayStart = tehranDayStart(now);
   const incomingPendingCount = await prisma.membershipRequest.count({
     where: {
       targetUserId: userId,
       status: "PENDING",
       OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
-      season: {
-        isActive: true,
-        endDate: { gte: todayStart },
-      },
     },
   });
 
@@ -486,7 +452,6 @@ async function acceptRequest(requestId: number, actor: Actor) {
     where: { id: requestId },
     include: {
       team: { select: { id: true, name: true, status: true, organizationId: true } },
-      season: { select: { id: true, name: true, isActive: true, endDate: true } },
       targetUser: { select: { id: true, fullName: true, status: true } },
     },
   });
@@ -511,7 +476,7 @@ async function acceptRequest(requestId: number, actor: Actor) {
     });
     throw new AppError(409, messages.error.membershipRequest.teamNotActive);
   }
-  if (isRequestExpired(row, row.season, now)) {
+  if (isRequestExpired(row, now)) {
     await prisma.membershipRequest.updateMany({
       where: { id: requestId, status: "PENDING" },
       data: { status: "EXPIRED", pendingKey: null },
@@ -544,10 +509,9 @@ async function acceptRequest(requestId: number, actor: Actor) {
       throw new AppError(409, messages.error.membershipRequest.notPending);
     }
 
-    const existingActiveMember = await tx.teamSeasonMember.findFirst({
+    const existingActiveMember = await tx.teamMember.findFirst({
       where: {
         teamId: row.teamId,
-        seasonId: row.seasonId,
         userId: row.targetUserId,
         role: row.role,
         status: "ACTIVE",
@@ -558,9 +522,8 @@ async function acceptRequest(requestId: number, actor: Actor) {
       throw new AppError(409, messages.error.team.memberAlreadyExists);
     }
 
-    const { member, jerseyCleared } = await upsertTeamSeasonMember(tx, {
+    const { member, jerseyCleared } = await upsertTeamMember(tx, {
       teamId: row.teamId,
-      seasonId: row.seasonId,
       userId: row.targetUserId,
       organizationId: row.organizationId,
       role: row.role,
@@ -594,7 +557,6 @@ async function acceptRequest(requestId: number, actor: Actor) {
       metadata: {
         requestId: row.id,
         teamId: row.teamId,
-        seasonId: row.seasonId,
         organizationId: row.organizationId,
         role: row.role,
         isHeadCoach: row.isHeadCoach,
@@ -637,7 +599,6 @@ async function rejectRequest(
     where: { id: requestId },
     include: {
       team: { select: { id: true, name: true } },
-      season: { select: { id: true, isActive: true, endDate: true } },
       targetUser: { select: { id: true, fullName: true } },
     },
   });
@@ -655,7 +616,7 @@ async function rejectRequest(
   }
 
   const now = new Date();
-  if (isRequestExpired(row, row.season, now)) {
+  if (isRequestExpired(row, now)) {
     await prisma.membershipRequest.updateMany({
       where: { id: requestId, status: "PENDING" },
       data: { status: "EXPIRED", pendingKey: null },
@@ -685,7 +646,6 @@ async function rejectRequest(
       metadata: {
         requestId: row.id,
         teamId: row.teamId,
-        seasonId: row.seasonId,
         organizationId: row.organizationId,
         role: row.role,
         isHeadCoach: row.isHeadCoach,
@@ -722,7 +682,6 @@ async function cancelRequest(requestId: number, actor: Actor) {
     where: { id: requestId },
     include: {
       team: { select: { id: true, name: true } },
-      season: { select: { id: true, isActive: true, endDate: true } },
     },
   });
   if (!row) {
@@ -733,7 +692,7 @@ async function cancelRequest(requestId: number, actor: Actor) {
   }
 
   const now = new Date();
-  if (isRequestExpired(row, row.season, now)) {
+  if (isRequestExpired(row, now)) {
     await prisma.membershipRequest.updateMany({
       where: { id: requestId, status: "PENDING" },
       data: { status: "EXPIRED", pendingKey: null },
@@ -741,7 +700,7 @@ async function cancelRequest(requestId: number, actor: Actor) {
     throw new AppError(409, messages.error.membershipRequest.expired);
   }
 
-  if (!canCancelRequest(actor, row, row.season, now)) {
+  if (!canCancelRequest(actor, row, now)) {
     throw new AppError(403, messages.error.membershipRequest.notAuthorized);
   }
 
@@ -765,7 +724,6 @@ async function cancelRequest(requestId: number, actor: Actor) {
     metadata: {
       requestId: row.id,
       teamId: row.teamId,
-      seasonId: row.seasonId,
       organizationId: row.organizationId,
       role: row.role,
       isHeadCoach: row.isHeadCoach,

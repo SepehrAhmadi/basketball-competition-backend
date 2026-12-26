@@ -113,17 +113,12 @@ export const listTeamsQuerySchema = paginationQuerySchema.extend({
 });
 
 export const rosterQuerySchema = paginationQuerySchema.extend({
-  seasonId: z.coerce.number().int().positive().optional(),
   role: z.enum(["COACH", "PLAYER"]).optional(),
 });
 
 export const addRosterMemberSchema = z
   .object({
     userId: z.coerce
-      .number({ invalid_type_error: "The value must be a number" })
-      .int()
-      .positive(),
-    seasonId: z.coerce
       .number({ invalid_type_error: "The value must be a number" })
       .int()
       .positive(),
@@ -135,24 +130,13 @@ export const addRosterMemberSchema = z
 
 export const updateRosterMemberSchema = z
   .object({
-    seasonId: z.coerce
-      .number({ invalid_type_error: "The value must be a number" })
-      .int()
-      .positive(),
     role: z.enum(["COACH", "PLAYER"]).optional(),
     jerseyNumber: z.coerce.number().int().min(0).max(99).nullable().optional(),
     isHeadCoach: z.boolean().optional(),
   })
   .strict();
 
-export const removeRosterMemberSchema = z
-  .object({
-    seasonId: z.coerce
-      .number({ invalid_type_error: "The value must be a number" })
-      .int()
-      .positive(),
-  })
-  .strict();
+export const removeRosterMemberSchema = z.object({}).strict().optional();
 
 export default {
   createTeamSchema,

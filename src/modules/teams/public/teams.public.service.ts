@@ -193,43 +193,14 @@ async function getPublicTeamGames(teamId: number, query: PublicTeamGamesQuery) {
 
 async function getPublicTeamRoster(
   teamId: number,
-  query: PublicTeamRosterQuery,
+  _query?: PublicTeamRosterQuery,
 ) {
   await assertActivePublicTeam(teamId);
   const baseUrl = process.env.BASE_URL;
 
-  const seasonRows = await prisma.teamSeasonMember.findMany({
+  const members = await prisma.teamMember.findMany({
     where: {
       teamId,
-      status: "ACTIVE",
-      user: { status: "ACTIVE" },
-    },
-    distinct: ["seasonId"],
-    orderBy: [{ season: { startDate: "desc" } }, { seasonId: "desc" }],
-    select: {
-      season: { select: { id: true, name: true, isActive: true } },
-    },
-  });
-
-  const availableSeasons = seasonRows.map((r) => r.season);
-  const selectedSeason =
-    query.seasonId !== undefined
-      ? availableSeasons.find((s) => s.id === query.seasonId) ?? null
-      : availableSeasons[0] ?? null;
-
-  if (!selectedSeason) {
-    return {
-      season: null,
-      availableSeasons,
-      coaches: [],
-      players: [],
-    };
-  }
-
-  const members = await prisma.teamSeasonMember.findMany({
-    where: {
-      teamId,
-      seasonId: selectedSeason.id,
       status: "ACTIVE",
       user: { status: "ACTIVE" },
     },
@@ -290,8 +261,6 @@ async function getPublicTeamRoster(
     }));
 
   return {
-    season: selectedSeason,
-    availableSeasons,
     coaches,
     players,
   };

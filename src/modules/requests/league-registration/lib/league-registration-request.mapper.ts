@@ -81,22 +81,17 @@ export async function loadTeamEligibilitySnapshots(
   if (rows.length === 0) return result;
 
   const teamIds = [...new Set(rows.map((r) => r.teamId))];
-  const seasonIds = [
-    ...new Set(rows.map((r) => r.leagueEdition.ageCategoryCutoff.seasonId)),
-  ];
   const editionIds = [...new Set(rows.map((r) => r.leagueEditionId))];
 
-  const [seasonMembers, activeLeagueTeams] = await Promise.all([
-    prisma.teamSeasonMember.findMany({
+  const [teamMembers, activeLeagueTeams] = await Promise.all([
+    prisma.teamMember.findMany({
       where: {
         teamId: { in: teamIds },
-        seasonId: { in: seasonIds },
         status: "ACTIVE",
         user: { status: "ACTIVE" },
       },
       select: {
         teamId: true,
-        seasonId: true,
         role: true,
         user: { select: { birthDate: true } },
       },
@@ -114,22 +109,19 @@ export async function loadTeamEligibilitySnapshots(
   const activeSet = new Set(
     activeLeagueTeams.map((lt) => `${lt.leagueEditionId}:${lt.teamId}`),
   );
-  const membersByTeamSeason = new Map<
-    string,
+  const membersByTeam = new Map<
+    number,
     { role: string; birthDate: Date | null }[]
   >();
-  for (const m of seasonMembers) {
-    const key = `${m.teamId}:${m.seasonId}`;
-    const list = membersByTeamSeason.get(key) ?? [];
+  for (const m of teamMembers) {
+    const list = membersByTeam.get(m.teamId) ?? [];
     list.push({ role: m.role, birthDate: m.user.birthDate });
-    membersByTeamSeason.set(key, list);
+    membersByTeam.set(m.teamId, list);
   }
 
   for (const row of rows) {
-    const seasonId = row.leagueEdition.ageCategoryCutoff.seasonId;
     const minBirthDate = row.leagueEdition.ageCategoryCutoff.minBirthDate;
-    const members =
-      membersByTeamSeason.get(`${row.teamId}:${seasonId}`) ?? [];
+    const members = membersByTeam.get(row.teamId) ?? [];
     const playerBirthDates = members
       .filter((m) => m.role === "PLAYER")
       .map((m) => m.birthDate);

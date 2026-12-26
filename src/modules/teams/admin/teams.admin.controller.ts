@@ -112,7 +112,6 @@ async function getRoster(req: Request, res: Response, next: NextFunction) {
     const query = (req.validatedQuery ?? req.query) as {
       page: number;
       pageSize: number;
-      seasonId: number;
       role?: "COACH" | "PLAYER";
       search?: string;
     };
@@ -127,7 +126,6 @@ async function addRosterMember(req: Request, res: Response, next: NextFunction) 
   try {
     const input = (req.validatedBody ?? req.body) as {
       userId: number;
-      seasonId: number;
       role: "COACH" | "PLAYER";
       jerseyNumber?: number;
       isHeadCoach?: boolean;
@@ -141,7 +139,7 @@ async function addRosterMember(req: Request, res: Response, next: NextFunction) 
     await notifyAdminEvent("roster.member_added", {
       actorUserId: req.userId,
       entityId: teamId,
-      metadata: { teamId, seasonId: input.seasonId, memberId: member.id, role: input.role },
+      metadata: { teamId, memberId: member.id, role: input.role },
       params: { teamId },
     });
     const teamRow = await prisma.team.findUnique({
@@ -152,7 +150,7 @@ async function addRosterMember(req: Request, res: Response, next: NextFunction) 
       recipientUserIds: [input.userId],
       actorUserId: req.userId,
       entityId: teamId,
-      metadata: { teamId, seasonId: input.seasonId },
+      metadata: { teamId },
       params: { teamName: teamRow?.name ?? `#${teamId}`, role: input.role },
     });
     return apiResponse.sendResponse(res, 201, messages.success.team.rosterMemberAdded, member);
@@ -164,7 +162,6 @@ async function addRosterMember(req: Request, res: Response, next: NextFunction) 
 async function updateRosterMember(req: Request, res: Response, next: NextFunction) {
   try {
     const input = (req.validatedBody ?? req.body) as {
-      seasonId: number;
       role?: "COACH" | "PLAYER";
       jerseyNumber?: number | null;
       isHeadCoach?: boolean;
@@ -180,7 +177,7 @@ async function updateRosterMember(req: Request, res: Response, next: NextFunctio
     await notifyAdminEvent("roster.member_updated", {
       actorUserId: req.userId,
       entityId: teamId,
-      metadata: { teamId, seasonId: input.seasonId, memberId },
+      metadata: { teamId, memberId },
       params: { teamId, memberId },
     });
     if (member.userId) {
@@ -192,7 +189,7 @@ async function updateRosterMember(req: Request, res: Response, next: NextFunctio
         recipientUserIds: [member.userId],
         actorUserId: req.userId,
         entityId: teamId,
-        metadata: { teamId, seasonId: input.seasonId },
+        metadata: { teamId },
         params: { teamName: teamRow?.name ?? `#${teamId}` },
       });
     }
@@ -204,23 +201,21 @@ async function updateRosterMember(req: Request, res: Response, next: NextFunctio
 
 async function removeRosterMember(req: Request, res: Response, next: NextFunction) {
   try {
-    const { seasonId } = (req.validatedBody ?? req.body) as { seasonId: number };
     const teamId = Number(req.params.teamId);
     const memberId = Number(req.params.memberId);
-    const removedMember = await prisma.teamSeasonMember.findUnique({
+    const removedMember = await prisma.teamMember.findUnique({
       where: { id: memberId },
       select: { userId: true, team: { select: { name: true } } },
     });
     await teamsService.removeRosterMember(
       teamId,
       memberId,
-      seasonId,
       adminActor(req.userId as number),
     );
     await notifyAdminEvent("roster.member_removed", {
       actorUserId: req.userId,
       entityId: teamId,
-      metadata: { teamId, seasonId, memberId },
+      metadata: { teamId, memberId },
       params: { teamId, memberId },
     });
     if (removedMember) {
@@ -228,7 +223,7 @@ async function removeRosterMember(req: Request, res: Response, next: NextFunctio
         recipientUserIds: [removedMember.userId],
         actorUserId: req.userId,
         entityId: teamId,
-        metadata: { teamId, seasonId },
+        metadata: { teamId },
         params: { teamName: removedMember.team.name },
       });
     }

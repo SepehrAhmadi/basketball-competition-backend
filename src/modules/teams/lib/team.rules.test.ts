@@ -3,10 +3,7 @@ import assert from "node:assert/strict";
 import { getMemberLeaveDenial } from "./team.rules.ts";
 
 const baseInput = {
-  seasonEditable: true,
-  hasGameRecords: false,
   inActiveLeague: false,
-  inFinishedLeague: false,
   inRegistrationLeague: false,
   isHeadCoach: false,
   activeCoachCount: 1,
@@ -31,22 +28,10 @@ test("getMemberLeaveDenial enforces head coach sole-coach rule", () => {
   );
 });
 
-test("getMemberLeaveDenial enforces season, game records, and league roster locks", () => {
-  assert.equal(
-    getMemberLeaveDenial({ ...baseInput, seasonEditable: false }),
-    "SEASON_CLOSED",
-  );
-  assert.equal(
-    getMemberLeaveDenial({ ...baseInput, hasGameRecords: true }),
-    "HAS_GAME_RECORDS",
-  );
+test("getMemberLeaveDenial enforces active and registration league roster locks", () => {
   assert.equal(
     getMemberLeaveDenial({ ...baseInput, inActiveLeague: true }),
     "IN_ACTIVE_LEAGUE",
-  );
-  assert.equal(
-    getMemberLeaveDenial({ ...baseInput, inFinishedLeague: true }),
-    "IN_FINISHED_LEAGUE",
   );
   assert.equal(
     getMemberLeaveDenial({ ...baseInput, inRegistrationLeague: true }),

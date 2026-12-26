@@ -85,7 +85,7 @@ async function loadMyStatus(actor: Actor) {
         gameId: lastRow.id,
         leagueTeamMember: {
           status: "ACTIVE",
-          teamSeasonMember: { userId: actor.userId, status: "ACTIVE" },
+          userId: actor.userId,
         },
       },
     });

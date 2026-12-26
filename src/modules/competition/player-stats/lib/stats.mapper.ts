@@ -37,7 +37,7 @@ export interface PlayerSummary {
 }
 
 export function toPlayerSummary(row: EligiblePlayerRow): PlayerSummary {
-  const { user } = row.teamSeasonMember;
+  const { user } = row;
   const rawPhoto = user.player?.photoUrl ?? user.avatarUrl;
   return {
     leagueTeamMemberId: row.id,
@@ -50,7 +50,7 @@ export function toPlayerSummary(row: EligiblePlayerRow): PlayerSummary {
       user.player?.height !== null && user.player?.height !== undefined
         ? Number(user.player.height)
         : null,
-    jerseyNumber: row.teamSeasonMember.jerseyNumber,
+    jerseyNumber: row.jerseyNumber,
   };
 }
 
@@ -126,8 +126,7 @@ function buildCoreScoresheet(input: {
 
   for (const member of players) {
     const stat = statByMember.get(member.id);
-    const isActive =
-      member.status === "ACTIVE" && member.teamSeasonMember.status === "ACTIVE";
+    const isActive = member.status === "ACTIVE";
     const summary = toPlayerSummary(member);
     const row = toBoxScoreRow(summary, stat);
 
@@ -267,8 +266,8 @@ export function toAdminScoresheet(input: {
         periodLabel: formatPeriodLabel(ev.period),
         leagueTeamId: ev.leagueTeamId,
         leagueTeamMemberId: ev.leagueTeamMemberId,
-        jerseyNumber: member?.teamSeasonMember.jerseyNumber ?? null,
-        playerName: member?.teamSeasonMember.user.fullName ?? "",
+        jerseyNumber: member?.jerseyNumber ?? null,
+        playerName: member?.user.fullName ?? "",
         eventType: ev.eventType,
         pointsDelta: ev.pointsDelta,
         createdAt: ev.createdAt.toISOString(),

@@ -253,13 +253,12 @@ async function getUsersDropdown(query: UsersDropdownQuery) {
   const pendingInviteUserIds = new Set<number>();
   const otherTeamsByUserId = new Map<number, { id: number; name: string }[]>();
 
-  if (query.seasonId && userIds.length > 0) {
+  if (query.teamId && userIds.length > 0) {
     const now = new Date();
-    const [seasonMembers, pendingInvites] = await Promise.all([
-      prisma.teamSeasonMember.findMany({
+    const [teamMembers, pendingInvites] = await Promise.all([
+      prisma.teamMember.findMany({
         where: {
           userId: { in: userIds },
-          seasonId: query.seasonId,
           status: "ACTIVE",
           team: { status: { not: "DELETED" } },
         },
@@ -270,31 +269,27 @@ async function getUsersDropdown(query: UsersDropdownQuery) {
           team: { select: { id: true, name: true } },
         },
       }),
-      query.teamId
-        ? prisma.membershipRequest.findMany({
-            where: {
-              teamId: query.teamId,
-              seasonId: query.seasonId,
-              status: "PENDING",
-              targetUserId: { in: userIds },
-              ...(memberRoleFilter ? { role: memberRoleFilter } : {}),
-              OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
-            },
-            select: { targetUserId: true },
-          })
-        : Promise.resolve([]),
+      prisma.membershipRequest.findMany({
+        where: {
+          teamId: query.teamId,
+          status: "PENDING",
+          targetUserId: { in: userIds },
+          ...(memberRoleFilter ? { role: memberRoleFilter } : {}),
+          OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+        },
+        select: { targetUserId: true },
+      }),
     ]);
 
-    for (const m of seasonMembers) {
+    for (const m of teamMembers) {
       if (
-        query.teamId &&
         m.teamId === query.teamId &&
         (!memberRoleFilter || m.role === memberRoleFilter)
       ) {
         memberUserIds.add(m.userId);
         continue;
       }
-      if (!query.teamId || m.teamId !== query.teamId) {
+      if (m.teamId !== query.teamId) {
         const list = otherTeamsByUserId.get(m.userId) ?? [];
         if (!list.some((t) => t.id === m.team.id)) {
           list.push({ id: m.team.id, name: m.team.name });
@@ -310,14 +305,13 @@ async function getUsersDropdown(query: UsersDropdownQuery) {
 
   return {
     items: items.map((u) => {
-      const teamRelation: "MEMBER" | "PENDING_INVITE" | null =
-        query.teamId && query.seasonId
-          ? memberUserIds.has(u.id)
-            ? "MEMBER"
-            : pendingInviteUserIds.has(u.id)
-              ? "PENDING_INVITE"
-              : null
-          : null;
+      const teamRelation: "MEMBER" | "PENDING_INVITE" | null = query.teamId
+        ? memberUserIds.has(u.id)
+          ? "MEMBER"
+          : pendingInviteUserIds.has(u.id)
+            ? "PENDING_INVITE"
+            : null
+        : null;
 
       return {
         value: u.id,

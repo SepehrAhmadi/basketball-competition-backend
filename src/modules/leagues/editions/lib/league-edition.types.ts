@@ -8,8 +8,8 @@ export type RosterRole = "ADMIN" | "MANAGER" | "HEAD_COACH" | "MEMBER" | null;
 
 export interface LeagueTeamAccess {
   rosterRole: RosterRole;
-  // teamSeasonMemberId of the caller's own league-roster row, if any
-  ownTeamSeasonMemberId: number | null;
+  // teamMemberId of the caller's own league-roster row, if any
+  ownTeamMemberId: number | null;
 }
 
 export type LeagueRole = "MANAGER" | "HEAD_COACH" | "COACH" | "PLAYER";
@@ -41,8 +41,8 @@ export interface LeagueEditionContext {
 export interface MyRosterRow {
   leagueEditionId: number;
   leagueTeamId: number;
-  teamSeasonMemberId: number;
+  teamMemberId: number | null;
+  userId: number;
   role: "COACH" | "PLAYER";
   isHeadCoach: boolean;
-  seasonId: number;
 }

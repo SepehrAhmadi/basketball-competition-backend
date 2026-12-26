@@ -1,16 +1,13 @@
-import { isSeasonEditable } from "../../../seasons/lib/season.rules.ts";
-
 export const MEMBERSHIP_REQUEST_TTL_DAYS = 7;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 export function buildPendingKey(
   kind: "TEAM_INVITE",
   teamId: number,
-  seasonId: number,
   targetUserId: number,
   role: "COACH" | "PLAYER",
 ): string {
-  return `${kind}:${teamId}:${seasonId}:${targetUserId}:${role}`;
+  return `${kind}:${teamId}:${targetUserId}:${role}`;
 }
 
 export function computeExpiresAt(now: Date = new Date()): Date {
@@ -19,15 +16,11 @@ export function computeExpiresAt(now: Date = new Date()): Date {
 
 export function isRequestExpired(
   req: { status: string; expiresAt: Date | null },
-  season: { isActive: boolean; endDate: Date },
   now: Date = new Date(),
 ): boolean {
   if (req.status === "EXPIRED") return true;
   if (req.status !== "PENDING") return false;
-  if (req.expiresAt !== null && req.expiresAt.getTime() <= now.getTime()) {
-    return true;
-  }
-  return !isSeasonEditable(season, now);
+  return req.expiresAt !== null && req.expiresAt.getTime() <= now.getTime();
 }
 
 export function remainingDays(

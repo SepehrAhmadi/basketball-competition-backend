@@ -139,18 +139,15 @@ export async function queryCombinedSentPage(
     ) {
       return { refs: [], total: 0 };
     }
-    if (filters.seasonId !== undefined) {
-      const visibility = resolveTeamRequestsVisibility(actor, {
-        organizationId: team.organizationId,
-        teamId: team.id,
-        seasonId: filters.seasonId,
-        role: filters.role,
-      });
-      if (!visibility.allowed) {
-        throw new AppError(403, messages.error.membershipRequest.notAuthorized);
-      }
-      if (visibility.forcedRole) forcedRole = visibility.forcedRole;
+    const visibility = resolveTeamRequestsVisibility(actor, {
+      organizationId: team.organizationId,
+      teamId: team.id,
+      role: filters.role,
+    });
+    if (!visibility.allowed) {
+      throw new AppError(403, messages.error.membershipRequest.notAuthorized);
     }
+    if (visibility.forcedRole) forcedRole = visibility.forcedRole;
   } else if (
     filters.scope === "ALL" &&
     filters.organizationId !== undefined &&
@@ -186,9 +183,6 @@ export async function queryCombinedSentPage(
       mrParts.push(Prisma.sql`mr.team_id = ${filters.teamId}`);
       lrrParts.push(Prisma.sql`lrr.team_id = ${filters.teamId}`);
       if (!actor.isAdmin && teamOrgId !== null && !actor.managedOrgIds.has(teamOrgId)) {
-        if (filters.seasonId === undefined) {
-          mrParts.push(Prisma.sql`mr.requested_by_user_id = ${userId!}`);
-        }
         lrrParts.push(Prisma.sql`lrr.requested_by_user_id = ${userId!}`);
       }
     } else if (filters.organizationId !== undefined) {
@@ -210,7 +204,7 @@ export async function queryCombinedSentPage(
   }
 
   if (filters.seasonId !== undefined) {
-    mrParts.push(Prisma.sql`mr.season_id = ${filters.seasonId}`);
+    mrParts.push(Prisma.sql`1 = 0`);
     lrrParts.push(Prisma.sql`acc.season_id = ${filters.seasonId}`);
   }
   if (forcedRole !== undefined) {

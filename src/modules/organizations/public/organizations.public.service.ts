@@ -33,7 +33,7 @@ async function getPublicOrganization(organizationId: number) {
   }
 
   const [distinctMembers, leagueTeams] = await Promise.all([
-    prisma.teamSeasonMember.findMany({
+    prisma.teamMember.findMany({
       where: {
         organizationId,
         status: "ACTIVE",

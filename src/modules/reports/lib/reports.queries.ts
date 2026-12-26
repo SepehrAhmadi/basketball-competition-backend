@@ -197,16 +197,14 @@ export async function queryPlayerAvailableScopes(
       ac.name AS ageCategoryName,
       le.status AS status,
       s.start_date AS seasonStartDate
-    FROM team_season_members tsm
-    INNER JOIN league_team_members ltm ON ltm.team_season_member_id = tsm.id
+    FROM league_team_members ltm
     INNER JOIN league_teams lt ON lt.id = ltm.league_team_id
     INNER JOIN league_editions le ON le.id = lt.league_edition_id
     INNER JOIN league_series ls ON ls.id = le.series_id
     INNER JOIN age_category_cutoffs acc ON acc.id = le.age_category_cutoff_id
     INNER JOIN seasons s ON s.id = acc.season_id
     INNER JOIN age_categories ac ON ac.id = ls.age_category_id
-    WHERE tsm.user_id = ${userId}
-      AND tsm.status = 'ACTIVE'
+    WHERE ltm.user_id = ${userId}
       AND ltm.status = 'ACTIVE'
       AND lt.status = 'ACTIVE'
       AND le.status <> 'INACTIVE'
@@ -374,8 +372,7 @@ export async function querySingleTeamStats(
         FROM league_teams lt
         INNER JOIN player_game_stats pgs ON pgs.league_team_id = lt.id
         INNER JOIN league_team_members ltm ON ltm.id = pgs.league_team_member_id
-        INNER JOIN team_season_members tsm ON tsm.id = ltm.team_season_member_id
-        INNER JOIN users u ON u.id = tsm.user_id
+        INNER JOIN users u ON u.id = ltm.user_id
         LEFT JOIN players p ON p.user_id = u.id
         INNER JOIN games g ON g.id = pgs.game_id
         INNER JOIN league_editions le ON le.id = g.league_edition_id
@@ -384,7 +381,6 @@ export async function querySingleTeamStats(
         WHERE lt.team_id = ${teamId}
           AND lt.status = 'ACTIVE'
           AND ltm.status = 'ACTIVE'
-          AND tsm.status = 'ACTIVE'
           AND u.status = 'ACTIVE'
           AND g.status = 'FINISHED'
           AND g.result_type = 'NORMAL'
@@ -479,16 +475,14 @@ export async function querySinglePlayerStats(
       COALESCE(SUM(pgs.blk), 0) AS blk,
       COALESCE(SUM(pgs.tov), 0) AS tov,
       COALESCE(SUM(pgs.pf), 0) AS pf
-    FROM team_season_members tsm
-    INNER JOIN league_team_members ltm ON ltm.team_season_member_id = tsm.id
+    FROM league_team_members ltm
     INNER JOIN league_teams lt ON lt.id = ltm.league_team_id
     INNER JOIN player_game_stats pgs ON pgs.league_team_member_id = ltm.id
     INNER JOIN games g ON g.id = pgs.game_id
     INNER JOIN league_editions le ON le.id = g.league_edition_id
     INNER JOIN league_series ls ON ls.id = le.series_id
     INNER JOIN age_category_cutoffs acc ON acc.id = le.age_category_cutoff_id
-    WHERE tsm.user_id = ${userId}
-      AND tsm.status = 'ACTIVE'
+    WHERE ltm.user_id = ${userId}
       AND ltm.status = 'ACTIVE'
       AND lt.status = 'ACTIVE'
       AND g.status = 'FINISHED'
@@ -592,8 +586,7 @@ export async function queryPlayerGameLog(
         pgs.blk,
         pgs.tov,
         pgs.pf
-      FROM team_season_members tsm
-      INNER JOIN league_team_members ltm ON ltm.team_season_member_id = tsm.id
+      FROM league_team_members ltm
       INNER JOIN league_teams my_lt ON my_lt.id = ltm.league_team_id
       INNER JOIN teams my_t ON my_t.id = my_lt.team_id
       INNER JOIN player_game_stats pgs ON pgs.league_team_member_id = ltm.id
@@ -608,8 +601,7 @@ export async function queryPlayerGameLog(
       INNER JOIN age_category_cutoffs acc ON acc.id = le.age_category_cutoff_id
       INNER JOIN age_categories ac ON ac.id = ls.age_category_id
       INNER JOIN seasons s ON s.id = acc.season_id
-      WHERE tsm.user_id = ${userId}
-        AND tsm.status = 'ACTIVE'
+      WHERE ltm.user_id = ${userId}
         AND ltm.status = 'ACTIVE'
         AND my_lt.status = 'ACTIVE'
         AND g.status = 'FINISHED'
@@ -622,16 +614,14 @@ export async function queryPlayerGameLog(
     `,
     prisma.$queryRaw<{ total: bigint | number }[]>`
       SELECT COUNT(*) AS total
-      FROM team_season_members tsm
-      INNER JOIN league_team_members ltm ON ltm.team_season_member_id = tsm.id
+      FROM league_team_members ltm
       INNER JOIN league_teams my_lt ON my_lt.id = ltm.league_team_id
       INNER JOIN player_game_stats pgs ON pgs.league_team_member_id = ltm.id
       INNER JOIN games g ON g.id = pgs.game_id
       INNER JOIN league_editions le ON le.id = g.league_edition_id
       INNER JOIN league_series ls ON ls.id = le.series_id
       INNER JOIN age_category_cutoffs acc ON acc.id = le.age_category_cutoff_id
-      WHERE tsm.user_id = ${userId}
-        AND tsm.status = 'ACTIVE'
+      WHERE ltm.user_id = ${userId}
         AND ltm.status = 'ACTIVE'
         AND my_lt.status = 'ACTIVE'
         AND g.status = 'FINISHED'
@@ -739,11 +729,10 @@ export async function queryHomeTopLeaders(
         SUM(pgs.ast) / COUNT(DISTINCT pgs.game_id) AS avgAst
       FROM player_game_stats pgs
       INNER JOIN league_team_members ltm ON ltm.id = pgs.league_team_member_id
-      INNER JOIN team_season_members tsm ON tsm.id = ltm.team_season_member_id
       INNER JOIN league_teams lt ON lt.id = ltm.league_team_id
       INNER JOIN teams t ON t.id = lt.team_id
       INNER JOIN organizations o ON o.id = t.organization_id
-      INNER JOIN users u ON u.id = tsm.user_id
+      INNER JOIN users u ON u.id = ltm.user_id
       LEFT JOIN players p ON p.user_id = u.id
       INNER JOIN games g ON g.id = pgs.game_id
       INNER JOIN league_editions le ON le.id = g.league_edition_id
@@ -754,7 +743,6 @@ export async function queryHomeTopLeaders(
         AND o.status = 'ACTIVE'
         AND lt.status = 'ACTIVE'
         AND ltm.status = 'ACTIVE'
-        AND tsm.status = 'ACTIVE'
         AND g.status = 'FINISHED'
         AND g.result_type = 'NORMAL'
         AND ${PUBLIC_GAME_SQL}
@@ -796,15 +784,14 @@ export async function queryHomeTopLeaders(
   }
 
   const leaderUserIds = [...new Set(rows.map((r) => Number(r.userId)))];
-  const membershipRows = await prisma.teamSeasonMember.findMany({
+  const membershipRows = await prisma.teamMember.findMany({
     where: {
       userId: { in: leaderUserIds },
       status: "ACTIVE",
       role: "PLAYER",
-      ...(season ? { seasonId: season.id } : {}),
       team: { status: "ACTIVE", organization: { status: "ACTIVE" } },
     },
-    orderBy: [{ season: { startDate: "desc" } }, { id: "desc" }],
+    orderBy: [{ joinedAt: "desc" }, { id: "desc" }],
     select: {
       userId: true,
       team: { select: { id: true, name: true, logoUrl: true } },
@@ -961,11 +948,10 @@ export async function queryPublicPlayerLeaders(params: {
         COALESCE(SUM(pgs.pf), 0) AS pf
       FROM player_game_stats pgs
       INNER JOIN league_team_members ltm ON ltm.id = pgs.league_team_member_id
-      INNER JOIN team_season_members tsm ON tsm.id = ltm.team_season_member_id
       INNER JOIN league_teams lt ON lt.id = ltm.league_team_id
       INNER JOIN teams t ON t.id = lt.team_id
       INNER JOIN organizations o ON o.id = t.organization_id
-      INNER JOIN users u ON u.id = tsm.user_id
+      INNER JOIN users u ON u.id = ltm.user_id
       LEFT JOIN players p ON p.user_id = u.id
       INNER JOIN games g ON g.id = pgs.game_id
       INNER JOIN league_editions le ON le.id = g.league_edition_id
@@ -976,7 +962,6 @@ export async function queryPublicPlayerLeaders(params: {
         AND o.status = 'ACTIVE'
         AND lt.status = 'ACTIVE'
         AND ltm.status = 'ACTIVE'
-        AND tsm.status = 'ACTIVE'
         AND g.status = 'FINISHED'
         AND g.result_type = 'NORMAL'
         AND ${PUBLIC_GAME_SQL}
@@ -997,11 +982,10 @@ export async function queryPublicPlayerLeaders(params: {
           COUNT(DISTINCT pgs.game_id) AS gp
         FROM player_game_stats pgs
         INNER JOIN league_team_members ltm ON ltm.id = pgs.league_team_member_id
-        INNER JOIN team_season_members tsm ON tsm.id = ltm.team_season_member_id
         INNER JOIN league_teams lt ON lt.id = ltm.league_team_id
         INNER JOIN teams t ON t.id = lt.team_id
         INNER JOIN organizations o ON o.id = t.organization_id
-        INNER JOIN users u ON u.id = tsm.user_id
+        INNER JOIN users u ON u.id = ltm.user_id
         INNER JOIN games g ON g.id = pgs.game_id
         INNER JOIN league_editions le ON le.id = g.league_edition_id
         INNER JOIN league_series ls ON ls.id = le.series_id
@@ -1011,7 +995,6 @@ export async function queryPublicPlayerLeaders(params: {
           AND o.status = 'ACTIVE'
           AND lt.status = 'ACTIVE'
           AND ltm.status = 'ACTIVE'
-          AND tsm.status = 'ACTIVE'
           AND g.status = 'FINISHED'
           AND g.result_type = 'NORMAL'
           AND ${PUBLIC_GAME_SQL}
@@ -1037,17 +1020,14 @@ export async function queryPublicPlayerLeaders(params: {
   >();
 
   if (userIds.length > 0) {
-    const memberships = await prisma.teamSeasonMember.findMany({
+    const memberships = await prisma.teamMember.findMany({
       where: {
         userId: { in: userIds },
         status: "ACTIVE",
         role: "PLAYER",
-        ...(params.scope.seasonId !== undefined
-          ? { seasonId: params.scope.seasonId }
-          : {}),
         team: { status: "ACTIVE", organization: { status: "ACTIVE" } },
       },
-      orderBy: [{ season: { startDate: "desc" } }, { id: "desc" }],
+      orderBy: [{ joinedAt: "desc" }, { id: "desc" }],
       select: {
         userId: true,
         team: {
@@ -1521,8 +1501,7 @@ export async function querySingleGameRecords(
           ${EFF_ROW_EXPR} AS eff
         FROM player_game_stats pgs
         INNER JOIN league_team_members ltm ON ltm.id = pgs.league_team_member_id
-        INNER JOIN team_season_members tsm ON tsm.id = ltm.team_season_member_id
-        INNER JOIN users u ON u.id = tsm.user_id
+        INNER JOIN users u ON u.id = ltm.user_id
         LEFT JOIN players p ON p.user_id = u.id
         INNER JOIN games g ON g.id = pgs.game_id
         INNER JOIN league_teams my_lt ON my_lt.id = pgs.league_team_id
@@ -1541,7 +1520,6 @@ export async function querySingleGameRecords(
         WHERE g.status = 'FINISHED'
           AND g.result_type = 'NORMAL'
           AND ltm.status = 'ACTIVE'
-          AND tsm.status = 'ACTIVE'
           AND my_lt.status = 'ACTIVE'
           ${activeEntitiesSql}
           ${visibilitySql}

@@ -148,12 +148,6 @@ const publicTeamStatsSchema = z
 
 const publicTeamRosterSchema = z
   .object({
-    season: z
-      .object({ id: z.number(), name: z.string(), isActive: z.boolean() })
-      .nullable(),
-    availableSeasons: z.array(
-      z.object({ id: z.number(), name: z.string(), isActive: z.boolean() }),
-    ),
     coaches: z.array(
       z.object({
         userId: z.number(),

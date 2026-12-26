@@ -56,12 +56,12 @@ async function getPublicUser(userId: number) {
           status: "ACTIVE",
           team: { status: "ACTIVE", organization: { status: "ACTIVE" } },
         },
-        orderBy: [{ season: { startDate: "desc" } }, { id: "desc" }],
+        orderBy: [{ joinedAt: "desc" }, { id: "desc" }],
         select: {
           role: true,
           jerseyNumber: true,
           isHeadCoach: true,
-          season: { select: { id: true, name: true, isActive: true } },
+          joinedAt: true,
           team: {
             select: {
               id: true,
@@ -86,7 +86,7 @@ async function getPublicUser(userId: number) {
       where: {
         leagueTeamMember: {
           status: "ACTIVE",
-          teamSeasonMember: { userId, status: "ACTIVE" },
+          userId,
         },
         game: {
           status: "FINISHED",
@@ -131,10 +131,10 @@ async function getPublicUser(userId: number) {
       city: m.organization.city,
     })),
     careerHistory: user.teamMemberships.map((m) => ({
-      season: m.season,
       role: m.role,
       jerseyNumber: m.jerseyNumber,
       isHeadCoach: m.isHeadCoach,
+      joinedAt: m.joinedAt.toISOString(),
       team: {
         id: m.team.id,
         name: m.team.name,

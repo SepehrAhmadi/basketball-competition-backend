@@ -11,10 +11,10 @@ export interface Actor {
   managedOrgIds: ReadonlySet<number>;
   memberOrgIds: ReadonlySet<number>;
   memberTeamIds: ReadonlySet<number>;
-  membershipFor(teamId: number, seasonId: number): Membership | undefined;
+  membershipFor(teamId: number): Membership | undefined;
 }
 
-function emptyMembershipLookup(): (teamId: number, seasonId: number) => Membership | undefined {
+function emptyMembershipLookup(): (teamId: number) => Membership | undefined {
   return () => undefined;
 }
 
@@ -32,10 +32,15 @@ export interface LoadedMemberships {
   memberRows: readonly {
     organizationId: number;
     teamId: number;
-    seasonId: number;
     role: "COACH" | "PLAYER";
     isHeadCoach: boolean;
   }[];
+}
+
+function membershipPriority(m: Membership): number {
+  if (m.role === "COACH" && m.isHeadCoach) return 3;
+  if (m.role === "COACH") return 2;
+  return 1;
 }
 
 /**
@@ -50,15 +55,19 @@ export function buildAppActor(
   const managedOrgIds = new Set<number>(managerRows.map((r) => r.organizationId));
   const memberOrgIds = new Set<number>();
   const memberTeamIds = new Set<number>();
-  const membershipByKey = new Map<string, Membership>();
+  const membershipByTeamId = new Map<number, Membership>();
 
   for (const m of memberRows) {
     memberOrgIds.add(m.organizationId);
     memberTeamIds.add(m.teamId);
-    membershipByKey.set(`${m.teamId}:${m.seasonId}`, {
+    const candidate: Membership = {
       role: m.role,
       isHeadCoach: m.isHeadCoach,
-    });
+    };
+    const existing = membershipByTeamId.get(m.teamId);
+    if (!existing || membershipPriority(candidate) > membershipPriority(existing)) {
+      membershipByTeamId.set(m.teamId, candidate);
+    }
   }
 
   return {
@@ -67,8 +76,7 @@ export function buildAppActor(
     managedOrgIds,
     memberOrgIds,
     memberTeamIds,
-    membershipFor: (teamId: number, seasonId: number) =>
-      membershipByKey.get(`${teamId}:${seasonId}`),
+    membershipFor: (teamId: number) => membershipByTeamId.get(teamId),
   };
 }
 
@@ -78,12 +86,11 @@ export async function loadActor(userId: number): Promise<Actor> {
       where: { userId },
       select: { organizationId: true },
     }),
-    prisma.teamSeasonMember.findMany({
+    prisma.teamMember.findMany({
       where: { userId, status: "ACTIVE" },
       select: {
         organizationId: true,
         teamId: true,
-        seasonId: true,
         role: true,
         isHeadCoach: true,
       },
