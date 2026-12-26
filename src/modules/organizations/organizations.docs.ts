@@ -52,8 +52,7 @@ const updateOrganizationRequestSchema = z
 
 const organizationMembershipSchema = z
   .object({
-    seasonId: z.number().openapi({ example: 3 }),
-    seasonName: z.string().openapi({ example: "1405" }),
+    id: z.number().openapi({ example: 1 }),
     teamId: z.number().openapi({ example: 12 }),
     teamName: z.string().openapi({ example: "Youth Team" }),
     role: z.enum(["COACH", "PLAYER"]).openapi({ example: "COACH" }),

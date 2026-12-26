@@ -75,14 +75,13 @@ export async function loadLeagueEditionContext(
   };
 }
 
-function isLeagueHeadCoachRow(row: MyRosterRow, seasonId: number): boolean {
-  return row.role === "COACH" && row.isHeadCoach && row.seasonId === seasonId;
+function isLeagueHeadCoachRow(row: MyRosterRow): boolean {
+  return row.role === "COACH" && row.isHeadCoach;
 }
 
 /**
- * Loads the caller's ACTIVE league-roster rows in one query. Only the
- * league-season membership is considered (not `actor.memberTeamIds`, which
- * only covers the currently active season).
+ * Loads the caller's ACTIVE league-roster snapshot rows in one query directly
+ * from `league_team_members`.
  */
 export async function loadMyRosterRows(
   userId: number | null,
@@ -92,7 +91,7 @@ export async function loadMyRosterRows(
   const rows = await prisma.leagueTeamMember.findMany({
     where: {
       status: "ACTIVE",
-      teamSeasonMember: { userId, status: "ACTIVE" },
+      userId,
       leagueTeam: {
         status: "ACTIVE",
         team: { status: { not: "DELETED" } },
@@ -104,19 +103,20 @@ export async function loadMyRosterRows(
     },
     select: {
       leagueTeamId: true,
+      teamMemberId: true,
+      userId: true,
+      role: true,
+      isHeadCoach: true,
       leagueTeam: { select: { leagueEditionId: true } },
-      teamSeasonMember: {
-        select: { id: true, role: true, isHeadCoach: true, seasonId: true },
-      },
     },
   });
   return rows.map((r) => ({
     leagueEditionId: r.leagueTeam.leagueEditionId,
     leagueTeamId: r.leagueTeamId,
-    teamSeasonMemberId: r.teamSeasonMember.id,
-    role: r.teamSeasonMember.role,
-    isHeadCoach: r.teamSeasonMember.isHeadCoach,
-    seasonId: r.teamSeasonMember.seasonId,
+    teamMemberId: r.teamMemberId,
+    userId: r.userId,
+    role: r.role,
+    isHeadCoach: r.isHeadCoach,
   }));
 }
 
@@ -125,28 +125,27 @@ export function buildAccess(
   actor: Actor,
   organizationId: number,
   rowsForTeam: MyRosterRow[],
-  leagueSeasonId: number,
 ): LeagueTeamAccess {
   if (actor.isAdmin)
-    return { rosterRole: "ADMIN", ownTeamSeasonMemberId: null };
+    return { rosterRole: "ADMIN", ownTeamMemberId: null };
   if (actor.userId === null)
-    return { rosterRole: null, ownTeamSeasonMemberId: null };
-  const own = rowsForTeam.find((r) => isLeagueHeadCoachRow(r, leagueSeasonId));
+    return { rosterRole: null, ownTeamMemberId: null };
+  const own = rowsForTeam.find((r) => isLeagueHeadCoachRow(r));
   if (actor.managedOrgIds.has(organizationId))
     return {
       rosterRole: "MANAGER",
-      ownTeamSeasonMemberId: own?.teamSeasonMemberId ?? null,
+      ownTeamMemberId: own?.teamMemberId ?? null,
     };
   if (own)
-    return { rosterRole: "HEAD_COACH", ownTeamSeasonMemberId: own.teamSeasonMemberId };
+    return { rosterRole: "HEAD_COACH", ownTeamMemberId: own.teamMemberId };
   // Any other roster row (coach / player) on this team: view-only member.
-  const memberRow = rowsForTeam.find((r) => r.seasonId === leagueSeasonId);
+  const memberRow = rowsForTeam[0];
   if (memberRow)
     return {
       rosterRole: "MEMBER",
-      ownTeamSeasonMemberId: memberRow.teamSeasonMemberId,
+      ownTeamMemberId: memberRow.teamMemberId,
     };
-  return { rosterRole: null, ownTeamSeasonMemberId: null };
+  return { rosterRole: null, ownTeamMemberId: null };
 }
 
 /** Pure: roles the caller has on one league team, ordered MANAGER..PLAYER. */
@@ -176,29 +175,24 @@ export function sortRoles(roles: Iterable<LeagueRole>): LeagueRole[] {
 export async function resolveLeagueTeamAccess(
   actor: Actor,
   leagueTeam: { id: number; team: { organizationId: number } },
-  leagueEdition: { seasonId: number },
+  _leagueEdition?: { seasonId: number },
 ): Promise<LeagueTeamAccess> {
   if (actor.isAdmin)
-    return { rosterRole: "ADMIN", ownTeamSeasonMemberId: null };
+    return { rosterRole: "ADMIN", ownTeamMemberId: null };
   if (actor.userId === null)
-    return { rosterRole: null, ownTeamSeasonMemberId: null };
+    return { rosterRole: null, ownTeamMemberId: null };
   if (actor.managedOrgIds.has(leagueTeam.team.organizationId))
-    return { rosterRole: "MANAGER", ownTeamSeasonMemberId: null };
+    return { rosterRole: "MANAGER", ownTeamMemberId: null };
   const rows = await loadMyRosterRows(actor.userId, {
     leagueTeamIds: [leagueTeam.id],
   });
-  return buildAccess(
-    actor,
-    leagueTeam.team.organizationId,
-    rows,
-    leagueEdition.seasonId,
-  );
+  return buildAccess(actor, leagueTeam.team.organizationId, rows);
 }
 
 /** Batch variant for lists: one query regardless of the number of teams. */
 export async function resolveAccessMap(
   actor: Actor,
-  leagueEdition: { seasonId: number },
+  _leagueEdition: { seasonId: number },
   leagueTeams: { id: number; organizationId: number }[],
 ): Promise<Map<number, LeagueTeamAccess>> {
   const rows =
@@ -212,7 +206,7 @@ export async function resolveAccessMap(
   for (const lt of leagueTeams) {
     out.set(
       lt.id,
-      buildAccess(actor, lt.organizationId, byTeam.get(lt.id) ?? [], leagueEdition.seasonId),
+      buildAccess(actor, lt.organizationId, byTeam.get(lt.id) ?? []),
     );
   }
   return out;

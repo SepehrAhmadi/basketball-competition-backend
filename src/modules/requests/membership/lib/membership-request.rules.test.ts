@@ -10,12 +10,12 @@ import {
 
 test("buildPendingKey produces deterministic composite key", () => {
   assert.equal(
-    buildPendingKey("TEAM_INVITE", 12, 3, 45, "PLAYER"),
-    "TEAM_INVITE:12:3:45:PLAYER",
+    buildPendingKey("TEAM_INVITE", 12, 45, "PLAYER"),
+    "TEAM_INVITE:12:45:PLAYER",
   );
   assert.equal(
-    buildPendingKey("TEAM_INVITE", 12, 3, 45, "COACH"),
-    "TEAM_INVITE:12:3:45:COACH",
+    buildPendingKey("TEAM_INVITE", 12, 45, "COACH"),
+    "TEAM_INVITE:12:45:COACH",
   );
 });
 
@@ -27,25 +27,12 @@ test("computeExpiresAt adds exactly 7 days", () => {
   assert.equal(diffDays, 7);
 });
 
-test("isRequestExpired handles status, expiresAt, and season state", () => {
+test("isRequestExpired handles status and expiresAt", () => {
   const now = new Date("2026-12-10T12:00:00.000Z");
-  const openSeason = {
-    isActive: true,
-    endDate: new Date("2027-03-01T12:00:00.000Z"),
-  };
-  const closedSeasonByFlag = {
-    isActive: false,
-    endDate: new Date("2027-03-01T12:00:00.000Z"),
-  };
-  const closedSeasonByDate = {
-    isActive: true,
-    endDate: new Date("2026-12-09T00:00:00.000Z"),
-  };
 
   assert.equal(
     isRequestExpired(
       { status: "EXPIRED", expiresAt: new Date("2026-12-20T00:00:00.000Z") },
-      openSeason,
       now,
     ),
     true,
@@ -53,7 +40,6 @@ test("isRequestExpired handles status, expiresAt, and season state", () => {
   assert.equal(
     isRequestExpired(
       { status: "ACCEPTED", expiresAt: new Date("2026-12-01T00:00:00.000Z") },
-      closedSeasonByFlag,
       now,
     ),
     false,
@@ -61,7 +47,6 @@ test("isRequestExpired handles status, expiresAt, and season state", () => {
   assert.equal(
     isRequestExpired(
       { status: "PENDING", expiresAt: new Date("2026-12-10T12:00:00.000Z") },
-      openSeason,
       now,
     ),
     true,
@@ -69,26 +54,13 @@ test("isRequestExpired handles status, expiresAt, and season state", () => {
   assert.equal(
     isRequestExpired(
       { status: "PENDING", expiresAt: new Date("2026-12-15T12:00:00.000Z") },
-      openSeason,
       now,
     ),
     false,
   );
   assert.equal(
-    isRequestExpired(
-      { status: "PENDING", expiresAt: new Date("2026-12-15T12:00:00.000Z") },
-      closedSeasonByFlag,
-      now,
-    ),
-    true,
-  );
-  assert.equal(
-    isRequestExpired(
-      { status: "PENDING", expiresAt: new Date("2026-12-15T12:00:00.000Z") },
-      closedSeasonByDate,
-      now,
-    ),
-    true,
+    isRequestExpired({ status: "PENDING", expiresAt: null }, now),
+    false,
   );
 });
 

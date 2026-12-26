@@ -6,7 +6,7 @@ import type { Prisma } from "../../../../prisma/generated/prisma/client.ts";
 import {
   memberInclude,
   memberOrderBy,
-  teamSeasonMemberOrderBy,
+  teamMemberOrderBy,
   toLeagueTeamMemberRow,
   toPublicMemberItem,
 } from "../lib/league-edition.mapper.ts";
@@ -79,7 +79,7 @@ export async function fetchMembersPage(
     leagueTeamId,
     status: "ACTIVE",
   };
-  if (query.role) where.teamSeasonMember = { role: query.role };
+  if (query.role) where.role = query.role;
 
   const [items, total, playersCount] = await prisma.$transaction([
     prisma.leagueTeamMember.findMany({
@@ -94,7 +94,7 @@ export async function fetchMembersPage(
       where: {
         leagueTeamId,
         status: "ACTIVE",
-        teamSeasonMember: { role: "PLAYER" },
+        role: "PLAYER",
       },
     }),
   ]);
@@ -153,14 +153,13 @@ export async function fetchCandidatesPage(
 
   const { where, selectedFilter, unselectedFilter } = buildCandidateFilters(
     leagueTeam.team.id,
-    leagueEdition.seasonId,
     leagueTeamId,
     query,
   );
 
   const [total, selectedCount] = await prisma.$transaction([
-    prisma.teamSeasonMember.count({ where }),
-    prisma.teamSeasonMember.count({ where: { ...where, ...selectedFilter } }),
+    prisma.teamMember.count({ where }),
+    prisma.teamMember.count({ where: { ...where, ...selectedFilter } }),
   ]);
 
   // Two-phase paging over the virtual list `selected ++ unselected`.
@@ -173,31 +172,31 @@ export async function fetchCandidatesPage(
 
   const [partA, partB] = await Promise.all([
     aTake > 0
-      ? prisma.teamSeasonMember.findMany({
+      ? prisma.teamMember.findMany({
           where: { ...where, ...selectedFilter },
-          orderBy: teamSeasonMemberOrderBy,
+          orderBy: teamMemberOrderBy,
           skip: aSkip,
           take: aTake,
           include: {
             ...candidateInclude,
             leagueMemberships: {
               where: { leagueTeamId, status: "ACTIVE" },
-              select: { id: true },
+              select: { id: true, jerseyNumber: true, isHeadCoach: true },
             },
           },
         })
       : Promise.resolve([]),
     bTake > 0
-      ? prisma.teamSeasonMember.findMany({
+      ? prisma.teamMember.findMany({
           where: { ...where, ...unselectedFilter },
-          orderBy: teamSeasonMemberOrderBy,
+          orderBy: teamMemberOrderBy,
           skip: bSkip,
           take: bTake,
           include: {
             ...candidateInclude,
             leagueMemberships: {
               where: { leagueTeamId, status: "ACTIVE" },
-              select: { id: true },
+              select: { id: true, jerseyNumber: true, isHeadCoach: true },
             },
           },
         })
@@ -213,7 +212,7 @@ export async function fetchCandidatesPage(
       where: {
         leagueTeamId,
         status: "ACTIVE",
-        teamSeasonMember: { role: "PLAYER" },
+        role: "PLAYER",
       },
     }),
   ]);
@@ -265,7 +264,7 @@ async function listCandidates(
 export async function persistAddedMembers(
   leagueEditionId: number,
   leagueTeamId: number,
-  teamSeasonMemberIds: number[],
+  teamMemberIds: number[],
   actor: Actor,
   options?: { allowInactive?: boolean },
 ) {
@@ -278,11 +277,10 @@ export async function persistAddedMembers(
   const access = await resolveLeagueTeamAccess(actor, leagueTeam, leagueEdition);
   assertRosterEditable(access, leagueEdition);
 
-  const ids = [...new Set(teamSeasonMemberIds)];
+  const ids = [...new Set(teamMemberIds)];
   const rows = await loadAddableRows(
     ids,
     leagueTeam.team.id,
-    leagueEdition.seasonId,
     access,
     leagueEdition,
   );
@@ -312,7 +310,7 @@ export async function persistAddedMembers(
           where: {
             leagueTeamId,
             status: "ACTIVE",
-            teamSeasonMember: { role: "PLAYER" },
+            role: "PLAYER",
           },
         });
         const limitDecision = evaluateRosterPlayerLimit({
@@ -325,7 +323,7 @@ export async function persistAddedMembers(
         }
       }
 
-      return persistRosterRowsInTx(tx, leagueTeamId, ids);
+      return persistRosterRowsInTx(tx, leagueTeamId, rows);
     });
   } catch (err: unknown) {
     if (err instanceof AppError) throw err;
@@ -338,13 +336,13 @@ export async function persistAddedMembers(
 async function addMembers(
   leagueEditionId: number,
   leagueTeamId: number,
-  teamSeasonMemberIds: number[],
+  teamMemberIds: number[],
   actor: Actor,
 ) {
   const created = await persistAddedMembers(
     leagueEditionId,
     leagueTeamId,
-    teamSeasonMemberIds,
+    teamMemberIds,
     actor,
   );
   return created.map((r) => toPublicMemberItem(toLeagueTeamMemberRow(r)));
@@ -368,15 +366,13 @@ async function removeMember(
 
   const row = await prisma.leagueTeamMember.findFirst({
     where: { id: memberId, leagueTeamId, status: "ACTIVE" },
-    include: {
-      teamSeasonMember: { select: { id: true, role: true, isHeadCoach: true } },
-    },
+    select: { id: true, teamMemberId: true, role: true, isHeadCoach: true },
   });
   if (!row) throw new AppError(404, messages.error.leagueRoster.notFound);
 
   const decision = rosterRowPolicy(access, leagueEdition, {
-    teamSeasonMemberId: row.teamSeasonMember.id,
-    isHeadCoach: row.teamSeasonMember.isHeadCoach,
+    teamMemberId: row.teamMemberId,
+    isHeadCoach: row.isHeadCoach,
   });
   if (!decision.canToggle)
     throw new AppError(403, lockReasonMessage(decision.lockReason));
@@ -392,16 +388,13 @@ async function removeMember(
       throw new AppError(404, messages.error.leagueEdition.notFound);
     }
 
-    if (
-      freshEdition.status === "ACTIVE" &&
-      row.teamSeasonMember.role === "PLAYER"
-    ) {
+    if (freshEdition.status === "ACTIVE" && row.role === "PLAYER") {
       const remainingPlayers = await tx.leagueTeamMember.count({
         where: {
           leagueTeamId,
           status: "ACTIVE",
           id: { not: memberId },
-          teamSeasonMember: { role: "PLAYER" },
+          role: "PLAYER",
         },
       });
       const minPlayers = effectiveMinPlayersPerTeam(

@@ -11,24 +11,23 @@ import { rosterRowPolicy, lockReasonMessage } from "../league-editions.policy.ts
 export type AddableRow = {
   id: number;
   userId: number;
-  role: string;
+  role: "COACH" | "PLAYER";
+  jerseyNumber: number | null;
   isHeadCoach: boolean;
-  user: { birthDate: Date | null };
+  user: { id: number; birthDate: Date | null };
 };
 
-/** Loads and validates the toggle permission of the requested rows. */
+/** Loads and validates the toggle permission of the requested live team members. */
 export async function loadAddableRows(
   ids: number[],
   teamId: number,
-  seasonId: number,
   access: LeagueTeamAccess,
   leagueEdition: LeagueEditionContext,
 ): Promise<AddableRow[]> {
-  const rows = await prisma.teamSeasonMember.findMany({
+  const rows = await prisma.teamMember.findMany({
     where: {
       id: { in: ids },
       teamId,
-      seasonId,
       status: "ACTIVE",
       user: { status: "ACTIVE" },
     },
@@ -45,7 +44,7 @@ export async function loadAddableRows(
 
   for (const row of rows) {
     const decision = rosterRowPolicy(access, leagueEdition, {
-      teamSeasonMemberId: row.id,
+      teamMemberId: row.id,
       isHeadCoach: row.isHeadCoach,
     });
     if (!decision.canToggle)
@@ -86,52 +85,73 @@ export async function assertPlayersEligible(
   }
 }
 
-/** Reactivates DELETED rows and creates missing ones inside an active tx, then reloads for output. */
+/** Reactivates DELETED snapshot rows and creates missing ones inside an active tx, then reloads for output. */
 export async function persistRosterRowsInTx(
   tx: TransactionClient,
   leagueTeamId: number,
-  ids: number[],
+  rows: AddableRow[],
 ) {
+  if (rows.length === 0) return [];
+
   const existing = await tx.leagueTeamMember.findMany({
-    where: { leagueTeamId, teamSeasonMemberId: { in: ids } },
+    where: {
+      leagueTeamId,
+      OR: rows.map((r) => ({ userId: r.userId, role: r.role })),
+    },
   });
-  const byMemberId = new Map(existing.map((e) => [e.teamSeasonMemberId, e]));
-  for (const id of ids) {
-    if (byMemberId.get(id)?.status === "ACTIVE")
+  const byUserRole = new Map(existing.map((e) => [`${e.userId}:${e.role}`, e]));
+  for (const row of rows) {
+    if (byUserRole.get(`${row.userId}:${row.role}`)?.status === "ACTIVE") {
       throw new AppError(409, messages.error.leagueRoster.alreadyInRoster);
+    }
   }
 
-  const reactivateIds = existing.map((e) => e.id);
-  if (reactivateIds.length > 0) {
-    await tx.leagueTeamMember.updateMany({
-      where: { id: { in: reactivateIds } },
-      data: { status: "ACTIVE" },
-    });
+  const missing: AddableRow[] = [];
+  for (const row of rows) {
+    const existingRow = byUserRole.get(`${row.userId}:${row.role}`);
+    if (existingRow) {
+      await tx.leagueTeamMember.update({
+        where: { id: existingRow.id },
+        data: {
+          status: "ACTIVE",
+          teamMemberId: row.id,
+          jerseyNumber: row.jerseyNumber,
+          isHeadCoach: row.isHeadCoach,
+        },
+      });
+    } else {
+      missing.push(row);
+    }
   }
-  const missingIds = ids.filter((id) => !byMemberId.has(id));
-  if (missingIds.length > 0) {
+
+  if (missing.length > 0) {
     await tx.leagueTeamMember.createMany({
-      data: missingIds.map((teamSeasonMemberId) => ({
+      data: missing.map((row) => ({
         leagueTeamId,
-        teamSeasonMemberId,
+        teamMemberId: row.id,
+        userId: row.userId,
+        role: row.role,
+        jerseyNumber: row.jerseyNumber,
+        isHeadCoach: row.isHeadCoach,
         status: "ACTIVE",
       })),
     });
   }
 
   const created = await tx.leagueTeamMember.findMany({
-    where: { leagueTeamId, teamSeasonMemberId: { in: ids } },
+    where: {
+      leagueTeamId,
+      OR: rows.map((r) => ({ userId: r.userId, role: r.role })),
+    },
     include: memberInclude,
   });
-  const byRequestedId = new Map(
-    created.map((r) => [r.teamSeasonMemberId, r]),
-  );
-  return ids.map((id) => byRequestedId.get(id)!);
+  const byKey = new Map(created.map((r) => [`${r.userId}:${r.role}`, r]));
+  return rows.map((r) => byKey.get(`${r.userId}:${r.role}`)!);
 }
 
 /** Reactivates DELETED rows and creates missing ones, then reloads for output. */
-export async function persistRosterRows(leagueTeamId: number, ids: number[]) {
+export async function persistRosterRows(leagueTeamId: number, rows: AddableRow[]) {
   return prisma.$transaction((tx) =>
-    persistRosterRowsInTx(tx, leagueTeamId, ids),
+    persistRosterRowsInTx(tx, leagueTeamId, rows),
   );
 }

@@ -31,10 +31,7 @@ export function buildTeamAgeAdvisory(
 }
 
 const LEAVE_LOCK_MESSAGES: Record<MemberLeaveLockCode, string> = {
-  SEASON_CLOSED: messages.advisory.team.leaveSeasonClosed,
-  HAS_GAME_RECORDS: messages.advisory.team.leaveHasGameRecords,
   IN_ACTIVE_LEAGUE: messages.advisory.team.leaveInActiveLeague,
-  IN_FINISHED_LEAGUE: messages.advisory.team.leaveInFinishedLeague,
   IN_REGISTRATION_LEAGUE: messages.advisory.team.leaveInRegistrationLeague,
   LAST_HEAD_COACH: messages.advisory.team.leaveLastHeadCoach,
 };

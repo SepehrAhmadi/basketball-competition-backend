@@ -87,7 +87,6 @@ async function updateLogo(req: Request, res: Response, next: NextFunction) {
 async function getRoster(req: Request, res: Response, next: NextFunction) {
   try {
     const query = (req.validatedQuery ?? req.query) as {
-      seasonId?: number;
       role?: "COACH" | "PLAYER";
       page: number;
       pageSize: number;
@@ -103,7 +102,6 @@ async function addRosterMember(req: Request, res: Response, next: NextFunction) 
   try {
     const input = (req.validatedBody ?? req.body) as {
       userId: number;
-      seasonId: number;
       role: "COACH" | "PLAYER";
       jerseyNumber?: number;
       isHeadCoach?: boolean;
@@ -118,7 +116,7 @@ async function addRosterMember(req: Request, res: Response, next: NextFunction) 
       recipientUserIds: [input.userId],
       actorUserId: req.userId,
       entityId: teamId,
-      metadata: { teamId, seasonId: input.seasonId },
+      metadata: { teamId },
       params: { teamName: teamRow?.name ?? `#${teamId}`, role: input.role },
     });
     return apiResponse.sendResponse(res, 201, messages.success.team.rosterMemberAdded, member);
@@ -130,7 +128,6 @@ async function addRosterMember(req: Request, res: Response, next: NextFunction) 
 async function updateRosterMember(req: Request, res: Response, next: NextFunction) {
   try {
     const input = (req.validatedBody ?? req.body) as {
-      seasonId: number;
       role?: "COACH" | "PLAYER";
       jerseyNumber?: number | null;
       isHeadCoach?: boolean;
@@ -152,7 +149,7 @@ async function updateRosterMember(req: Request, res: Response, next: NextFunctio
         recipientUserIds: [member.userId],
         actorUserId: req.userId,
         entityId: teamId,
-        metadata: { teamId, seasonId: input.seasonId },
+        metadata: { teamId },
         params: { teamName: teamRow?.name ?? `#${teamId}` },
       });
     }
@@ -164,20 +161,19 @@ async function updateRosterMember(req: Request, res: Response, next: NextFunctio
 
  async function removeRosterMember(req: Request, res: Response, next: NextFunction) {
   try {
-    const { seasonId } = (req.validatedBody ?? req.body) as { seasonId: number };
     const teamId = Number(req.params.teamId);
     const memberId = Number(req.params.memberId);
-    const removedMember = await prisma.teamSeasonMember.findUnique({
+    const removedMember = await prisma.teamMember.findUnique({
       where: { id: memberId },
       select: { userId: true, team: { select: { name: true } } },
     });
-    await teamsService.removeRosterMember(teamId, memberId, seasonId, req.actor!);
+    await teamsService.removeRosterMember(teamId, memberId, req.actor!);
     if (removedMember) {
       await notifyUserEvent("roster.removed_from_team", {
         recipientUserIds: [removedMember.userId],
         actorUserId: req.userId,
         entityId: teamId,
-        metadata: { teamId, seasonId },
+        metadata: { teamId },
         params: { teamName: removedMember.team.name },
       });
     }
@@ -189,24 +185,21 @@ async function updateRosterMember(req: Request, res: Response, next: NextFunctio
 
 async function leaveRosterMember(req: Request, res: Response, next: NextFunction) {
   try {
-    const { seasonId } = (req.validatedBody ?? req.body) as { seasonId: number };
     const teamId = Number(req.params.teamId);
     const memberId = Number(req.params.memberId);
 
     const result = await teamsService.leaveRosterMember(
       teamId,
       memberId,
-      seasonId,
       req.actor!,
     );
 
     const managerIds = await getOrganizationManagerUserIds([result.organizationId]);
     let headCoachIds: number[] = [];
     if (result.member.role === "PLAYER") {
-      const headCoach = await prisma.teamSeasonMember.findFirst({
+      const headCoach = await prisma.teamMember.findFirst({
         where: {
           teamId,
-          seasonId,
           role: "COACH",
           isHeadCoach: true,
           status: "ACTIVE",
@@ -226,7 +219,7 @@ async function leaveRosterMember(req: Request, res: Response, next: NextFunction
         recipientUserIds: recipients,
         actorUserId: req.userId,
         entityId: teamId,
-        metadata: { teamId, seasonId, role: result.member.role },
+        metadata: { teamId, role: result.member.role },
         params: {
           userName: result.userName,
           teamName: result.teamName,

@@ -136,7 +136,6 @@ async function listEligibleTeams(
     organization: { status: "ACTIVE" },
     members: {
       some: {
-        seasonId: leagueEdition.seasonId,
         status: "ACTIVE",
         user: { status: "ACTIVE" },
       },
@@ -158,7 +157,6 @@ async function listEligibleTeams(
       select: {
         members: {
           where: {
-            seasonId: leagueEdition.seasonId,
             status: "ACTIVE",
             user: { status: "ACTIVE" },
           },
@@ -333,15 +331,14 @@ export async function createOrReactivateLeagueTeam(
   if (team.status !== "ACTIVE" || team.organization.status !== "ACTIVE")
     throw new AppError(400, messages.error.leagueTeam.teamNotActive);
 
-  const seasonRoster = await prisma.teamSeasonMember.count({
+  const teamRosterCount = await prisma.teamMember.count({
     where: {
       teamId,
-      seasonId: leagueEdition.seasonId,
       status: "ACTIVE",
       user: { status: "ACTIVE" },
     },
   });
-  if (seasonRoster === 0)
+  if (teamRosterCount === 0)
     throw new AppError(400, messages.error.leagueTeam.noSeasonRoster);
 
   try {
@@ -391,7 +388,6 @@ export async function createOrReactivateLeagueTeam(
       const createdRow = await createOrReactivateLeagueTeamInTx(tx, {
         leagueEditionId,
         teamId,
-        seasonId: leagueEdition.seasonId,
       });
 
       return { freshContext: freshCtx, row: createdRow };
@@ -418,7 +414,7 @@ async function registerTeam(
   // The caller passed assertCanRegister, so they are an admin or a manager.
   const access: LeagueTeamAccess = {
     rosterRole: actor.isAdmin ? "ADMIN" : "MANAGER",
-    ownTeamSeasonMemberId: null,
+    ownTeamMemberId: null,
   };
   return toLeagueTeamListItem(row, leagueTeamPolicy(leagueEdition, access));
 }

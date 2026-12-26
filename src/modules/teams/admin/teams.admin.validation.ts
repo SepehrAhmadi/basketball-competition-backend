@@ -90,11 +90,6 @@ export const adminTeamListQuerySchema = paginationQuerySchema.extend({
 
 // Admin roster query: ACTIVE members only. status is never client-supplied.
 export const adminRosterQuerySchema = paginationQuerySchema.extend({
-  seasonId: z.coerce
-    .number({ invalid_type_error: "The value must be a number" })
-    .int()
-    .positive()
-    .openapi({ example: 1, description: "Season to list the roster for" }),
   role: z.enum(["COACH", "PLAYER"]).optional().openapi({ example: "PLAYER" }),
   search: z
     .string()

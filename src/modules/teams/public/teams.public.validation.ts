@@ -15,9 +15,7 @@ export const publicTeamGamesQuerySchema = paginationQuerySchema.merge(
   tab: z.enum(["all", "upcoming", "results"]).default("all"),
 });
 
-export const publicTeamRosterQuerySchema = z.object({
-  seasonId: z.coerce.number().int().positive().optional(),
-});
+export const publicTeamRosterQuerySchema = z.object({});
 
 export type PublicTeamScopeQuery = z.infer<typeof publicTeamScopeQuerySchema>;
 export type PublicTeamGamesQuery = z.infer<typeof publicTeamGamesQuerySchema>;

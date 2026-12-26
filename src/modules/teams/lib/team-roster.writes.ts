@@ -1,32 +1,64 @@
 import type { TransactionClient } from "../../../shared/transaction.ts";
-import { syncHeadCoachToRegistrationLeagues } from "../../leagues/editions/lib/league-edition.head-coach-sync.ts";
+import {
+  syncDemotedHeadCoachesInRegistrationLeagues,
+  syncHeadCoachToRegistrationLeagues,
+} from "../../leagues/editions/lib/league-edition.head-coach-sync.ts";
 
 /**
- * Demotes any active head coaches on `(teamId, seasonId)` other than `exceptMemberId`.
- * Head-coach uniqueness is not a DB constraint, so every path that promotes
- * a head coach runs through this helper inside the same transaction.
+ * Demotes any active head coaches on `teamId` other than `exceptMemberId`,
+ * and mirrors the demotion to REGISTRATION-stage league snapshots only.
+ * ACTIVE and FINISHED league snapshots remain immutable.
  */
 export async function demoteOtherHeadCoaches(
   tx: TransactionClient,
   teamId: number,
-  seasonId: number,
   exceptMemberId?: number,
 ): Promise<void> {
-  await tx.teamSeasonMember.updateMany({
+  await tx.teamMember.updateMany({
     where: {
       teamId,
-      seasonId,
       isHeadCoach: true,
       status: "ACTIVE",
       ...(exceptMemberId !== undefined && { id: { not: exceptMemberId } }),
     },
     data: { isHeadCoach: false },
   });
+
+  await syncDemotedHeadCoachesInRegistrationLeagues(tx, teamId, exceptMemberId);
 }
 
-export interface UpsertTeamSeasonMemberInput {
+/**
+ * Syncs live jerseyNumber / isHeadCoach edits ONLY to ACTIVE league rosters
+ * whose edition is currently in REGISTRATION status.
+ */
+export async function syncMemberSnapshotToRegistrationLeagues(
+  tx: TransactionClient,
+  params: {
+    teamMemberId: number;
+    jerseyNumber?: number | null;
+    isHeadCoach?: boolean;
+  },
+): Promise<void> {
+  const data: { jerseyNumber?: number | null; isHeadCoach?: boolean } = {};
+  if (params.jerseyNumber !== undefined) data.jerseyNumber = params.jerseyNumber;
+  if (params.isHeadCoach !== undefined) data.isHeadCoach = params.isHeadCoach;
+  if (Object.keys(data).length === 0) return;
+
+  await tx.leagueTeamMember.updateMany({
+    where: {
+      teamMemberId: params.teamMemberId,
+      status: "ACTIVE",
+      leagueTeam: {
+        status: "ACTIVE",
+        leagueEdition: { status: "REGISTRATION" },
+      },
+    },
+    data,
+  });
+}
+
+export interface UpsertTeamMemberInput {
   teamId: number;
-  seasonId: number;
   userId: number;
   organizationId: number;
   role: "COACH" | "PLAYER";
@@ -36,14 +68,14 @@ export interface UpsertTeamSeasonMemberInput {
 }
 
 /**
- * Reactivates a soft-deleted `TeamSeasonMember` row or creates a new ACTIVE row,
+ * Reactivates a `LEFT` `TeamMember` row or creates a new ACTIVE row,
  * handles head-coach demotion + registration-stage league sync, and optionally
  * falls back to `jerseyNumber = null` if another active teammate already holds
  * the suggested jersey number.
  */
-export async function upsertTeamSeasonMember(
+export async function upsertTeamMember(
   tx: TransactionClient,
-  input: UpsertTeamSeasonMemberInput,
+  input: UpsertTeamMemberInput,
 ) {
   let effectiveJerseyNumber = input.role === "PLAYER" ? input.jerseyNumber : null;
   let jerseyCleared = false;
@@ -53,10 +85,9 @@ export async function upsertTeamSeasonMember(
     input.role === "PLAYER" &&
     effectiveJerseyNumber !== null
   ) {
-    const jerseyHolder = await tx.teamSeasonMember.findFirst({
+    const jerseyHolder = await tx.teamMember.findFirst({
       where: {
         teamId: input.teamId,
-        seasonId: input.seasonId,
         jerseyNumber: effectiveJerseyNumber,
         status: "ACTIVE",
         userId: { not: input.userId },
@@ -69,13 +100,12 @@ export async function upsertTeamSeasonMember(
     }
   }
 
-  const existingDeletedMember = await tx.teamSeasonMember.findFirst({
+  const existingLeftMember = await tx.teamMember.findFirst({
     where: {
       teamId: input.teamId,
-      seasonId: input.seasonId,
       userId: input.userId,
       role: input.role,
-      status: "DELETED",
+      status: "LEFT",
     },
   });
 
@@ -83,39 +113,43 @@ export async function upsertTeamSeasonMember(
     await demoteOtherHeadCoaches(
       tx,
       input.teamId,
-      input.seasonId,
-      existingDeletedMember?.id,
+      existingLeftMember?.id,
     );
   }
 
-  const member = existingDeletedMember
-    ? await tx.teamSeasonMember.update({
-        where: { id: existingDeletedMember.id },
+  const now = new Date();
+  const member = existingLeftMember
+    ? await tx.teamMember.update({
+        where: { id: existingLeftMember.id },
         data: {
           status: "ACTIVE",
           jerseyNumber: effectiveJerseyNumber,
           isHeadCoach: input.isHeadCoach,
           organizationId: input.organizationId,
+          joinedAt: now,
+          leftAt: null,
         },
       })
-    : await tx.teamSeasonMember.create({
+    : await tx.teamMember.create({
         data: {
           teamId: input.teamId,
-          seasonId: input.seasonId,
           userId: input.userId,
           organizationId: input.organizationId,
           role: input.role,
           jerseyNumber: effectiveJerseyNumber,
           isHeadCoach: input.isHeadCoach,
           status: "ACTIVE",
+          joinedAt: now,
         },
       });
 
   if (input.isHeadCoach) {
     await syncHeadCoachToRegistrationLeagues(tx, {
       teamId: input.teamId,
-      seasonId: input.seasonId,
-      teamSeasonMemberId: member.id,
+      headCoach: {
+        teamMemberId: member.id,
+        userId: member.userId,
+      },
     });
   }
 

@@ -185,7 +185,7 @@ export function leagueTeamPolicy(
 export function rosterRowPolicy(
   access: LeagueTeamAccess,
   leagueEdition: LeagueEditionState,
-  target: { teamSeasonMemberId: number; isHeadCoach: boolean },
+  target: { teamMemberId: number | null; isHeadCoach: boolean },
   now?: Date,
 ): RosterRowDecision {
   if (!leagueTeamPolicy(leagueEdition, access, now).manageRoster)
@@ -193,8 +193,9 @@ export function rosterRowPolicy(
 
   if (access.rosterRole === "HEAD_COACH") {
     if (
-      access.ownTeamSeasonMemberId !== null &&
-      access.ownTeamSeasonMemberId === target.teamSeasonMemberId
+      access.ownTeamMemberId !== null &&
+      target.teamMemberId !== null &&
+      access.ownTeamMemberId === target.teamMemberId
     )
       return { canToggle: false, lockReason: "OWN_ROW" };
     if (target.isHeadCoach)

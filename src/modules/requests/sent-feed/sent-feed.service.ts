@@ -52,7 +52,6 @@ async function listSentFeed(input: SentFeedQueryInput, actor: Actor) {
         scope: input.scope,
         organizationId: input.organizationId,
         teamId: input.teamId,
-        seasonId: input.seasonId,
         role: input.role,
         status: input.status,
         fromDate,

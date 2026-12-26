@@ -53,7 +53,6 @@ async function approve(req: Request, res: Response, next: NextFunction) {
     const recipientUserIds = await getTeamManagerAndHeadCoachUserIds(
       notifyMeta.teamId,
       notifyMeta.organizationId,
-      notifyMeta.seasonId,
     );
     await notifyUserEvent("league_registration.approved", {
       recipientUserIds,

@@ -6,25 +6,22 @@ export const eligiblePlayerSelect = {
   id: true,
   leagueTeamId: true,
   status: true,
-  teamSeasonMember: {
+  teamMemberId: true,
+  userId: true,
+  role: true,
+  jerseyNumber: true,
+  isHeadCoach: true,
+  user: {
     select: {
       id: true,
-      jerseyNumber: true,
-      status: true,
-      role: true,
-      user: {
+      fullName: true,
+      avatarUrl: true,
+      birthDate: true,
+      player: {
         select: {
-          id: true,
-          fullName: true,
-          avatarUrl: true,
-          birthDate: true,
-          player: {
-            select: {
-              photoUrl: true,
-              height: true,
-              positions: { select: { position: true } },
-            },
-          },
+          photoUrl: true,
+          height: true,
+          positions: { select: { position: true } },
         },
       },
     },
@@ -42,7 +39,7 @@ export function loadTeamEligiblePlayers(
   return client.leagueTeamMember.findMany({
     where: {
       leagueTeamId: { in: leagueTeamIds },
-      teamSeasonMember: { role: "PLAYER" },
+      role: "PLAYER",
     },
     select: eligiblePlayerSelect,
   });

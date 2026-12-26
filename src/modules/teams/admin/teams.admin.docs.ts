@@ -71,15 +71,10 @@ const adminRosterResponseSchema = z
       id: z.number().openapi({ example: 1 }),
       name: z.string().openapi({ example: "Tehran Titans" }),
     }),
-    season: z.object({
-      id: z.number().openapi({ example: 1 }),
-      name: z.string().openapi({ example: "1405-1406" }),
-    }),
     ageCategory: z
       .object({
         id: z.number().openapi({ example: 1 }),
         name: z.string().openapi({ example: "نوجوانان" }),
-        minBirthDate: z.string().nullable().openapi({ example: "1390/10/11" }),
       })
       .nullable()
       .optional(),
@@ -315,7 +310,7 @@ registry.registerPath({
   tags: ["Admin - Teams"],
   summary: "Get team roster (admin)",
   description:
-    "Lists ACTIVE members only for a season. seasonId is required; role (COACH/PLAYER) and search (member fullName, phone, jersey number) are optional.",
+    "Lists live ACTIVE members of the team. role (COACH/PLAYER) and search (member fullName, phone, jersey number) are optional.",
   request: { params: teamIdParamSchema, query: adminRosterQuerySchema },
   responses: {
     "200": {
@@ -337,7 +332,7 @@ registry.registerPath({
       content: { "application/json": { schema: forbiddenError } },
     },
     "404": {
-      description: "Team or season not found",
+      description: "Team not found",
       content: { "application/json": { schema: notFoundError() } },
     },
   },

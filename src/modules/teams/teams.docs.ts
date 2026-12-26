@@ -61,7 +61,6 @@ const updateTeamRequestSchema = z
 const addRosterMemberRequestSchema = z
   .object({
     userId: z.number().openapi({ example: 10 }),
-    seasonId: z.number().openapi({ example: 1 }),
     role: z.enum(["COACH", "PLAYER"]).openapi({ example: "PLAYER" }),
     jerseyNumber: z.number().optional().openapi({ example: 7 }),
     isHeadCoach: z.boolean().optional().openapi({ example: false }),
@@ -70,18 +69,11 @@ const addRosterMemberRequestSchema = z
 
 const updateRosterMemberRequestSchema = z
   .object({
-    seasonId: z.number().openapi({ example: 1 }),
     role: z.enum(["COACH", "PLAYER"]).optional().openapi({ example: "PLAYER" }),
     jerseyNumber: z.number().nullable().optional().openapi({ example: 7 }),
     isHeadCoach: z.boolean().optional().openapi({ example: false }),
   })
   .openapi("UpdateRosterMemberRequest");
-
-const removeRosterMemberRequestSchema = z
-  .object({
-    seasonId: z.number().openapi({ example: 1 }),
-  })
-  .openapi("RemoveRosterMemberRequest");
 
 // ---- response models ----
 
@@ -182,16 +174,10 @@ const teamMemberSchema = z
 
 const rosterResponseSchema = z
   .object({
-    season: z.object({
-      id: z.number().openapi({ example: 1 }),
-      name: z.string().openapi({ example: "1405-1406" }),
-      isEditable: z.boolean().openapi({ example: true }),
-    }),
     ageCategory: z
       .object({
         id: z.number().openapi({ example: 1 }),
         name: z.string().openapi({ example: "نوجوانان" }),
-        minBirthDate: z.string().nullable().openapi({ example: "1390/10/11" }),
       })
       .nullable()
       .optional(),
@@ -658,14 +644,10 @@ registry.registerPath({
   tags: ["Teams"],
   summary: "Remove a roster member",
   description:
-    "Remove a member from the team roster for a given season. Requires org manager, team head coach, team coach, or ADMIN. Regular coaches can only remove PLAYER entries.",  security: [{ bearerAuth: [] }],
+    "Remove a member from the team's live roster. Requires org manager, team head coach, team coach, or ADMIN. Regular coaches can only remove PLAYER entries.",
+  security: [{ bearerAuth: [] }],
   request: {
     params: rosterMemberParamSchema,
-    body: {
-      content: {
-        "application/json": { schema: removeRosterMemberRequestSchema },
-      },
-    },
   },
   responses: {
     "200": {
@@ -705,15 +687,10 @@ registry.registerPath({
   tags: ["Teams"],
   summary: "Leave a team roster voluntarily",
   description:
-    "Allows an active team member (player or coach) to leave their own team membership for a season, unless locked by season closure, league roster registration, game records, or sole head coach status.",
+    "Allows an active team member (player or coach) to leave the team's live roster, unless locked by active/registration league roster or sole head coach status.",
   security: [{ bearerAuth: [] }],
   request: {
     params: rosterMemberParamSchema,
-    body: {
-      content: {
-        "application/json": { schema: removeRosterMemberRequestSchema },
-      },
-    },
   },
   responses: {
     "200": {

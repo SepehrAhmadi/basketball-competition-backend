@@ -44,11 +44,6 @@ export const membershipRequestItemSchema = z
         .object({ id: z.number().int(), name: z.string() })
         .nullable(),
     }),
-    season: z.object({
-      id: z.number().int(),
-      name: z.string(),
-      isEditable: z.boolean(),
-    }),
     targetUser: z.object({
       id: z.number().int(),
       fullName: z.string(),

@@ -27,7 +27,7 @@ export async function loadEditionLockFacts(
             members: {
               where: {
                 status: "ACTIVE",
-                teamSeasonMember: { role: "PLAYER" },
+                role: "PLAYER",
               },
             },
           },

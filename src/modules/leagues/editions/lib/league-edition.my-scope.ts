@@ -27,7 +27,7 @@ export function myLeagueTeamConditions(
     members: {
       some: {
         status: "ACTIVE",
-        teamSeasonMember: { userId, status: "ACTIVE" },
+        userId,
       },
     },
   });

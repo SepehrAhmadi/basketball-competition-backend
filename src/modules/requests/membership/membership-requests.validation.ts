@@ -16,10 +16,6 @@ export const createRequestSchema = z
       .number({ invalid_type_error: "The value must be a number" })
       .int()
       .positive(),
-    seasonId: z.coerce
-      .number({ invalid_type_error: "The value must be a number" })
-      .int()
-      .positive(),
     userId: z.coerce
       .number({ invalid_type_error: "The value must be a number" })
       .int()
@@ -43,11 +39,6 @@ export const sentRequestsQuerySchema = paginationQuerySchema.extend({
     .positive()
     .optional(),
   teamId: z.coerce
-    .number({ invalid_type_error: "The value must be a number" })
-    .int()
-    .positive()
-    .optional(),
-  seasonId: z.coerce
     .number({ invalid_type_error: "The value must be a number" })
     .int()
     .positive()

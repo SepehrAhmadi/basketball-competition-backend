@@ -2,8 +2,7 @@ import prisma from "../../../../config/db.config.ts";
 
 /**
  * Player userIds already registered in another ACTIVE team of the same
- * edition. Returns an empty set without querying when there is nothing
- * to look up.
+ * edition. Reads directly from snapshot columns on `league_team_members`.
  */
 export async function findPlayerUserIdsInOtherTeams(
   leagueEditionId: number,
@@ -14,14 +13,15 @@ export async function findPlayerUserIdsInOtherTeams(
   const rows = await prisma.leagueTeamMember.findMany({
     where: {
       status: "ACTIVE",
+      role: "PLAYER",
+      userId: { in: userIds },
       leagueTeam: {
         leagueEditionId,
         status: "ACTIVE",
         id: { not: excludeLeagueTeamId },
       },
-      teamSeasonMember: { role: "PLAYER", userId: { in: userIds } },
     },
-    select: { teamSeasonMember: { select: { userId: true } } },
+    select: { userId: true },
   });
-  return new Set(rows.map((r) => r.teamSeasonMember.userId));
+  return new Set(rows.map((r) => r.userId));
 }
