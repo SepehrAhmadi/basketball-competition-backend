@@ -3,6 +3,7 @@ import bcrypt from "bcrypt";
 import prisma from "../../../config/db.config.ts";
 import { messages } from "../../../language/message.ts";
 import AppError from "../../../utils/appError.ts";
+import { revokeAllUserSessions } from "../auth/lib/auth.session.ts";
 import type { Prisma } from "../../../prisma/generated/prisma/client.ts";
 import type {
   UpdateProfileInput,
@@ -216,19 +217,22 @@ export async function softDeleteUser(userId: number) {
     throw new AppError(409, messages.error.user.inOpenLeague);
   }
 
-  return prisma.user.update({
-    where: { id: userId },
-    data: {
-      status: "DELETED",
-      archivedPhone: user.phone,
-      archivedEmail: user.email,
-      archivedNationalId: user.nationalId,
-      phone: null,
-      email: null,
-      nationalId: null,
-      deletedAt: new Date(),
-      refreshToken: null,
-    },
+  return prisma.$transaction(async (tx) => {
+    const deleted = await tx.user.update({
+      where: { id: userId },
+      data: {
+        status: "DELETED",
+        archivedPhone: user.phone,
+        archivedEmail: user.email,
+        archivedNationalId: user.nationalId,
+        phone: null,
+        email: null,
+        nationalId: null,
+        deletedAt: new Date(),
+      },
+    });
+    await revokeAllUserSessions(userId, tx);
+    return deleted;
   });
 }
 
@@ -435,9 +439,12 @@ async function changeOwnPassword(
   }
 
   const passwordHash = await bcrypt.hash(newPassword, 10);
-  await prisma.user.update({
-    where: { id: userId },
-    data: { passwordHash, refreshToken: null },
+  await prisma.$transaction(async (tx) => {
+    await tx.user.update({
+      where: { id: userId },
+      data: { passwordHash },
+    });
+    await revokeAllUserSessions(userId, tx);
   });
 }
 

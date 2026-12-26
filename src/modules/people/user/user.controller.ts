@@ -10,15 +10,11 @@ import type {
 } from "./user.types.ts";
 import { notifyUserEvent } from "../../notifications/lib/notification.dispatcher.ts";
 import type { MyGamesQuery } from "./user.validation.ts";
-
-const isProd = process.env.NODE_ENV === "production";
-
-const refreshCookieOptions = {
-  httpOnly: true,
-  secure: isProd,
-  sameSite: (isProd ? "None" : "Lax") as "None" | "Lax",
-  maxAge: 24 * 60 * 60 * 1000,
-};
+import { disconnectUserSockets } from "../../../realtime/socket.server.ts";
+import {
+  getClearRefreshCookieOptions,
+  REFRESH_COOKIE_NAME,
+} from "../auth/lib/auth.cookies.ts";
 
 async function getMe(req: Request, res: Response, next: NextFunction) {
   try {
@@ -88,7 +84,8 @@ async function changePassword(req: Request, res: Response, next: NextFunction) {
       entityId: req.userId as number,
       params: {},
     });
-    res.clearCookie("jwt", refreshCookieOptions);
+    await disconnectUserSockets(req.userId as number);
+    res.clearCookie(REFRESH_COOKIE_NAME, getClearRefreshCookieOptions());
     return apiResponse.sendResponse(res, 200, messages.success.user.passwordChanged);
   } catch (err) {
     next(err);
@@ -98,7 +95,8 @@ async function changePassword(req: Request, res: Response, next: NextFunction) {
 async function deleteMe(req: Request, res: Response, next: NextFunction) {
   try {
     await userService.deleteOwnAccount(req.userId as number);
-    res.clearCookie("jwt", refreshCookieOptions);
+    await disconnectUserSockets(req.userId as number);
+    res.clearCookie(REFRESH_COOKIE_NAME, getClearRefreshCookieOptions());
     return apiResponse.sendResponse(res, 200, messages.success.user.accountDeleted);
   } catch (err) {
     next(err);

@@ -9,6 +9,7 @@ declare global {
       roles?: Role[];
       adminLevel?: AdminLevel | null;
       permissions?: string[];
+      sessionId?: number;
       actor?: Actor;
     }
   }

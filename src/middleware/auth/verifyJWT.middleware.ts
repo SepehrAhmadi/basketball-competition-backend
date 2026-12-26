@@ -20,6 +20,7 @@ const verifyJWT = (req: Request, res: Response, next: NextFunction) => {
     req.roles = payload.roles;
     req.adminLevel = payload.adminLevel;
     req.permissions = payload.permissions;
+    req.sessionId = payload.sessionId;
     next();
   } catch (err) {
     return next(new AppError(401, "Invalid token"));

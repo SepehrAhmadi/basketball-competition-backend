@@ -16,12 +16,13 @@
 | `createUploader` | Factory for multer instances (dest, size, MIME filter) | `src/middleware/upload/createUploader.ts` |
 | `httpLogger` | Attaches `X-Request-Id` and logs HTTP requests via `pino-http` | `src/middleware/httpLogger.middleware.ts` |
 | `logDashboardAuth` | Fail-closed Basic Auth guarding `/dev/logs` | `src/middleware/logDashboardAuth.middleware.ts` |
-| `errorHandler` | Logs errors with `requestId` and maps `AppError`/Multer/unknown to JSON | `src/middleware/errorHandler.ts` |
+| `errorHandler` | Logs errors with `requestId` and maps `AppError`/Multer/Prisma/unknown to JSON | `src/middleware/errorHandler.ts` |
 
 Notes:
 - `validate` is only the execution engine; schemas live per-module in `*.validation.ts`.
-- `errorHandler` must be the last `app.use()` in `src/app.ts`; maps `AppError` → `{statusCode, message}`, multer `LIMIT_FILE_SIZE` → 400 `upload.largeFile`, unknown → 500.
+- `errorHandler` must be the last `app.use()` in `src/app.ts`; maps `AppError` → `{statusCode, message}`, multer `LIMIT_FILE_SIZE` → 400 `upload.largeFile`, Prisma errors (`P2002`/`P2003` → 409, `P2025` → 404, `P2014`/`P2000`/validation → 400, `P2024`/init → 503, unknown/panic → 500) to localized `messages.error.database.*`, and unknown → 500.
 - Record-level ownership is enforced by domain policies (`*.policy.ts` + `assertAllowed`), not by middleware — there is no `verifyOrgAccess`/`verifyTeamAccess` middleware in this codebase.
 - `httpLogger` sets `X-Request-Id` on every response and ignores `/uploads`, `/docs`, `/dev/logs`, and `/favicon.ico` in auto-logging (see `docs/10-logging.md`).
 - `optionalJWT` + `optionalActor` are used by public league routes (`GET /league-editions*` and `GET /league-series/:seriesId`); logged-in callers additionally get `can` flags.
-- `app.set("trust proxy", rateLimitConfig.trustProxy)` is configured in `src/app.ts` via `TRUST_PROXY` (`false` locally, `1` behind Nginx). Rate limiters sit after `cors` + `httpLogger` so `429` responses retain CORS headers and `X-Request-Id` logs, and static `/uploads` stays excluded.
+- `app.set("trust proxy", rateLimitConfig.trustProxy)` is configured in `src/app.ts` via `TRUST_PROXY` (`false` locally, `1` behind Nginx; production env validation forbids `"true"`). Rate limiters sit after `cors` + `httpLogger` so `429` responses retain CORS headers and `X-Request-Id` logs, and static `/uploads` stays excluded.
+- `src/routes/health.routes.ts` exposes `GET /health` (`Cache-Control: no-store`), returning `200` (`status: "ok"`, `database: "up"`) or `503` (`status: "error"`, `database: "down"`) with `uptime` and `timestamp`.
