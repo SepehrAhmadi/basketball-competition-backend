@@ -12,8 +12,12 @@ import {
   editionIdParamSchema,
   editionRegistrationRequestParamSchema,
   registrationRequestIdParamSchema,
+  rejectLeagueInviteSchema,
 } from "./league-registration-requests.validation.ts";
-import { LEAGUE_REGISTRATION_REQUEST_STATUS_VALUES } from "./lib/league-registration-request.rules.ts";
+import {
+  LEAGUE_REGISTRATION_DIRECTION_VALUES,
+  LEAGUE_REGISTRATION_REQUEST_STATUS_VALUES,
+} from "./lib/league-registration-request.rules.ts";
 
 export const leagueRegistrationEditionSummarySchema = editionSummarySchema.extend({
   teamsCount: z.number().int(),
@@ -24,6 +28,7 @@ export const userLeagueRegistrationRequestItemSchema = z
   .object({
     itemType: z.literal("LEAGUE_REGISTRATION"),
     id: z.number().int(),
+    direction: z.enum(LEAGUE_REGISTRATION_DIRECTION_VALUES),
     status: z.enum(LEAGUE_REGISTRATION_REQUEST_STATUS_VALUES),
     note: z.string().nullable(),
     responseNote: z.string().nullable(),
@@ -54,7 +59,10 @@ export const userLeagueRegistrationRequestItemSchema = z
       .object({ id: z.number().int(), fullName: z.string() })
       .nullable(),
     issues: z.array(advisorySchema),
+    acceptLock: z.union([advisorySchema, z.null()]),
     can: z.object({
+      accept: z.boolean(),
+      reject: z.boolean(),
       cancel: z.boolean(),
     }),
   })
@@ -157,7 +165,7 @@ registry.registerPath({
   method: "post",
   path: "/league-registration-requests/{requestId}/cancel",
   tags: [TAG],
-  summary: "Cancel a pending league registration request",
+  summary: "Cancel a pending CLUB_REQUEST",
   security: [{ bearerAuth: [] }],
   request: { params: registrationRequestIdParamSchema },
   responses: {
@@ -174,6 +182,119 @@ registry.registerPath({
     401: { description: "Unauthorized", content: { "application/json": { schema: unauthorized } } },
     403: { description: "Forbidden", content: { "application/json": { schema: forbidden } } },
     404: { description: "Not found", content: { "application/json": { schema: notFound } } },
-    409: { description: "Not pending", content: { "application/json": { schema: conflict } } },
+    409: { description: "Not pending or wrong direction", content: { "application/json": { schema: conflict } } },
+  },
+});
+
+registry.registerPath({
+  method: "post",
+  path: "/league-registration-requests/{requestId}/accept",
+  tags: [TAG],
+  summary: "Accept an incoming ORGANIZER_INVITE and register the team (club manager)",
+  security: [{ bearerAuth: [] }],
+  request: { params: registrationRequestIdParamSchema },
+  responses: {
+    200: {
+      description: "Invite accepted and team registered in edition",
+      content: {
+        "application/json": {
+          schema: successResponseSchema(userLeagueRegistrationRequestItemSchema, {
+            messageExample: messages.success.leagueRegistrationRequest.inviteAccepted,
+          }),
+        },
+      },
+    },
+    400: { description: "Team/org inactive or no active roster", content: { "application/json": { schema: badRequest } } },
+    401: { description: "Unauthorized", content: { "application/json": { schema: unauthorized } } },
+    403: { description: "Forbidden", content: { "application/json": { schema: forbidden } } },
+    404: { description: "Not found", content: { "application/json": { schema: notFound } } },
+    409: { description: "Capacity full, deadline closed, wrong direction, or not pending", content: { "application/json": { schema: conflict } } },
+  },
+});
+
+registry.registerPath({
+  method: "post",
+  path: "/league-registration-requests/{requestId}/reject",
+  tags: [TAG],
+  summary: "Reject an incoming ORGANIZER_INVITE with optional reason (club manager)",
+  security: [{ bearerAuth: [] }],
+  request: {
+    params: registrationRequestIdParamSchema,
+    body: {
+      required: false,
+      content: { "application/json": { schema: rejectLeagueInviteSchema } },
+    },
+  },
+  responses: {
+    200: {
+      description: "Invite rejected",
+      content: {
+        "application/json": {
+          schema: successResponseSchema(userLeagueRegistrationRequestItemSchema, {
+            messageExample: messages.success.leagueRegistrationRequest.inviteRejected,
+          }),
+        },
+      },
+    },
+    401: { description: "Unauthorized", content: { "application/json": { schema: unauthorized } } },
+    403: { description: "Forbidden", content: { "application/json": { schema: forbidden } } },
+    404: { description: "Not found", content: { "application/json": { schema: notFound } } },
+    409: { description: "Wrong direction or not pending", content: { "application/json": { schema: conflict } } },
+  },
+});
+
+registry.registerPath({
+  method: "post",
+  path: "/league-editions/{editionId}/registration-requests/{requestId}/accept",
+  tags: [TAG],
+  summary: "Accept an incoming ORGANIZER_INVITE (edition scoped)",
+  security: [{ bearerAuth: [] }],
+  request: { params: editionRegistrationRequestParamSchema },
+  responses: {
+    200: {
+      description: "Invite accepted and team registered in edition",
+      content: {
+        "application/json": {
+          schema: successResponseSchema(userLeagueRegistrationRequestItemSchema, {
+            messageExample: messages.success.leagueRegistrationRequest.inviteAccepted,
+          }),
+        },
+      },
+    },
+    401: { description: "Unauthorized", content: { "application/json": { schema: unauthorized } } },
+    403: { description: "Forbidden", content: { "application/json": { schema: forbidden } } },
+    404: { description: "Not found", content: { "application/json": { schema: notFound } } },
+    409: { description: "Conflict", content: { "application/json": { schema: conflict } } },
+  },
+});
+
+registry.registerPath({
+  method: "post",
+  path: "/league-editions/{editionId}/registration-requests/{requestId}/reject",
+  tags: [TAG],
+  summary: "Reject an incoming ORGANIZER_INVITE (edition scoped)",
+  security: [{ bearerAuth: [] }],
+  request: {
+    params: editionRegistrationRequestParamSchema,
+    body: {
+      required: false,
+      content: { "application/json": { schema: rejectLeagueInviteSchema } },
+    },
+  },
+  responses: {
+    200: {
+      description: "Invite rejected",
+      content: {
+        "application/json": {
+          schema: successResponseSchema(userLeagueRegistrationRequestItemSchema, {
+            messageExample: messages.success.leagueRegistrationRequest.inviteRejected,
+          }),
+        },
+      },
+    },
+    401: { description: "Unauthorized", content: { "application/json": { schema: unauthorized } } },
+    403: { description: "Forbidden", content: { "application/json": { schema: forbidden } } },
+    404: { description: "Not found", content: { "application/json": { schema: notFound } } },
+    409: { description: "Conflict", content: { "application/json": { schema: conflict } } },
   },
 });

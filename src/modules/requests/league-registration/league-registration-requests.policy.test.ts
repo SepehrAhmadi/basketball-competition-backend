@@ -2,7 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { adminActor, buildAppActor, guestActor } from "../../../authz/actor.ts";
 import {
+  canAcceptLeagueInvite,
   canCancelLeagueRegistrationRequest,
+  canRejectLeagueInvite,
   evaluateCreateRegistrationRequest,
 } from "./league-registration-requests.policy.ts";
 
@@ -40,17 +42,58 @@ test("evaluateCreateRegistrationRequest enforces ownership, status, window, and 
   );
 });
 
-test("canCancelLeagueRegistrationRequest allows only manager of org or admin on PENDING", () => {
-  const pendingReq = { status: "PENDING", organizationId: 10 };
-  assert.equal(canCancelLeagueRegistrationRequest(manager, pendingReq), true);
-  assert.equal(canCancelLeagueRegistrationRequest(admin, pendingReq), true);
-  assert.equal(canCancelLeagueRegistrationRequest(outsider, pendingReq), false);
-  assert.equal(canCancelLeagueRegistrationRequest(guestActor, pendingReq), false);
+test("canCancelLeagueRegistrationRequest respects direction and ownership", () => {
+  const clubReq = {
+    status: "PENDING",
+    direction: "CLUB_REQUEST" as const,
+    organizationId: 10,
+  };
+  assert.equal(canCancelLeagueRegistrationRequest(manager, clubReq), true);
+  assert.equal(canCancelLeagueRegistrationRequest(admin, clubReq), true);
+  assert.equal(canCancelLeagueRegistrationRequest(outsider, clubReq), false);
+  assert.equal(canCancelLeagueRegistrationRequest(guestActor, clubReq), false);
   assert.equal(
     canCancelLeagueRegistrationRequest(manager, {
-      ...pendingReq,
+      ...clubReq,
       status: "APPROVED",
     }),
     false,
   );
+
+  const inviteReq = {
+    status: "PENDING",
+    direction: "ORGANIZER_INVITE" as const,
+    organizationId: 10,
+  };
+  assert.equal(canCancelLeagueRegistrationRequest(manager, inviteReq), false);
+  assert.equal(canCancelLeagueRegistrationRequest(outsider, inviteReq), false);
+  assert.equal(canCancelLeagueRegistrationRequest(admin, inviteReq), true);
+  assert.equal(
+    canCancelLeagueRegistrationRequest(admin, {
+      ...inviteReq,
+      status: "CANCELED",
+    }),
+    false,
+  );
+});
+
+test("canAcceptLeagueInvite and canRejectLeagueInvite allow only club manager on PENDING ORGANIZER_INVITE", () => {
+  const inviteReq = {
+    status: "PENDING",
+    direction: "ORGANIZER_INVITE" as const,
+    organizationId: 10,
+  };
+  assert.equal(canAcceptLeagueInvite(manager, inviteReq), true);
+  assert.equal(canRejectLeagueInvite(manager, inviteReq), true);
+  assert.equal(canAcceptLeagueInvite(outsider, inviteReq), false);
+  assert.equal(canAcceptLeagueInvite(admin, inviteReq), false);
+  assert.equal(canAcceptLeagueInvite(guestActor, inviteReq), false);
+
+  const clubReq = { ...inviteReq, direction: "CLUB_REQUEST" as const };
+  assert.equal(canAcceptLeagueInvite(manager, clubReq), false);
+  assert.equal(canRejectLeagueInvite(manager, clubReq), false);
+
+  const approvedInvite = { ...inviteReq, status: "APPROVED" };
+  assert.equal(canAcceptLeagueInvite(manager, approvedInvite), false);
+  assert.equal(canRejectLeagueInvite(manager, approvedInvite), false);
 });

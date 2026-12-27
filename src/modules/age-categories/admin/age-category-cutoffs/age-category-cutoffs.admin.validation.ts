@@ -19,6 +19,11 @@ const jalaliDateSchema = z
   .openapi({ example: "1390/10/11", description: "Jalali date in YYYY/MM/DD format" });
 
 
+const nullableJalaliDateSchema = z.preprocess(
+  (value) => (value === "" ? null : value),
+  jalaliDateSchema.nullable(),
+);
+
 export const cutoffIdParamSchema = z.object({
   cutoffId: z.coerce
     .number({ invalid_type_error: "The value must be a number" })
@@ -39,7 +44,7 @@ export const createCutoffSchema = z
       .int()
       .positive()
       .openapi({ example: 1 }),
-    minBirthDate: jalaliDateSchema,
+    minBirthDate: nullableJalaliDateSchema.optional().default(null),
   })
   .strict();
 
@@ -51,7 +56,7 @@ export const updateCutoffSchema = z
       .positive()
       .openapi({ example: 1 })
       .optional(),
-    minBirthDate: jalaliDateSchema.optional(),
+    minBirthDate: nullableJalaliDateSchema.optional(),
   })
   .strict()
   .refine((d) => Object.keys(d).length > 0, {

@@ -132,6 +132,29 @@ export function evaluateRosterEdit(
   return { allowed: true };
 }
 
+/**
+ * Single source for "may an admin invite or directly add a team right now?".
+ * Unlike `evaluateRegister`, invites strictly require `REGISTRATION` status
+ * and an open `rosterDeadline` window (since stale invites auto-expire).
+ */
+export function evaluateAdminInviteEdition(
+  leagueEdition: LeagueEditionState,
+  now?: Date,
+): Evaluation {
+  if (leagueEdition.status !== "REGISTRATION")
+    return { allowed: false, reason: "STATUS_CLOSED" };
+  if (!isRosterWindowOpen(leagueEdition.rosterDeadline, now))
+    return { allowed: false, reason: "WINDOW_CLOSED" };
+  if (
+    leagueEdition.maxTeams !== undefined &&
+    leagueEdition.activeTeamsCount !== undefined &&
+    isEditionFull(leagueEdition.activeTeamsCount, leagueEdition.maxTeams)
+  ) {
+    return { allowed: false, reason: "CAPACITY_FULL" };
+  }
+  return { allowed: true };
+}
+
 export function evaluateEditionRegisterDecision(
   actor: Actor,
   leagueEdition: LeagueEditionState,

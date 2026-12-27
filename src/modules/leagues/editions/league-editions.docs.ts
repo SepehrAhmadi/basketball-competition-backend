@@ -219,6 +219,10 @@ export const eligibleTeamSchema = z
       .enum(["AVAILABLE", "REGISTERED", "PENDING"])
       .openapi({ example: "AVAILABLE" }),
     pendingRequestId: z.number().int().nullable().openapi({ example: null }),
+    pendingDirection: z
+      .enum(["CLUB_REQUEST", "ORGANIZER_INVITE"])
+      .nullable()
+      .openapi({ example: null }),
     matchesAgeCategory: z.boolean().openapi({ example: true }),
     issues: z.array(advisorySchema),
   })
@@ -262,12 +266,17 @@ const myLeagueTeamSchema = z
 
 const myPendingRegistrationSchema = z.object({
   id: z.number().int(),
+  direction: z.enum(["CLUB_REQUEST", "ORGANIZER_INVITE"]),
   status: z.enum(["PENDING"]),
   note: z.string().nullable(),
   createdAt: z.string(),
   team: teamRefSchema,
   organization: organizationRefSchema,
-  can: z.object({ cancel: z.boolean() }),
+  can: z.object({
+    accept: z.boolean(),
+    reject: z.boolean(),
+    cancel: z.boolean(),
+  }),
 });
 
 const myTeamsResponseSchema = z

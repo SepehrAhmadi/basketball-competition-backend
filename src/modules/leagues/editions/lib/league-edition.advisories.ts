@@ -70,6 +70,7 @@ export interface EditionLockFacts {
   playerCountsPerTeam: number[];
   maxPlayersInAnyTeam: number;
   pendingRequestsCount: number;
+  pendingInvitesCount: number;
 }
 
 export function emptyEditionLockFacts(): EditionLockFacts {
@@ -80,6 +81,7 @@ export function emptyEditionLockFacts(): EditionLockFacts {
     playerCountsPerTeam: [],
     maxPlayersInAnyTeam: 0,
     pendingRequestsCount: 0,
+    pendingInvitesCount: 0,
   };
 }
 
@@ -137,12 +139,14 @@ export function buildEditionLocks(input: BuildEditionLocksInput): EditionLocks {
     input.facts.playerCountsPerTeam,
     input.minPlayersPerTeam,
   );
+  const totalPending =
+    input.facts.pendingRequestsCount + input.facts.pendingInvitesCount;
   const del = evaluateEditionDelete({
     status: input.status,
     activeTeams: input.facts.activeTeams,
     gameCount: input.facts.gameCount,
     hasBracket: input.facts.hasBracket,
-    pendingRequestsCount: input.facts.pendingRequestsCount,
+    pendingRequestsCount: totalPending,
   });
 
   const registrationModeLock: Advisory<RegistrationModeLockCode> | null =
@@ -162,7 +166,7 @@ export function buildEditionLocks(input: BuildEditionLocksInput): EditionLocks {
           "delete",
           del.reason,
           del.reason === "HAS_PENDING_REQUESTS"
-            ? { count: input.facts.pendingRequestsCount }
+            ? { count: totalPending }
             : undefined,
         ),
     registrationModeLock,

@@ -119,6 +119,7 @@ async function toAdminResponses(rows: AdminEditionRow[]) {
     return {
       ...toLeagueEditionResponse(row),
       pendingRequestsCount: editionFacts.pendingRequestsCount,
+      pendingInvitesCount: editionFacts.pendingInvitesCount,
       ...buildEditionLocks({
         status: row.status,
         rosterDeadline: row.rosterDeadline,
@@ -383,7 +384,11 @@ async function updateLeagueEdition(
           },
         }),
         tx.leagueRegistrationRequest.count({
-          where: { leagueEditionId: editionId, status: "PENDING" },
+          where: {
+            leagueEditionId: editionId,
+            status: "PENDING",
+            direction: "CLUB_REQUEST",
+          },
         }),
       ]);
 
@@ -478,7 +483,8 @@ async function deleteLeagueEdition(editionId: number) {
     activeTeams: facts.activeTeams,
     gameCount: facts.gameCount,
     hasBracket: facts.hasBracket,
-    pendingRequestsCount: facts.pendingRequestsCount,
+    pendingRequestsCount:
+      facts.pendingRequestsCount + facts.pendingInvitesCount,
   });
   if (!decision.allowed)
     throw new AppError(409, DELETE_DENIAL_MESSAGES[decision.reason]);

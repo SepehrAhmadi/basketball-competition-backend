@@ -6,14 +6,21 @@ import {
   editionSummarySelect,
   toEditionSummary,
 } from "../../../leagues/editions/lib/league-edition.mapper.ts";
-import { canCancelLeagueRegistrationRequest } from "../league-registration-requests.policy.ts";
+import {
+  canAcceptLeagueInvite,
+  canCancelLeagueRegistrationRequest,
+  canRejectLeagueInvite,
+} from "../league-registration-requests.policy.ts";
 import {
   buildApproveLock,
+  buildCancelLock,
+  buildDirectionNotReviewableLock,
   buildRegistrationIssues,
   buildRejectLock,
 } from "./league-registration-request.advisories.ts";
 import {
   countEligiblePlayersForCutoff,
+  evaluateAdminCancelInvite,
   evaluateApproveRequest,
   evaluateRegistrationIssues,
   evaluateRejectRequest,
@@ -25,6 +32,7 @@ export const leagueRegistrationRequestInclude = {
   leagueEdition: {
     select: {
       ...editionSummarySelect,
+      rosterDeadline: true,
       ageCategoryCutoff: {
         select: {
           ...editionSummarySelect.ageCategoryCutoff.select,
@@ -147,18 +155,32 @@ export function toAdminLeagueRegistrationRequestItem(
   const teamsCount = row.leagueEdition._count.teams;
   const maxTeams = row.leagueEdition.maxTeams;
 
-  const approveCode = evaluateApproveRequest({
-    requestStatus: row.status,
-    editionStatus: row.leagueEdition.status,
-    activeTeamsCount: teamsCount,
-    maxTeams,
-    teamStatus: row.team.status,
-    organizationStatus: row.organization.status,
-    seasonRosterCount: snapshot.activeMembersCount,
-    alreadyActiveInEdition: snapshot.alreadyActiveInEdition,
-  });
+  const isClubRequest = row.direction === "CLUB_REQUEST";
 
-  const rejectCode = evaluateRejectRequest(row.status);
+  const approveLock = isClubRequest
+    ? buildApproveLock(
+        evaluateApproveRequest({
+          requestStatus: row.status,
+          editionStatus: row.leagueEdition.status,
+          rosterDeadline: row.leagueEdition.rosterDeadline,
+          activeTeamsCount: teamsCount,
+          maxTeams,
+          teamStatus: row.team.status,
+          organizationStatus: row.organization.status,
+          seasonRosterCount: snapshot.activeMembersCount,
+          alreadyActiveInEdition: snapshot.alreadyActiveInEdition,
+        }),
+      )
+    : buildDirectionNotReviewableLock();
+
+  const rejectLock = isClubRequest
+    ? buildRejectLock(evaluateRejectRequest(row.status))
+    : buildDirectionNotReviewableLock();
+
+  const cancelLock = buildCancelLock(
+    evaluateAdminCancelInvite(row.status, row.direction),
+  );
+
   const issueDescriptors = evaluateRegistrationIssues({
     teamAgeCategoryId: row.team.ageCategoryId,
     teamAgeCategoryName: row.team.ageCategory?.name ?? null,
@@ -170,6 +192,7 @@ export function toAdminLeagueRegistrationRequestItem(
 
   return {
     id: row.id,
+    direction: row.direction,
     status: row.status,
     note: row.note,
     responseNote: row.responseNote,
@@ -207,8 +230,9 @@ export function toAdminLeagueRegistrationRequestItem(
       : null,
     activeMembersCount: snapshot.activeMembersCount,
     eligiblePlayersCount: snapshot.eligiblePlayersCount,
-    approveLock: buildApproveLock(approveCode),
-    rejectLock: buildRejectLock(rejectCode),
+    approveLock,
+    rejectLock,
+    cancelLock,
     issues: buildRegistrationIssues(issueDescriptors),
   };
 }
@@ -231,9 +255,31 @@ export function toUserLeagueRegistrationRequestItem(
       })
     : [];
 
+  const canAccept = canAcceptLeagueInvite(actor, row);
+  const canReject = canRejectLeagueInvite(actor, row);
+  const canCancel = canCancelLeagueRegistrationRequest(actor, row);
+
+  const acceptLock =
+    canAccept && snapshot
+      ? buildApproveLock(
+          evaluateApproveRequest({
+            requestStatus: row.status,
+            editionStatus: row.leagueEdition.status,
+            rosterDeadline: row.leagueEdition.rosterDeadline,
+            activeTeamsCount: teamsCount,
+            maxTeams,
+            teamStatus: row.team.status,
+            organizationStatus: row.organization.status,
+            seasonRosterCount: snapshot.activeMembersCount,
+            alreadyActiveInEdition: snapshot.alreadyActiveInEdition,
+          }),
+        )
+      : null;
+
   return {
     itemType: "LEAGUE_REGISTRATION" as const,
     id: row.id,
+    direction: row.direction,
     status: row.status,
     note: row.note,
     responseNote: row.responseNote,
@@ -267,8 +313,11 @@ export function toUserLeagueRegistrationRequestItem(
       ? { id: row.reviewedBy.id, fullName: row.reviewedBy.fullName }
       : null,
     issues: buildRegistrationIssues(issueDescriptors),
+    acceptLock,
     can: {
-      cancel: canCancelLeagueRegistrationRequest(actor, row),
+      accept: canAccept,
+      reject: canReject,
+      cancel: canCancel,
     },
   };
 }

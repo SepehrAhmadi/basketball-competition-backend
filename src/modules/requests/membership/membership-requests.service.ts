@@ -760,11 +760,24 @@ async function hydrateSentByIds(ids: number[], actor: Actor) {
   return new Map(mapped.map((item) => [item.id, item]));
 }
 
+async function hydrateIncomingByIds(ids: number[], actor: Actor) {
+  if (ids.length === 0) return new Map<number, ReturnType<typeof toMembershipRequestItem>>();
+  const rows = await prisma.membershipRequest.findMany({
+    where: { id: { in: ids } },
+    include: membershipRequestInclude,
+  });
+  const mapped = await mapRequestRows(rows as MembershipRequestRow[], actor, {
+    includeOtherSeasonTeams: true,
+  });
+  return new Map(mapped.map((item) => [item.id, item]));
+}
+
 export default {
   createRequest,
   listIncomingRequests,
   listSentRequests,
   hydrateSentByIds,
+  hydrateIncomingByIds,
   getSummary,
   acceptRequest,
   rejectRequest,

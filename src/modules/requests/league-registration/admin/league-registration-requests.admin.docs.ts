@@ -13,11 +13,15 @@ import {
   rejectLeagueRegistrationRequestSchema,
 } from "./league-registration-requests.admin.validation.ts";
 import { leagueRegistrationEditionSummarySchema } from "../league-registration-requests.docs.ts";
-import { LEAGUE_REGISTRATION_REQUEST_STATUS_VALUES } from "../lib/league-registration-request.rules.ts";
+import {
+  LEAGUE_REGISTRATION_DIRECTION_VALUES,
+  LEAGUE_REGISTRATION_REQUEST_STATUS_VALUES,
+} from "../lib/league-registration-request.rules.ts";
 
-const adminLeagueRegistrationRequestSchema = z
+export const adminLeagueRegistrationRequestSchema = z
   .object({
     id: z.number().int(),
+    direction: z.enum(LEAGUE_REGISTRATION_DIRECTION_VALUES),
     status: z.enum(LEAGUE_REGISTRATION_REQUEST_STATUS_VALUES),
     note: z.string().nullable(),
     responseNote: z.string().nullable(),
@@ -54,6 +58,7 @@ const adminLeagueRegistrationRequestSchema = z
     eligiblePlayersCount: z.number().int(),
     approveLock: z.union([advisorySchema, z.null()]),
     rejectLock: z.union([advisorySchema, z.null()]),
+    cancelLock: z.union([advisorySchema, z.null()]),
     issues: z.array(advisorySchema),
   })
   .openapi("AdminLeagueRegistrationRequestItem");
@@ -139,7 +144,7 @@ registry.registerPath({
   method: "post",
   path: "/admin/league-registration-requests/{requestId}/reject",
   tags: [TAG],
-  summary: "Reject a pending league registration request with optional reason (admin)",
+  summary: "Reject a pending CLUB_REQUEST with optional reason (admin)",
   request: {
     params: registrationRequestIdParamSchema,
     body: {
@@ -163,6 +168,30 @@ registry.registerPath({
     401: { description: "Unauthorized", content: { "application/json": { schema: unauthorized } } },
     403: { description: "Missing permission: league-registrations.review", content: { "application/json": { schema: forbidden } } },
     404: { description: "Request not found", content: { "application/json": { schema: notFound } } },
-    409: { description: "Not pending", content: { "application/json": { schema: conflict } } },
+    409: { description: "Not pending or wrong direction", content: { "application/json": { schema: conflict } } },
+  },
+});
+
+registry.registerPath({
+  method: "post",
+  path: "/admin/league-registration-requests/{requestId}/cancel",
+  tags: [TAG],
+  summary: "Cancel a pending ORGANIZER_INVITE (admin)",
+  request: { params: registrationRequestIdParamSchema },
+  responses: {
+    200: {
+      description: "Invite canceled",
+      content: {
+        "application/json": {
+          schema: successResponseSchema(adminLeagueRegistrationRequestSchema, {
+            messageExample: messages.success.leagueRegistrationRequest.inviteCanceled,
+          }),
+        },
+      },
+    },
+    401: { description: "Unauthorized", content: { "application/json": { schema: unauthorized } } },
+    403: { description: "Missing permission: league-teams.create | league-registrations.review", content: { "application/json": { schema: forbidden } } },
+    404: { description: "Invite not found", content: { "application/json": { schema: notFound } } },
+    409: { description: "Not pending or wrong direction", content: { "application/json": { schema: conflict } } },
   },
 });

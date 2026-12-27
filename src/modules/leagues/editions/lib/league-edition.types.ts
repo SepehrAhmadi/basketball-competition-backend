@@ -34,7 +34,7 @@ export interface LeagueEditionContext {
   seasonId: number;
   seasonName: string;
   ageCategoryId: number;
-  minBirthDate: Date;
+  minBirthDate: Date | null;
   summary: EditionSummary;
 }
 

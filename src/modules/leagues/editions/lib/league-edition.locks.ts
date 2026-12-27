@@ -44,7 +44,7 @@ export async function loadEditionLockFacts(
       select: { leagueEditionId: true },
     }),
     prisma.leagueRegistrationRequest.groupBy({
-      by: ["leagueEditionId"],
+      by: ["leagueEditionId", "direction"],
       where: { leagueEditionId: { in: editionIds }, status: "PENDING" },
       _count: { _all: true },
     }),
@@ -62,8 +62,14 @@ export async function loadEditionLockFacts(
     facts.get(game.leagueEditionId)!.gameCount = game._count._all;
   for (const bracket of brackets)
     facts.get(bracket.leagueEditionId)!.hasBracket = true;
-  for (const req of pendingRequests)
-    facts.get(req.leagueEditionId)!.pendingRequestsCount = req._count._all;
+  for (const req of pendingRequests) {
+    const entry = facts.get(req.leagueEditionId)!;
+    if (req.direction === "CLUB_REQUEST") {
+      entry.pendingRequestsCount += req._count._all;
+    } else {
+      entry.pendingInvitesCount += req._count._all;
+    }
+  }
   return facts;
 }
 

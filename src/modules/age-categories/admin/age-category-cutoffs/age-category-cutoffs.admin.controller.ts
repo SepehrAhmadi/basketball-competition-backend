@@ -33,7 +33,7 @@ async function create(req: Request, res: Response, next: NextFunction) {
     const input = (req.validatedBody ?? req.body) as {
       ageCategoryId: number;
       seasonId: number;
-      minBirthDate: string;
+      minBirthDate?: string | null;
     };
     const cutoff = await cutoffsAdminService.createCutoff(input);
     await notifyAdminEvent("age_category_cutoff.created", {
@@ -50,7 +50,10 @@ async function create(req: Request, res: Response, next: NextFunction) {
 
 async function update(req: Request, res: Response, next: NextFunction) {
   try {
-    const input = (req.validatedBody ?? req.body) as { seasonId?: number; minBirthDate?: string };
+    const input = (req.validatedBody ?? req.body) as {
+      seasonId?: number;
+      minBirthDate?: string | null;
+    };
     const cutoffId = Number(req.params.cutoffId);
     const cutoff = await cutoffsAdminService.updateCutoff(cutoffId, input);
     await notifyAdminEvent("age_category_cutoff.updated", {
