@@ -1,6 +1,7 @@
 import type { AdminLevel, Role } from "../../prisma/generated/prisma/enums.ts";
 import type { Request } from "express";
 import type { Actor } from "../../authz/actor.ts";
+import type { OrganizerContext } from "../../authz/organizer-context.ts";
 
 declare global {
   namespace Express {
@@ -11,6 +12,7 @@ declare global {
       permissions?: string[];
       sessionId?: number;
       actor?: Actor;
+      organizerContext?: OrganizerContext;
     }
   }
 }

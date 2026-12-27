@@ -9,6 +9,7 @@ import "../modules/people/coaches/coaches.docs.ts";
 import "../modules/people/referees/referees.docs.ts";
 import "../modules/organizations/organizations.docs.ts";
 import "../modules/organizations/admin/organizations.admin.docs.ts";
+import "../modules/organizers/organizers.docs.ts";
 import "../modules/teams/teams.docs.ts";
 import "../modules/teams/admin/teams.admin.docs.ts";
 import "../modules/seasons/seasons.docs.ts";
@@ -53,6 +54,8 @@ import "../modules/shared/dropdowns/static/league-formats/league-formats.docs.ts
 import "../modules/shared/dropdowns/static/group-round-types/group-round-types.docs.ts";
 import "../modules/shared/dropdowns/static/game-statuses/game-statuses.docs.ts";
 import "../modules/shared/dropdowns/static/game-event-types/game-event-types.docs.ts";
+import "../modules/shared/dropdowns/static/organizer-types/organizer-types.docs.ts";
+import "../modules/shared/dropdowns/static/organizer-entity-kinds/organizer-entity-kinds.docs.ts";
 import "../modules/shared/dropdowns/dropdowns.public.docs.ts";
 
 const generator = new OpenApiGeneratorV3(registry.definitions);

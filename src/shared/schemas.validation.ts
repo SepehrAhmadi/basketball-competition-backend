@@ -31,6 +31,14 @@ export const editionIdParamSchema = z.object({
     .openapi({ example: 1 }),
 });
 
+// Reused by Swagger docs for every /organizer/* route requiring workspace context.
+export const organizerIdHeaderSchema = z.object({
+  "x-organizer-id": z.string().openapi({
+    example: "1",
+    description: "Active organizer workspace ID (positive integer).",
+  }),
+});
+
 // Base pagination query params, reused/extended by every list endpoint.
 export const paginationQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
