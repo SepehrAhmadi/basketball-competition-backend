@@ -30,6 +30,7 @@ import {
 } from "../league-editions.policy.ts";
 import { buildDenialLock } from "../lib/league-edition.advisories.ts";
 import { isEditionPubliclyVisible, publicEditionWhere } from "../lib/league-edition.visibility.ts";
+import { expireStaleLeagueRegistrationRequests } from "../../../requests/league-registration/lib/league-registration-request.lifecycle.ts";
 
 export interface PublicLeagueEditionListQuery {
   page: number;
@@ -194,6 +195,12 @@ async function listMyLeagueEditions(
 async function listMyTeams(editionId: number, actor: Actor) {
   const leagueEdition = await loadLeagueEditionContext(editionId, actor);
   const userId = actor.userId!;
+
+  if (actor.managedOrgIds.size > 0) {
+    await expireStaleLeagueRegistrationRequests(new Date(), {
+      leagueEditionId: editionId,
+    });
+  }
 
   const [leagueTeams, pendingRequestRows] = await Promise.all([
     prisma.leagueTeam.findMany({

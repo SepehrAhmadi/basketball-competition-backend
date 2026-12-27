@@ -5,10 +5,10 @@
 | organizations | ✅ Done (+ `admin/` restore + status filter) | Out of scope |
 | seasons | ✅ Done (active-only public visibility, inactive admin listing, in-use delete/deactivation guards and advisories) | Out of scope |
 | teams | ✅ Done (+ `admin/` restore + roster manage + voluntary self-leave with lock checks & notifications) | Out of scope |
-| requests (membership + league-registration + sent-feed) | ✅ Done (`membership/` TEAM_INVITE + 7-day expiry, `league-registration/` admin approval workflow, `sent-feed/` UNION ALL `/requests/sent`) | ✅ Integrated |
+| requests (membership + league-registration + feed/{incoming,sent}) | ✅ Done (`membership/` TEAM_INVITE + 7-day expiry, `league-registration/` two-way `CLUB_REQUEST`/`ORGANIZER_INVITE`, `feed/{incoming,sent}` UNION ALL feeds) | ✅ Integrated |
 | age-categories | ✅ Done (`admin/age-categories` CRUD) | Out of scope |
-| age-category-cutoffs | ✅ Done (`admin/age-category-cutoffs` CRUD) | Out of scope |
-| auth | ✅ Done | Out of scope |
+| age-category-cutoffs | ✅ Done (`admin/age-category-cutoffs` CRUD, nullable `minBirthDate` for unlimited/adult categories, `lock` advisory) | ✅ Integrated |
+| auth | ✅ Done (multi-device `UserSession` + SMS OTP & forgot/reset password via `ISmsProvider`) | ✅ Integrated |
 | user | ✅ Done | Out of scope |
 | user/admin (admin-users) | ✅ Done | Out of scope |
 | players | ✅ Done | Out of scope |

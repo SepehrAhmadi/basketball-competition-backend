@@ -6,6 +6,7 @@ import {
   successResponseSchema,
 } from "../../../../swagger/helpers.ts";
 import { paginatedResponseSchema } from "../../../../shared/schemas.validation.ts";
+import { advisorySchema } from "../../../../swagger/advisory.docs.ts";
 import {
   cutoffIdParamSchema,
   createCutoffSchema,
@@ -35,6 +36,7 @@ export const ageCategoryCutoffSchema = z
         name: z.string().openapi({ example: "1405-1406" }),
       })
       .optional(),
+    lock: z.union([advisorySchema, z.null()]),
     createdAt: z.date().openapi({ example: "2026-01-01T10:00:00.000Z" }),
     updatedAt: z.date().openapi({ example: "2026-01-01T10:00:00.000Z" }),
   })

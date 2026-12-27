@@ -64,7 +64,8 @@ async function countPending(
             direction: "ORGANIZER_INVITE",
             status: "PENDING",
             organizationId: { in: scopedOrgIds },
-            team: { status: { not: "DELETED" } },
+            team: { status: "ACTIVE" },
+            organization: { status: "ACTIVE" },
             leagueEdition: {
               status: "REGISTRATION",
               OR: [

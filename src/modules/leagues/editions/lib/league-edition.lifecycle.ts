@@ -14,6 +14,7 @@ import {
   getLeagueEditionStakeholderUserIds,
   getTeamManagerAndHeadCoachUserIds,
 } from "../../../notifications/lib/notification.recipients.ts";
+import { expireStaleLeagueRegistrationRequests } from "../../../requests/league-registration/lib/league-registration-request.lifecycle.ts";
 
 export { evaluateActiveRequirements };
 export type { ActiveRequirementReason };
@@ -370,9 +371,8 @@ export async function advanceExpiredRegistrations(
   });
 
   if (result.count > 0) {
-    await prisma.leagueRegistrationRequest.updateMany({
-      where: { leagueEditionId: { in: promotable }, status: "PENDING" },
-      data: { status: "EXPIRED", pendingKey: null },
+    await expireStaleLeagueRegistrationRequests(now, {
+      leagueEditionId: { in: promotable },
     });
 
     for (const editionId of promotable) {
@@ -422,9 +422,8 @@ export async function advanceLeagueEditionIfExpired(
     data: { status: "ACTIVE" },
   });
   if (updated.count > 0) {
-    await prisma.leagueRegistrationRequest.updateMany({
-      where: { leagueEditionId: leagueEdition.id, status: "PENDING" },
-      data: { status: "EXPIRED", pendingKey: null },
+    await expireStaleLeagueRegistrationRequests(now, {
+      leagueEditionId: leagueEdition.id,
     });
   }
 }
