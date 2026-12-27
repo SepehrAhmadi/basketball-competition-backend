@@ -5,10 +5,8 @@ import {
   successResponseSchema,
 } from "../../../swagger/helpers.ts";
 import { advisorySchema } from "../../../swagger/advisory.docs.ts";
-import { paginatedResponseSchema } from "../../../shared/schemas.validation.ts";
 import {
   createRequestSchema,
-  incomingRequestsQuerySchema,
   MEMBERSHIP_REQUEST_STATUS_VALUES,
   rejectRequestSchema,
   requestIdParamSchema,
@@ -82,16 +80,6 @@ const createRequestResponseDataSchema = z.union([
   }),
 ]);
 
-const incomingListDataSchema = paginatedResponseSchema(
-  membershipRequestItemSchema,
-).extend({
-  pendingCount: z.number().int(),
-});
-
-const summaryDataSchema = z.object({
-  incomingPendingCount: z.number().int(),
-});
-
 const acceptDataSchema = z.object({
   request: membershipRequestItemSchema,
   member: z.object({ id: z.number().int() }).passthrough(),
@@ -128,45 +116,6 @@ registry.registerPath({
     403: { description: "عدم دسترسی", content: { "application/json": { schema: forbidden } } },
     404: { description: "تیم/فصل/کاربر یافت نشد", content: { "application/json": { schema: notFound } } },
     409: { description: "تداخل یا بسته بودن فصل", content: { "application/json": { schema: conflict } } },
-  },
-});
-
-registry.registerPath({
-  method: "get",
-  path: "/requests/incoming",
-  tags: [TAG],
-  summary: "دریافت لیست درخواست‌های عضویت دریافتی کاربر",
-  security: [{ bearerAuth: [] }],
-  request: { query: incomingRequestsQuerySchema },
-  responses: {
-    200: {
-      description: "لیست درخواست‌های دریافتی",
-      content: {
-        "application/json": {
-          schema: successResponseSchema(incomingListDataSchema),
-        },
-      },
-    },
-    401: { description: "عدم احراز هویت", content: { "application/json": { schema: unauthorized } } },
-  },
-});
-
-registry.registerPath({
-  method: "get",
-  path: "/requests/summary",
-  tags: [TAG],
-  summary: "خلاصه تعداد درخواست‌های در انتظار کاربر",
-  security: [{ bearerAuth: [] }],
-  responses: {
-    200: {
-      description: "تعداد درخواست‌های دریافتی در انتظار",
-      content: {
-        "application/json": {
-          schema: successResponseSchema(summaryDataSchema),
-        },
-      },
-    },
-    401: { description: "عدم احراز هویت", content: { "application/json": { schema: unauthorized } } },
   },
 });
 

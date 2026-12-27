@@ -36,9 +36,21 @@ export const createLeagueRegistrationRequestSchema = z
   })
   .strict();
 
+export const rejectLeagueInviteSchema = z
+  .object({
+    responseNote: z
+      .string()
+      .trim()
+      .max(500)
+      .optional()
+      .openapi({ example: "در حال حاضر امکان شرکت در این دوره را نداریم." }),
+  })
+  .strict();
+
 export default {
   editionIdParamSchema,
   registrationRequestIdParamSchema,
   editionRegistrationRequestParamSchema,
   createLeagueRegistrationRequestSchema,
+  rejectLeagueInviteSchema,
 };

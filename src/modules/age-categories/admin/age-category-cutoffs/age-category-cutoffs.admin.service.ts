@@ -2,14 +2,18 @@ import prisma from "../../../../config/db.config.ts";
 import AppError from "../../../../utils/appError.ts";
 import { messages } from "../../../../language/message.ts";
 import { makeAdvisory, type Advisory } from "../../../../shared/advisory.ts";
-import { jalaliToGregorian, gregorianToJalali } from "../../../../utils/date.util.ts";
+import {
+  jalaliToGregorianOrNull,
+  gregorianToJalali,
+  sameDate,
+} from "../../../../utils/date.util.ts";
 import type { Prisma } from "../../../../prisma/generated/prisma/client.ts";
 
 type CutoffRow = {
   id: number;
   ageCategoryId: number;
   seasonId: number;
-  minBirthDate: Date;
+  minBirthDate: Date | null;
   createdAt: Date;
   updatedAt: Date;
   ageCategory: { id: number; name: string };
@@ -89,7 +93,11 @@ async function getCutoffById(cutoffId: number) {
   return toCutoffResponse(cutoff);
 }
 
-async function createCutoff(input: { ageCategoryId: number; seasonId: number; minBirthDate: string }) {
+async function createCutoff(input: {
+  ageCategoryId: number;
+  seasonId: number;
+  minBirthDate?: string | null;
+}) {
   const category = await prisma.ageCategory.findUnique({
     where: { id: input.ageCategoryId },
   });
@@ -103,7 +111,7 @@ async function createCutoff(input: { ageCategoryId: number; seasonId: number; mi
       data: {
         ageCategoryId: input.ageCategoryId,
         seasonId: input.seasonId,
-        minBirthDate: jalaliToGregorian(input.minBirthDate),
+        minBirthDate: jalaliToGregorianOrNull(input.minBirthDate),
       },
       include: cutoffInclude,
     });
@@ -118,7 +126,7 @@ async function createCutoff(input: { ageCategoryId: number; seasonId: number; mi
 
 async function updateCutoff(
   cutoffId: number,
-  input: { seasonId?: number; minBirthDate?: string },
+  input: { seasonId?: number; minBirthDate?: string | null },
 ) {
   const existing = await prisma.ageCategoryCutoff.findUnique({
     where: { id: cutoffId },
@@ -126,13 +134,15 @@ async function updateCutoff(
   });
   if (!existing) throw new AppError(404, messages.error.ageCategoryCutoff.notFound);
 
-  // Compare Date to Date so "1390/1/1" matches a stored "1390/01/01".
+  // Compare Date | null so "1390/1/1" matches "1390/01/01" and null matches null.
   const newDate =
-    input.minBirthDate !== undefined ? jalaliToGregorian(input.minBirthDate) : undefined;
+    input.minBirthDate !== undefined
+      ? jalaliToGregorianOrNull(input.minBirthDate)
+      : undefined;
   const seasonChanged =
     input.seasonId !== undefined && input.seasonId !== existing.seasonId;
   const dateChanged =
-    newDate !== undefined && newDate.getTime() !== existing.minBirthDate.getTime();
+    newDate !== undefined && !sameDate(newDate, existing.minBirthDate);
   // Skip the write when nothing changed so updatedAt stays untouched.
   if (!seasonChanged && !dateChanged) return toCutoffResponse(existing);
 

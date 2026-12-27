@@ -18,9 +18,10 @@ export const ageCategoryCutoffSchema = z
     id: z.number().openapi({ example: 1 }),
     ageCategoryId: z.number().openapi({ example: 1 }),
     seasonId: z.number().openapi({ example: 3 }),
-    minBirthDate: z.string().openapi({
+    minBirthDate: z.string().nullable().openapi({
       example: "1390/10/11",
-      description: "Jalali date in YYYY/MM/DD format",
+      description:
+        "Jalali date in YYYY/MM/DD format, or null for unrestricted (open/adult) categories",
     }),
     ageCategory: z
       .object({

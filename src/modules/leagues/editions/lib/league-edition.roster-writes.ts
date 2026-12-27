@@ -58,7 +58,7 @@ export async function assertPlayersEligible(
   rows: AddableRow[],
   leagueEditionId: number,
   leagueTeamId: number,
-  minBirthDate: Date,
+  minBirthDate: Date | null,
 ): Promise<void> {
   const playerUserIds = rows
     .filter((r) => r.role === "PLAYER")

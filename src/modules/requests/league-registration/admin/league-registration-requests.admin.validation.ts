@@ -4,12 +4,16 @@ import {
   optionalSearchSchema,
   paginationQuerySchema,
 } from "../../../../shared/schemas.validation.ts";
-import { LEAGUE_REGISTRATION_REQUEST_STATUS_VALUES } from "../lib/league-registration-request.rules.ts";
+import {
+  LEAGUE_REGISTRATION_DIRECTION_VALUES,
+  LEAGUE_REGISTRATION_REQUEST_STATUS_VALUES,
+} from "../lib/league-registration-request.rules.ts";
 import { registrationRequestIdParamSchema } from "../league-registration-requests.validation.ts";
 
 export { registrationRequestIdParamSchema };
 
 export const adminRegistrationRequestsQuerySchema = paginationQuerySchema.extend({
+  direction: z.enum(LEAGUE_REGISTRATION_DIRECTION_VALUES).optional(),
   status: z.enum(LEAGUE_REGISTRATION_REQUEST_STATUS_VALUES).optional(),
   editionId: z.coerce.number().int().positive().optional().openapi({ example: 1 }),
   seriesId: z.coerce.number().int().positive().optional().openapi({ example: 1 }),

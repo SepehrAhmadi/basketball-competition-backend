@@ -32,6 +32,7 @@ import {
   lockLeagueTeams,
 } from "../lib/league-edition.locks.ts";
 import { paginateSelectedFirst } from "../lib/league-edition.candidates.ts";
+import { expireStaleLeagueRegistrationRequests } from "../../../requests/league-registration/lib/league-registration-request.lifecycle.ts";
 
 /** Registration (and unregistration) is for admins and organization managers only. */
 function assertCanRegister(
@@ -125,6 +126,7 @@ async function listEligibleTeams(
   actor: Actor,
   options?: { allowInactive?: boolean },
 ) {
+  await expireStaleLeagueRegistrationRequests(new Date(), { leagueEditionId });
   const leagueEdition = await loadLeagueEditionContext(
     leagueEditionId,
     actor,
@@ -133,7 +135,12 @@ async function listEligibleTeams(
   const search = query.search;
   const baseWhere: Prisma.TeamWhereInput = {
     status: "ACTIVE",
-    organization: { status: "ACTIVE" },
+    organization: {
+      status: "ACTIVE",
+      ...(actor.isAdmin
+        ? { managers: { some: { user: { status: "ACTIVE" } } } }
+        : {}),
+    },
     members: {
       some: {
         status: "ACTIVE",
@@ -141,12 +148,22 @@ async function listEligibleTeams(
       },
     },
   };
+  let callerManagedOrgIds = new Set<number>();
   if (!actor.isAdmin) {
     if (actor.managedOrgIds.size === 0)
       return { items: [], total: 0, page: query.page, pageSize: query.pageSize };
     baseWhere.organizationId = { in: [...actor.managedOrgIds] };
-  } else if (query.organizationId) {
-    baseWhere.organizationId = query.organizationId;
+  } else {
+    if (query.organizationId) {
+      baseWhere.organizationId = query.organizationId;
+    }
+    if (actor.userId !== null) {
+      const managedRows = await prisma.organizationManager.findMany({
+        where: { userId: actor.userId },
+        select: { organizationId: true },
+      });
+      callerManagedOrgIds = new Set(managedRows.map((r) => r.organizationId));
+    }
   }
   if (search) baseWhere.name = { contains: search };
 
@@ -250,15 +267,17 @@ async function listEligibleTeams(
             teamId: { in: teamIds },
             status: "PENDING",
           },
-          select: { id: true, teamId: true },
+          select: { id: true, teamId: true, direction: true },
         })
       : [];
-  const pendingByTeamId = new Map(pendingRows.map((p) => [p.teamId, p.id]));
+  const pendingByTeamId = new Map(
+    pendingRows.map((p) => [p.teamId, { id: p.id, direction: p.direction }]),
+  );
 
   return {
     items: teams.map((t) => {
       const alreadyRegistered = registeredIds.has(t.id);
-      const pendingRequestId = pendingByTeamId.get(t.id) ?? null;
+      const pending = pendingByTeamId.get(t.id) ?? null;
       const matchesAgeCategory = t.ageCategoryId === leagueEdition.ageCategoryId;
       const issues =
         t.ageCategoryId !== null && !matchesAgeCategory
@@ -286,10 +305,14 @@ async function listEligibleTeams(
         alreadyRegistered,
         registrationStatus: alreadyRegistered
           ? ("REGISTERED" as const)
-          : pendingRequestId !== null
+          : pending !== null
             ? ("PENDING" as const)
             : ("AVAILABLE" as const),
-        pendingRequestId,
+        pendingRequestId: pending?.id ?? null,
+        pendingDirection: pending?.direction ?? null,
+        ...(actor.isAdmin
+          ? { isManagedByCaller: callerManagedOrgIds.has(t.organizationId) }
+          : {}),
         matchesAgeCategory,
         issues,
       };
