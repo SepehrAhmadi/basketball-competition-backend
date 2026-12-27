@@ -34,7 +34,7 @@ One season of one series: team registration by organization managers or admins, 
 - `LeagueTeam` — registration of a team in an edition (soft-delete via `DELETED`, plus `incompleteDeadlineAlertSentAt` for post-deadline alert dedup).
   `Group` / `GroupTeam` live in `competition/groups` (see `competition.md`): one group per league team; unregister hard-deletes the `GroupTeam` row (re-registration starts unassigned); deleting a group unassigns its teams; deleting an edition deletes groups first.
     `Game` (`competition/games`) references `LeagueTeam` (home, away, forfeit) and `Group` with `Restrict` FKs.
-- `LeagueTeamMember` — selection of a `TeamSeasonMember` into a league roster (soft-delete).
+- `LeagueTeamMember` — snapshot of a `TeamMember` (`userId`, `role`, `jerseyNumber`, `isHeadCoach`, optional `teamMemberId?`) into a league roster (soft-delete). Synced only in `REGISTRATION`; immutable in `ACTIVE`/`FINISHED`.
 
 ### Sub-modules
 
@@ -63,7 +63,7 @@ One season of one series: team registration by organization managers or admins, 
 - Admin team, member and candidate responses use `registerLock`, `unregisterLock` and `rosterLock` advisories; they never return `can` or `canToggle` flags. Admin edition responses expose `deleteLock` and `statusOptions`; these come from the pure lock builder. `deleteLock` counts only ACTIVE teams whose team is not DELETED, matching `teamsCount`.
 - Unregister checks the edition status and game history inside `runReadCommittedTransaction` (`src/shared/transaction.ts`) after acquiring a league-team row lock via `lockLeagueTeams` (`lib/league-edition.locks.ts`).
 - Registration checks: org ACTIVE + managed by caller, team ACTIVE, team has season roster; identity → status → window order.
-- Roster: PLAYER age rule (`birthDate >= cutoff.minBirthDate`), one-team-per-edition for players; manager edits in `REGISTRATION` + before deadline, admin in `REGISTRATION`/`ACTIVE`.
+- Roster: PLAYER age rule (`birthDate >= cutoff.minBirthDate` when `cutoff.minBirthDate !== null`; `null` means no age limit), one-team-per-edition for players; manager edits in `REGISTRATION` + before deadline, admin in `REGISTRATION`/`ACTIVE`.
 - League head coach = the team's head coach (`isHeadCoach`, role `COACH`, `ACTIVE`) who has an `ACTIVE` league-roster row. Registering a team auto-adds its head coach to the roster; assigning/promoting a head coach at team level adds them to rosters of `REGISTRATION` editions. A manager/admin can deactivate that row, after which the head coach loses league access.
 - Head coach may toggle COACH/PLAYER rows (in `REGISTRATION`, before the deadline) but never head-coach rows or their own (403 `headCoachRowManagerOnly`, or `ownRowLocked` for their own row via `lockReasonMessage`); cannot unregister the team. Regular coaches/players are view-only. Manager rules win when a user is both (policy in `league-editions.policy.ts` is pure; the service loads the facts).
 - `GET /league-editions/me` returns `{ edition, myRoles, myTeamsCount }` with `edition` as `EditionSummary` (DB-paginated, no teams); per-edition teams come from `GET /league-editions/:editionId/my-teams`.
@@ -75,6 +75,6 @@ One season of one series: team registration by organization managers or admins, 
 
 - → age-categories: series belongs to a category (category delete blocked with 409 `hasSeries`); cutoff edit/delete is blocked while editions reference it (`inUse`).
 - → seasons: via cutoff (`cutoff.season`); never a direct `seasonId` on the edition.
-- → teams: roster is a selection of `TeamSeasonMember`; team guards block remove/role-change in `ACTIVE`/`FINISHED` editions. Reverse: `teams.service` imports `lib/league-edition.head-coach-sync.ts` (same-transaction batch sync; one-directional, no cycle).
+- → teams: roster is a snapshot on `LeagueTeamMember` with optional `teamMemberId?` referencing live `TeamMember`. Reverse: `teams.service` imports `lib/league-edition.head-coach-sync.ts` (same-transaction batch sync; one-directional, no cycle).
 - → organizations: scoping via `managedOrgIds`.
 - ← games/groups: reference `LeagueTeam`; planned stats will reference `LeagueTeam`/`LeagueTeamMember`.

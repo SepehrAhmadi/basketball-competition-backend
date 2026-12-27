@@ -413,6 +413,21 @@ export async function createOrReactivateLeagueTeam(
         teamId,
       });
 
+      await tx.leagueRegistrationRequest.updateMany({
+        where: {
+          leagueEditionId,
+          teamId,
+          status: "PENDING",
+        },
+        data: {
+          status: "APPROVED",
+          pendingKey: null,
+          reviewedByUserId: actor.userId,
+          reviewedAt: new Date(),
+          resultingLeagueTeamId: createdRow.id,
+        },
+      });
+
       return { freshContext: freshCtx, row: createdRow };
     });
     return { leagueEdition: freshContext, team, row };

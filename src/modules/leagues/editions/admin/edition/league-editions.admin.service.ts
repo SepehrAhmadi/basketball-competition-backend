@@ -36,6 +36,7 @@ import {
   lockLeagueEdition,
 } from "../../lib/league-edition.locks.ts";
 import { runReadCommittedTransaction } from "../../../../../shared/transaction.ts";
+import { expireStaleLeagueRegistrationRequests } from "../../../../requests/league-registration/lib/league-registration-request.lifecycle.ts";
 
 interface AdminLeagueEditionListQuery {
   page: number;
@@ -539,20 +540,16 @@ async function updateLeagueEditionStatus(
   });
   if (!decision.allowed) throwStatusDenial(decision.reason);
   try {
-    const updated = await prisma.$transaction(async (tx) => {
-      const row = await tx.leagueEdition.update({
-        where: { id: editionId },
-        data: { status },
-        include: leagueEditionInclude,
-      });
-      if (status !== "REGISTRATION") {
-        await tx.leagueRegistrationRequest.updateMany({
-          where: { leagueEditionId: editionId, status: "PENDING" },
-          data: { status: "EXPIRED", pendingKey: null },
-        });
-      }
-      return row;
+    const updated = await prisma.leagueEdition.update({
+      where: { id: editionId },
+      data: { status },
+      include: leagueEditionInclude,
     });
+    if (status !== "REGISTRATION") {
+      await expireStaleLeagueRegistrationRequests(new Date(), {
+        leagueEditionId: editionId,
+      });
+    }
     return (await toAdminResponses([updated]))[0];
   } catch (err: any) {
     if (err?.code === "P2025")

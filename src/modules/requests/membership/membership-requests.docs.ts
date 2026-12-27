@@ -96,7 +96,7 @@ registry.registerPath({
   method: "post",
   path: "/requests",
   tags: [TAG],
-  summary: "ارسال درخواست عضویت در تیم (یا عضویت مستقیم مدیر سازمان برای خودش)",
+  summary: "Send a team membership invite (or add directly when an organization manager invites themselves)",
   security: [{ bearerAuth: [] }],
   request: {
     body: {
@@ -105,17 +105,20 @@ registry.registerPath({
   },
   responses: {
     201: {
-      description: "درخواست ایجاد شد یا عضویت مستقیم ثبت شد",
+      description: "Membership invite created or direct membership added",
       content: {
         "application/json": {
           schema: successResponseSchema(createRequestResponseDataSchema),
         },
       },
     },
-    401: { description: "عدم احراز هویت", content: { "application/json": { schema: unauthorized } } },
-    403: { description: "عدم دسترسی", content: { "application/json": { schema: forbidden } } },
-    404: { description: "تیم/فصل/کاربر یافت نشد", content: { "application/json": { schema: notFound } } },
-    409: { description: "تداخل یا بسته بودن فصل", content: { "application/json": { schema: conflict } } },
+    401: { description: "Unauthorized", content: { "application/json": { schema: unauthorized } } },
+    403: { description: "Forbidden", content: { "application/json": { schema: forbidden } } },
+    404: { description: "Team or user not found", content: { "application/json": { schema: notFound } } },
+    409: {
+      description: "Conflict (already a member, jersey conflict, or pending invite exists)",
+      content: { "application/json": { schema: conflict } },
+    },
   },
 });
 
@@ -123,22 +126,22 @@ registry.registerPath({
   method: "post",
   path: "/requests/{requestId}/accept",
   tags: [TAG],
-  summary: "پذیرفتن درخواست عضویت در تیم",
+  summary: "Accept a team membership invite",
   security: [{ bearerAuth: [] }],
   request: { params: requestIdParamSchema },
   responses: {
     200: {
-      description: "درخواست پذیرفته شد",
+      description: "Invite accepted",
       content: {
         "application/json": {
           schema: successResponseSchema(acceptDataSchema),
         },
       },
     },
-    401: { description: "عدم احراز هویت", content: { "application/json": { schema: unauthorized } } },
-    403: { description: "عدم دسترسی", content: { "application/json": { schema: forbidden } } },
-    404: { description: "درخواست یافت نشد", content: { "application/json": { schema: notFound } } },
-    409: { description: "وضعیت نامعتبر یا منقضی شده", content: { "application/json": { schema: conflict } } },
+    401: { description: "Unauthorized", content: { "application/json": { schema: unauthorized } } },
+    403: { description: "Forbidden", content: { "application/json": { schema: forbidden } } },
+    404: { description: "Request not found", content: { "application/json": { schema: notFound } } },
+    409: { description: "Invalid status or request expired", content: { "application/json": { schema: conflict } } },
   },
 });
 
@@ -146,7 +149,7 @@ registry.registerPath({
   method: "post",
   path: "/requests/{requestId}/reject",
   tags: [TAG],
-  summary: "رد کردن درخواست عضویت در تیم",
+  summary: "Reject a team membership invite",
   security: [{ bearerAuth: [] }],
   request: {
     params: requestIdParamSchema,
@@ -157,17 +160,17 @@ registry.registerPath({
   },
   responses: {
     200: {
-      description: "درخواست رد شد",
+      description: "Invite rejected",
       content: {
         "application/json": {
           schema: successResponseSchema(membershipRequestItemSchema),
         },
       },
     },
-    401: { description: "عدم احراز هویت", content: { "application/json": { schema: unauthorized } } },
-    403: { description: "عدم دسترسی", content: { "application/json": { schema: forbidden } } },
-    404: { description: "درخواست یافت نشد", content: { "application/json": { schema: notFound } } },
-    409: { description: "وضعیت نامعتبر یا منقضی شده", content: { "application/json": { schema: conflict } } },
+    401: { description: "Unauthorized", content: { "application/json": { schema: unauthorized } } },
+    403: { description: "Forbidden", content: { "application/json": { schema: forbidden } } },
+    404: { description: "Request not found", content: { "application/json": { schema: notFound } } },
+    409: { description: "Invalid status or request expired", content: { "application/json": { schema: conflict } } },
   },
 });
 
@@ -175,21 +178,21 @@ registry.registerPath({
   method: "post",
   path: "/requests/{requestId}/cancel",
   tags: [TAG],
-  summary: "لغو درخواست عضویت در انتظار",
+  summary: "Cancel a pending team membership invite",
   security: [{ bearerAuth: [] }],
   request: { params: requestIdParamSchema },
   responses: {
     200: {
-      description: "درخواست لغو شد",
+      description: "Invite canceled",
       content: {
         "application/json": {
           schema: successResponseSchema(membershipRequestItemSchema),
         },
       },
     },
-    401: { description: "عدم احراز هویت", content: { "application/json": { schema: unauthorized } } },
-    403: { description: "عدم دسترسی", content: { "application/json": { schema: forbidden } } },
-    404: { description: "درخواست یافت نشد", content: { "application/json": { schema: notFound } } },
-    409: { description: "وضعیت نامعتبر یا منقضی شده", content: { "application/json": { schema: conflict } } },
+    401: { description: "Unauthorized", content: { "application/json": { schema: unauthorized } } },
+    403: { description: "Forbidden", content: { "application/json": { schema: forbidden } } },
+    404: { description: "Request not found", content: { "application/json": { schema: notFound } } },
+    409: { description: "Invalid status or request expired", content: { "application/json": { schema: conflict } } },
   },
 });

@@ -41,9 +41,11 @@ src/
     ├── people/auth|user (with user/admin + user/public)|players|coaches|referees/
     ├── reports/             # public leaders/records (/reports) + admin reports/audit (/admin/reports) (see modules/reports.md)
     ├── requests/            # unified requests module (see modules/requests.md)
-    │   ├── membership/      # TEAM_INVITE invites, 7-day expiry, /requests/incoming|pending-count|summary|:id/*
-    │   ├── league-registration/ # APPROVAL_REQUIRED edition requests, user & /admin/league-registration-requests
-    │   └── sent-feed/       # combined UNION ALL GET /requests/sent feed
+    │   ├── membership/      # TEAM_INVITE invites, 7-day expiry, /requests/:id/*
+    │   ├── league-registration/ # two-way CLUB_REQUEST / ORGANIZER_INVITE, user & /admin/league-registration-requests
+    │   └── feed/            # combined UNION ALL feeds
+    │       ├── incoming/    # GET /requests/incoming & /requests/summary (TEAM_INVITE + ORGANIZER_INVITE)
+    │       └── sent/        # GET /requests/sent (TEAM_INVITE + CLUB_REQUEST)
     ├── seasons/             # season lifecycle
     ├── shared/dropdowns/    # dynamic lookups (JWT) + static/ public enum lookups under /dropdown/[name]
     └── teams/               # team CRUD + roster + admin/ (restore, roster manage) + public/ (/public/teams)
