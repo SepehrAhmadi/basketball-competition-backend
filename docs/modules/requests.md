@@ -3,8 +3,9 @@
 Unified domain module grouping user-facing and admin-reviewed request workflows plus the combined sent-requests feed:
 
 - **`membership/`** (`src/modules/requests/membership/`): team membership invitations (`TEAM_INVITE`)
-- **`league-registration/`** (`src/modules/requests/league-registration/`): league-edition team registration approval requests (`LEAGUE_REGISTRATION`)
-- **`sent-feed/`** (`src/modules/requests/sent-feed/`): combined `GET /api/v1/requests/sent` (`UNION ALL`) feed across both request types
+- **`league-registration/`** (`src/modules/requests/league-registration/`): two-way league-edition team registration requests (`CLUB_REQUEST`) and organizer invitations (`ORGANIZER_INVITE`)
+- **`feed/incoming/`** (`src/modules/requests/feed/incoming/`): combined `GET /api/v1/requests/incoming` (`UNION ALL`) & `GET /api/v1/requests/summary` across `TEAM_INVITE` and `ORGANIZER_INVITE`
+- **`feed/sent/`** (`src/modules/requests/feed/sent/`): combined `GET /api/v1/requests/sent` (`UNION ALL`) feed across `TEAM_INVITE` and `CLUB_REQUEST`
 
 The top-level router `src/modules/requests/requests.routes.ts` mounts `/requests/*` routes (`/requests/sent`, `/requests/incoming`, `/requests/pending-count`, `/requests/summary`, `/requests/:id/*`). League-scoped registration-request routes (`/league-editions/:editionId/registration-requests*`, `/league-registration-requests/:requestId/cancel`) and admin routes (`/admin/league-registration-requests*`) are exposed by `league-registration/`.
 
@@ -13,11 +14,11 @@ The top-level router `src/modules/requests/requests.routes.ts` mounts `/requests
 ## 1. Membership Requests (`requests/membership/`)
 
 ### Entities
-- `MembershipRequest` (`membership_requests`) — `kind` (`TEAM_INVITE` | `TEAM_JOIN_REQUEST`), `status` (`PENDING` | `ACCEPTED` | `REJECTED` | `CANCELED` | `EXPIRED`), `teamId`, `seasonId`, `organizationId`, `requestedByUserId`, `targetUserId`, `role` (`COACH` | `PLAYER`), `isHeadCoach`, `jerseyNumber`, `note`, `responseNote`, `pendingKey` (`@unique`, nullable), `expiresAt` (7-day TTL), `respondedAt`, `respondedByUserId`.
-- **MySQL partial-unique pattern:** `pendingKey` stores `TEAM_INVITE:{teamId}:{seasonId}:{targetUserId}:{role}` while `PENDING` and is cleared to `null` on terminal transitions.
+- `MembershipRequest` (`membership_requests`) — `kind` (`TEAM_INVITE` | `TEAM_JOIN_REQUEST`), `status` (`PENDING` | `ACCEPTED` | `REJECTED` | `CANCELED` | `EXPIRED`), `teamId`, `organizationId`, `requestedByUserId`, `targetUserId`, `role` (`COACH` | `PLAYER`), `isHeadCoach`, `jerseyNumber`, `note`, `responseNote`, `pendingKey` (`@unique`, nullable), `expiresAt` (7-day TTL), `respondedAt`, `respondedByUserId`.
+- **MySQL partial-unique pattern:** `pendingKey` stores `TEAM_INVITE:{teamId}:{targetUserId}:{role}` while `PENDING` and is cleared to `null` on terminal transitions.
 
 ### Responsibilities
-- Creation (`POST /api/v1/requests`), incoming listing (`GET /api/v1/requests/incoming`, `/requests`, `/pending-count`, `/summary`), `POST /requests/:id/accept`, `POST /requests/:id/reject`, `POST /requests/:id/cancel`.
+- Creation (`POST /api/v1/requests`), `GET /requests/pending-count`, `POST /requests/:id/accept`, `POST /requests/:id/reject`, `POST /requests/:id/cancel`. (Combined `GET /requests/incoming`, `GET /requests/sent`, and `GET /requests/summary` are served by `feed/incoming/` and `feed/sent/`.)
 - Expiration lifecycle (`expireStaleMembershipRequests` in `membership/lib/membership-request.lifecycle.ts`, 5-minute interval from `src/server.ts`).
 - Emits `team_request.received`, `team_request.accepted`, `team_request.rejected`, `team_request.canceled`.
 
@@ -29,7 +30,7 @@ The top-level router `src/modules/requests/requests.routes.ts` mounts `/requests
 Handles team registration approval workflow when `LeagueEdition.registrationMode === "APPROVAL_REQUIRED"`. Slots (`maxTeams`) are consumed **only** on admin approval (when `ACTIVE` `LeagueTeam` is created/reactivated); `PENDING` requests never reserve slots and never grant league-roster access.
 
 ### Entities
-- `LeagueRegistrationRequest` (`league_registration_requests`) — `leagueEditionId`, `teamId`, `organizationId`, `requestedByUserId`, `reviewedByUserId`, `status` (`PENDING` | `APPROVED` | `REJECTED` | `CANCELED` | `EXPIRED`), `pendingKey` (`@unique`, nullable: `"{editionId}:{teamId}"` while `PENDING`, `null` on terminal states so rejected/canceled/expired teams can re-request with full history preserved), `note`, `responseNote`, `resultingLeagueTeamId`, `reviewedAt`.
+- `LeagueRegistrationRequest` (`league_registration_requests`) — `direction` (`CLUB_REQUEST` | `ORGANIZER_INVITE`), `leagueEditionId`, `teamId`, `organizationId`, `requestedByUserId`, `reviewedByUserId`, `status` (`PENDING` | `APPROVED` | `REJECTED` | `CANCELED` | `EXPIRED`), `pendingKey` (`@unique`, nullable: `"{editionId}:{teamId}"` while `PENDING`, `null` on terminal states so rejected/canceled/expired teams can re-request or be re-invited with full history preserved), `note`, `responseNote`, `resultingLeagueTeamId`, `reviewedAt`.
 
 ### Permissions
 - `league-registrations.view` (`CROSS_RESOURCE_DEPENDENCIES: ["leagues.view", "league-teams.view"]`)
@@ -56,8 +57,11 @@ Handles team registration approval workflow when `LeagueEdition.registrationMode
 
 ---
 
-## 3. Combined Sent Feed (`requests/sent-feed/`)
+## 3. Combined Feeds (`requests/feed/`)
 
-- **`GET /api/v1/requests/sent`**:
-  - Supports `type` (`ALL` | `TEAM_INVITE` | `LEAGUE_REGISTRATION`), `scope` (`ALL` | `MINE`), `status` (`PENDING` | `ACCEPTED` | `APPROVED` | `REJECTED` | `CANCELED` | `EXPIRED`), `organizationId`, `teamId`, `seasonId`, `role` (`TEAM_INVITE` filter), `fromDate`, `toDate` (Jalali `YYYY/MM/DD`), `page`, `pageSize`.
-  - Executes a parameterized SQL `UNION ALL` query (`sent-feed.query.ts`) ordered by `createdAt DESC, id DESC`, then batch-hydrates `MembershipRequest` (`itemType: "TEAM_INVITE"`) and `LeagueRegistrationRequest` (`itemType: "LEAGUE_REGISTRATION"`).
+- **`GET /api/v1/requests/sent` (`feed/sent/`):**
+  - Supports `type` (`ALL` | `TEAM_INVITE` | `LEAGUE_REGISTRATION`), `scope` (`ALL` | `MINE`), `status` (`PENDING` | `ACCEPTED` | `APPROVED` | `REJECTED` | `CANCELED` | `EXPIRED`), `organizationId`, `teamId`, `seasonId` (applies only to `LEAGUE_REGISTRATION`; excludes `TEAM_INVITE` via `1 = 0`), `role` (`TEAM_INVITE` filter), `fromDate`, `toDate` (Jalali `YYYY/MM/DD`), `page`, `pageSize`.
+  - Executes a parameterized SQL `UNION ALL` query (`sent-feed.query.ts`) ordered by `createdAt DESC, id DESC`, then batch-hydrates `MembershipRequest` (`itemType: "TEAM_INVITE"`) and `LeagueRegistrationRequest` (`itemType: "LEAGUE_REGISTRATION"`, `CLUB_REQUEST`).
+- **`GET /api/v1/requests/incoming` & `GET /api/v1/requests/summary` (`feed/incoming/`):**
+  - Combines personal `TEAM_INVITE` rows and `ORGANIZER_INVITE` rows targeting organizations the user manages via parameterized SQL `UNION ALL` (`incoming-feed.query.ts`).
+  - `countPending` aligns with expiration rules by filtering `team: { status: "ACTIVE" }` and `organization: { status: "ACTIVE" }`.

@@ -20,11 +20,11 @@ registry.registerPath({
   method: "get",
   path: "/admin/notifications",
   tags: [TAG],
-  summary: "دریافت لیست اعلان‌های ادمین (فیلترشده بر اساس دسترسی)",
+  summary: "List admin notifications (permission-filtered)",
   request: { query: listNotificationsQuerySchema },
   responses: {
     200: {
-      description: "لیست اعلان‌های مجاز ادمین",
+      description: "Permitted admin notifications fetched",
       content: {
         "application/json": {
           schema: successResponseSchema(notificationsListDataSchema),
@@ -32,11 +32,11 @@ registry.registerPath({
       },
     },
     401: {
-      description: "عدم احراز هویت",
+      description: "Unauthorized",
       content: { "application/json": { schema: errorResponseSchema(401) } },
     },
     403: {
-      description: "عدم دسترسی ادمین",
+      description: "Forbidden (admin access required)",
       content: { "application/json": { schema: errorResponseSchema(403) } },
     },
   },
@@ -46,10 +46,10 @@ registry.registerPath({
   method: "get",
   path: "/admin/notifications/unread-count",
   tags: [TAG],
-  summary: "تعداد اعلان‌های خوانده‌نشده ادمین",
+  summary: "Get unread admin notifications count",
   responses: {
     200: {
-      description: "تعداد اعلان‌های خوانده‌نشده",
+      description: "Unread notifications count fetched",
       content: {
         "application/json": {
           schema: successResponseSchema(unreadCountDataSchema),
@@ -63,10 +63,10 @@ registry.registerPath({
   method: "patch",
   path: "/admin/notifications/read-all",
   tags: [TAG],
-  summary: "خواندن همه اعلان‌های مجاز ادمین",
+  summary: "Mark all permitted admin notifications as read",
   responses: {
     200: {
-      description: "تعداد اعلان‌های خوانده‌شده",
+      description: "Marked notifications count",
       content: {
         "application/json": {
           schema: successResponseSchema(markAllReadDataSchema),
@@ -80,11 +80,11 @@ registry.registerPath({
   method: "patch",
   path: "/admin/notifications/{id}/read",
   tags: [TAG],
-  summary: "علامت‌گذاری یک اعلان ادمین به عنوان خوانده‌شده",
+  summary: "Mark an admin notification as read",
   request: { params: notificationIdParamSchema },
   responses: {
     200: {
-      description: "اعلان خوانده‌شده",
+      description: "Notification marked as read",
       content: {
         "application/json": {
           schema: successResponseSchema(notificationItemSchema),
@@ -92,7 +92,7 @@ registry.registerPath({
       },
     },
     404: {
-      description: "اعلان یافت نشد",
+      description: "Notification not found",
       content: { "application/json": { schema: errorResponseSchema(404) } },
     },
   },

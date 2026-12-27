@@ -48,11 +48,11 @@ registry.registerPath({
   method: "get",
   path: "/notifications",
   tags: [TAG],
-  summary: "دریافت لیست اعلان‌های شخصی کاربر",
+  summary: "List current user notifications",
   request: { query: listNotificationsQuerySchema },
   responses: {
     200: {
-      description: "لیست اعلان‌های کاربر",
+      description: "User notifications fetched",
       content: {
         "application/json": {
           schema: successResponseSchema(notificationsListDataSchema),
@@ -60,7 +60,7 @@ registry.registerPath({
       },
     },
     401: {
-      description: "عدم احراز هویت",
+      description: "Unauthorized",
       content: { "application/json": { schema: errorResponseSchema(401) } },
     },
   },
@@ -70,10 +70,10 @@ registry.registerPath({
   method: "get",
   path: "/notifications/unread-count",
   tags: [TAG],
-  summary: "تعداد اعلان‌های خوانده‌نشده کاربر",
+  summary: "Get unread notifications count for current user",
   responses: {
     200: {
-      description: "تعداد اعلان‌های خوانده‌نشده",
+      description: "Unread notifications count fetched",
       content: {
         "application/json": {
           schema: successResponseSchema(unreadCountDataSchema),
@@ -87,10 +87,10 @@ registry.registerPath({
   method: "patch",
   path: "/notifications/read-all",
   tags: [TAG],
-  summary: "خواندن همه اعلان‌های کاربر",
+  summary: "Mark all user notifications as read",
   responses: {
     200: {
-      description: "تعداد اعلان‌های خوانده‌شده",
+      description: "Marked notifications count",
       content: {
         "application/json": {
           schema: successResponseSchema(markAllReadDataSchema),
@@ -104,11 +104,11 @@ registry.registerPath({
   method: "patch",
   path: "/notifications/{id}/read",
   tags: [TAG],
-  summary: "علامت‌گذاری یک اعلان به عنوان خوانده‌شده",
+  summary: "Mark a user notification as read",
   request: { params: notificationIdParamSchema },
   responses: {
     200: {
-      description: "اعلان خوانده‌شده",
+      description: "Notification marked as read",
       content: {
         "application/json": {
           schema: successResponseSchema(notificationItemSchema),
@@ -116,7 +116,7 @@ registry.registerPath({
       },
     },
     404: {
-      description: "اعلان یافت نشد",
+      description: "Notification not found",
       content: { "application/json": { schema: errorResponseSchema(404) } },
     },
   },

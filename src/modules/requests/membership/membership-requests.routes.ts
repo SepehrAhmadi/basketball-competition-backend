@@ -18,20 +18,6 @@ router.post(
   membershipRequestsController.create,
 );
 
-router.get(
-  "/incoming",
-  validate(membershipRequestsValidation.incomingRequestsQuerySchema, "query"),
-  membershipRequestsController.listIncoming,
-);
-
-router.get(
-  "/sent",
-  validate(membershipRequestsValidation.sentRequestsQuerySchema, "query"),
-  membershipRequestsController.listSent,
-);
-
-router.get("/summary", membershipRequestsController.getSummary);
-
 router.post(
   "/:requestId/accept",
   writeActionLimiter,

@@ -213,6 +213,8 @@ async function cancelRequest(
     throw new AppError(403, messages.error.leagueRegistrationRequest.notAuthorized);
   }
 
+  await expireStaleLeagueRegistrationRequests(new Date(), { id: requestId });
+
   const existing = await prisma.leagueRegistrationRequest.findUnique({
     where: { id: requestId },
     select: {

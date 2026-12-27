@@ -21,6 +21,7 @@ const leagueEditionSchema = baseLeagueSchema
   .omit({ can: true, registerLock: true })
   .extend({
     pendingRequestsCount: z.number().int().openapi({ example: 3 }),
+    pendingInvitesCount: z.number().int().openapi({ example: 1 }),
     deleteLock: editionLockSchema.openapi({
       example: null,
       description:
