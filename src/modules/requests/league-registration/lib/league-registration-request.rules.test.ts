@@ -102,6 +102,7 @@ test("countEligiblePlayersForCutoff counts players meeting minBirthDate", () => 
     null,
   ];
   assert.equal(countEligiblePlayersForCutoff(birthDates, minBirthDate), 2);
+  assert.equal(countEligiblePlayersForCutoff(birthDates, null), birthDates.length);
 });
 
 test("buildRegistrationIssues formats teamCategory and editionCategory placeholders", () => {

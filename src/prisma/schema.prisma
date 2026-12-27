@@ -432,7 +432,7 @@ model AgeCategoryCutoff {
   id            Int      @id @default(autoincrement())
   ageCategoryId Int      @map("age_category_id")
   seasonId      Int      @map("season_id")
-  minBirthDate  DateTime @map("min_birth_date") @db.Date
+  minBirthDate  DateTime? @map("min_birth_date") @db.Date
   createdAt     DateTime @default(now()) @map("created_at")
   updatedAt     DateTime @updatedAt @map("updated_at")
 

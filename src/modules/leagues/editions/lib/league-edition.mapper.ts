@@ -113,7 +113,7 @@ type LeagueEditionRow = {
   createdAt: Date;
   updatedAt: Date;
   ageCategoryCutoff: {
-    minBirthDate: Date;
+    minBirthDate: Date | null;
     ageCategory: { id: number; name: string };
     season: { id: number; name: string };
   };

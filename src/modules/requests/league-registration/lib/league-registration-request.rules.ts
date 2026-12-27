@@ -104,7 +104,7 @@ export function evaluateRegistrationIssues(input: {
 
 export function countEligiblePlayersForCutoff(
   playerBirthDates: readonly (Date | null)[],
-  minBirthDate: Date,
+  minBirthDate: Date | null,
 ): number {
   let count = 0;
   for (const birthDate of playerBirthDates) {
