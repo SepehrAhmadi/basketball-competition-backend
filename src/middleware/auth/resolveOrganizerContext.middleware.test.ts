@@ -14,6 +14,7 @@ import {
   type OrganizerContextLoader,
   type OrganizerMembershipRecord,
 } from "../../authz/organizer-context.ts";
+import { ORGANIZER_PERMISSION_CODES } from "../../shared/permissions/organizer.permissions.ts";
 
 function buildMembership(
   overrides: Partial<OrganizerMembershipRecord> = {},
@@ -32,6 +33,7 @@ function buildMembership(
       autoApproveLeagues: false,
       status: "ACTIVE",
     },
+    roles: [],
     ...overrides,
   };
 }
@@ -127,8 +129,26 @@ test("resolveOrganizerContext returns 403 when organizer or member is suspended"
   assert.equal(memberRes.status, 403);
 });
 
-test("resolveOrganizerContext attaches OrganizerContext with empty permissions for active member", async () => {
-  const membership = buildMembership({ isOwner: false });
+test("resolveOrganizerContext computes union + expanded permissions across multiple roles", async () => {
+  const membership = buildMembership({
+    isOwner: false,
+    roles: [
+      {
+        organizerRole: {
+          id: 1,
+          name: "آمارگیر زنده",
+          permissions: [{ permission: "games.result" }],
+        },
+      },
+      {
+        organizerRole: {
+          id: 2,
+          name: "مسئول تنظیمات",
+          permissions: [{ permission: "organizer.settings.update" }],
+        },
+      },
+    ],
+  });
   let capturedArgs: [number, number] | null = null;
   const app = createTestApp(async (organizerId, userId) => {
     capturedArgs = [organizerId, userId];
@@ -138,13 +158,27 @@ test("resolveOrganizerContext attaches OrganizerContext with empty permissions f
   const res = await request(app).get("/test").set("x-organizer-id", "7");
   assert.equal(res.status, 200);
   assert.deepEqual(capturedArgs, [7, 42]);
-  assert.deepEqual(res.body.ctx, {
-    organizerId: 7,
-    memberId: 10,
-    isOwner: false,
-    organizer: membership.organizer,
-    permissions: [],
-  });
+  assert.deepEqual(res.body.ctx.roles, [
+    { id: 1, name: "آمارگیر زنده" },
+    { id: 2, name: "مسئول تنظیمات" },
+  ]);
+  assert.ok(res.body.ctx.permissions.includes("games.result"));
+  assert.ok(res.body.ctx.permissions.includes("games.view"));
+  assert.ok(res.body.ctx.permissions.includes("league-roster.view"));
+  assert.ok(res.body.ctx.permissions.includes("organizer.settings.update"));
+  assert.ok(res.body.ctx.permissions.includes("organizer.settings.view"));
+  assert.equal(res.body.ctx.permissions.includes("seasons.delete"), false);
+});
+
+test("resolveOrganizerContext grants all organizer permissions to OWNER", async () => {
+  const app = createTestApp(async () => buildMembership({ isOwner: true }));
+  const res = await request(app).get("/test").set("X-Organizer-Id", "7");
+  assert.equal(res.status, 200);
+  assert.equal(res.body.ctx.isOwner, true);
+  assert.equal(
+    res.body.ctx.permissions.length,
+    ORGANIZER_PERMISSION_CODES.length,
+  );
 });
 
 test("requireOrganizerOwner blocks non-owners with 403 and allows owners with 200", async () => {

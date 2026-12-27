@@ -4,7 +4,7 @@ import "../../../../swagger/zod-extend.ts";
 import { z } from "zod";
 import { messages } from "../../../../language/message.ts";
 import { paginationQuerySchema } from "../../../../shared/schemas.validation.ts";
-import { PERMISSION_CODES } from "../../../../shared/permissions.ts";
+import { PERMISSION_CODES } from "../../../../shared/permissions/legacy.permissions.ts";
 import {
   emailSchema,
   jalaliBirthDate,

@@ -16,7 +16,7 @@ import {
   throwIfUserUniqueConstraint,
   toUserProfile,
 } from "../user.service.ts";
-import { PERMISSION_CATALOG, expandPermissions, getDirectRequirements, type Permission } from "../../../../shared/permissions.ts";
+import { PERMISSION_CATALOG, expandPermissions, getDirectRequirements, type Permission } from "../../../../shared/permissions/legacy.permissions.ts";
 import {
   disconnectUserSockets,
   syncAdminSocketRooms,

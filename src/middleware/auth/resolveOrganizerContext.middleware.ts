@@ -4,6 +4,7 @@ import { messages } from "../../language/message.ts";
 import {
   loadOrganizerMembership,
   parseOrganizerIdHeader,
+  resolveMemberRolesAndPermissions,
   type OrganizerContextLoader,
 } from "../../authz/organizer-context.ts";
 
@@ -42,12 +43,18 @@ export function createResolveOrganizerContext(
         );
       }
 
+      const { roles, permissions } = resolveMemberRolesAndPermissions(
+        membership.isOwner,
+        membership.roles,
+      );
+
       req.organizerContext = {
         organizerId: membership.organizer.id,
         memberId: membership.id,
         isOwner: membership.isOwner,
         organizer: membership.organizer,
-        permissions: [],
+        roles,
+        permissions,
       };
 
       return next();
@@ -57,8 +64,7 @@ export function createResolveOrganizerContext(
   };
 }
 
-// Temporary guard for F2.1; F2.2 replaces this on settings routes with
-// verifyOrganizerPermission("organizer.settings.update").
+// Guard reserved for strictly OWNER-only actions (such as transferring ownership).
 export function requireOrganizerOwner(
   req: Request,
   _res: Response,

@@ -6,6 +6,11 @@ import type {
   OrganizerType,
   OrganizerVerificationBadge,
 } from "../prisma/generated/prisma/enums.ts";
+import {
+  expandOrganizerPermissions,
+  ORGANIZER_PERMISSION_CODES,
+  type OrganizerPermission,
+} from "../shared/permissions/organizer.permissions.ts";
 
 export interface OrganizerSummary {
   id: number;
@@ -18,13 +23,26 @@ export interface OrganizerSummary {
   status: OrganizerStatus;
 }
 
+export interface OrganizerRoleSummary {
+  id: number;
+  name: string;
+}
+
 export interface OrganizerContext {
   organizerId: number;
   memberId: number;
   isOwner: boolean;
   organizer: OrganizerSummary;
-  // Empty in F2.1; populated with union + expanded role permissions in F2.2.
-  permissions: readonly string[];
+  roles: readonly OrganizerRoleSummary[];
+  permissions: readonly OrganizerPermission[];
+}
+
+export interface OrganizerMembershipRoleRecord {
+  organizerRole: {
+    id: number;
+    name: string;
+    permissions: { permission: string }[];
+  };
 }
 
 export interface OrganizerMembershipRecord {
@@ -32,6 +50,7 @@ export interface OrganizerMembershipRecord {
   isOwner: boolean;
   status: OrganizerMemberStatus;
   organizer: OrganizerSummary;
+  roles: OrganizerMembershipRoleRecord[];
 }
 
 export type OrganizerContextLoader = (
@@ -50,6 +69,35 @@ export function parseOrganizerIdHeader(
   const parsed = Number(trimmed);
   if (!Number.isSafeInteger(parsed) || parsed <= 0) return null;
   return parsed;
+}
+
+export function resolveMemberRolesAndPermissions(
+  isOwner: boolean,
+  roleRecords: readonly OrganizerMembershipRoleRecord[],
+): {
+  roles: OrganizerRoleSummary[];
+  permissions: OrganizerPermission[];
+} {
+  const roles = roleRecords.map((r) => ({
+    id: r.organizerRole.id,
+    name: r.organizerRole.name,
+  }));
+
+  if (isOwner) {
+    return {
+      roles,
+      permissions: [...ORGANIZER_PERMISSION_CODES],
+    };
+  }
+
+  const rawPermissions = roleRecords.flatMap((r) =>
+    r.organizerRole.permissions.map((p) => p.permission),
+  );
+
+  return {
+    roles,
+    permissions: expandOrganizerPermissions(rawPermissions),
+  };
 }
 
 export const loadOrganizerMembership: OrganizerContextLoader = async (
@@ -74,6 +122,20 @@ export const loadOrganizerMembership: OrganizerContextLoader = async (
           verificationBadge: true,
           autoApproveLeagues: true,
           status: true,
+        },
+      },
+      roles: {
+        orderBy: { assignedAt: "asc" },
+        select: {
+          organizerRole: {
+            select: {
+              id: true,
+              name: true,
+              permissions: {
+                select: { permission: true },
+              },
+            },
+          },
         },
       },
     },

@@ -3,7 +3,7 @@ import { createModuleLogger } from "../../../logger/logger.ts";
 import type { Prisma } from "../../../prisma/generated/prisma/client.ts";
 
 const notificationLogger = createModuleLogger("notifications");
-import type { Permission } from "../../../shared/permissions.ts";
+import type { Permission } from "../../../shared/permissions/legacy.permissions.ts";
 import {
   emitAdminNotification,
   emitUserNotification,

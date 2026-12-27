@@ -1,8 +1,7 @@
 import { Router } from "express";
 import verifyJWT from "../../middleware/auth/verifyJWT.middleware.ts";
-import resolveOrganizerContext, {
-  requireOrganizerOwner,
-} from "../../middleware/auth/resolveOrganizerContext.middleware.ts";
+import resolveOrganizerContext from "../../middleware/auth/resolveOrganizerContext.middleware.ts";
+import verifyOrganizerPermission from "../../middleware/auth/verifyOrganizerPermission.middleware.ts";
 import { writeActionLimiter } from "../../middleware/rateLimit.middleware.ts";
 import {
   uploadOrganizerMedia,
@@ -25,7 +24,7 @@ router.put(
   verifyJWT,
   writeActionLimiter,
   resolveOrganizerContext,
-  requireOrganizerOwner,
+  verifyOrganizerPermission("organizer.settings.update"),
   uploadOrganizerMedia,
   validateOrganizerMultipartBody(
     organizersValidation.updateOrganizerProfileSchema,

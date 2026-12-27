@@ -1,4 +1,4 @@
-import type { Permission } from "../../../shared/permissions.ts";
+import type { Permission } from "../../../shared/permissions/legacy.permissions.ts";
 import type {
   NotificationAction,
   NotificationChannelName,

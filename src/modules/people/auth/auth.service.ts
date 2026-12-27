@@ -14,7 +14,7 @@ import type {
   UserStatus,
 } from "../../../prisma/generated/prisma/enums.ts";
 import { jalaliToGregorian } from "../../../utils/date.util.ts";
-import { expandPermissions } from "../../../shared/permissions.ts";
+import { expandPermissions } from "../../../shared/permissions/legacy.permissions.ts";
 import { normalizeIdentifier } from "../../../utils/phone.util.ts";
 import {
   createUserSession,

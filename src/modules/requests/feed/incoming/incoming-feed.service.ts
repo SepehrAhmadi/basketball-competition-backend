@@ -6,6 +6,9 @@ import type { Prisma } from "../../../../prisma/generated/prisma/client.ts";
 import { tehranDayStart } from "../../../../utils/date.util.ts";
 import membershipRequestsService from "../../membership/membership-requests.service.ts";
 import leagueRegistrationRequestsService from "../../league-registration/league-registration-requests.service.ts";
+import organizerInvitesService, {
+  expireStaleOrganizerInvites,
+} from "../../organizer-invite/organizer-invite-requests.service.ts";
 import { expireStaleMembershipRequests } from "../../membership/lib/membership-request.lifecycle.ts";
 import { expireStaleLeagueRegistrationRequests } from "../../league-registration/lib/league-registration-request.lifecycle.ts";
 import {
@@ -19,7 +22,7 @@ import { queryCombinedIncomingPage } from "./lib/incoming-feed.query.ts";
 export interface IncomingFeedQueryInput {
   page: number;
   pageSize: number;
-  type?: "ALL" | "TEAM_INVITE" | "LEAGUE_REGISTRATION";
+  type?: "ALL" | "TEAM_INVITE" | "LEAGUE_REGISTRATION" | "ORGANIZER_INVITE";
   organizationId?: number;
   status?:
     | "PENDING"
@@ -46,7 +49,11 @@ async function countPending(
         : []
       : managedOrgIds;
 
-  const [teamInvitePendingCount, leagueInvitePendingCount] = await Promise.all([
+  const [
+    teamInvitePendingCount,
+    leagueInvitePendingCount,
+    organizerInvitePendingCount,
+  ] = await Promise.all([
     prisma.membershipRequest.count({
       where: {
         targetUserId: userId,
@@ -75,12 +82,26 @@ async function countPending(
             },
           },
         }),
+    options?.organizationId !== undefined
+      ? Promise.resolve(0)
+      : prisma.organizerMemberInvite.count({
+          where: {
+            targetUserId: userId,
+            status: "PENDING",
+            organizer: { status: "ACTIVE" },
+            OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+          },
+        }),
   ]);
 
   return {
     teamInvitePendingCount,
     leagueInvitePendingCount,
-    incomingPendingCount: teamInvitePendingCount + leagueInvitePendingCount,
+    organizerInvitePendingCount,
+    incomingPendingCount:
+      teamInvitePendingCount +
+      leagueInvitePendingCount +
+      organizerInvitePendingCount,
   };
 }
 
@@ -94,6 +115,7 @@ async function listIncomingFeed(input: IncomingFeedQueryInput, actor: Actor) {
   const managedOrgIds = [...actor.managedOrgIds];
   await Promise.all([
     expireStaleMembershipRequests(now, { targetUserId: userId }),
+    expireStaleOrganizerInvites(now, { targetUserId: userId }),
     managedOrgIds.length > 0
       ? expireStaleLeagueRegistrationRequests(now, {
           direction: "ORGANIZER_INVITE",
@@ -115,6 +137,16 @@ async function listIncomingFeed(input: IncomingFeedQueryInput, actor: Actor) {
       },
       actor,
     );
+  }
+
+  if (effectiveType === "ORGANIZER_INVITE") {
+    const mappedStatus =
+      input.status === "APPROVED" ? "ACCEPTED" : input.status;
+    return organizerInvitesService.listIncomingForUser(userId, {
+      page: input.page,
+      pageSize: input.pageSize,
+      status: mappedStatus,
+    });
   }
 
   if (effectiveType === "LEAGUE_REGISTRATION") {
@@ -209,18 +241,24 @@ async function listIncomingFeed(input: IncomingFeedQueryInput, actor: Actor) {
   const leagueRegIds = refs
     .filter((r) => r.itemType === "LEAGUE_REGISTRATION")
     .map((r) => r.id);
+  const organizerInviteIds = refs
+    .filter((r) => r.itemType === "ORGANIZER_INVITE")
+    .map((r) => r.id);
 
-  const [inviteMap, leagueRegMap] = await Promise.all([
+  const [inviteMap, leagueRegMap, organizerInviteMap] = await Promise.all([
     membershipRequestsService.hydrateIncomingByIds(inviteIds, actor),
     leagueRegistrationRequestsService.hydrateByIds(leagueRegIds, actor),
+    organizerInvitesService.hydrateIncomingByIds(organizerInviteIds, userId),
   ]);
 
   const items = refs
-    .map((ref) =>
-      ref.itemType === "TEAM_INVITE"
-        ? inviteMap.get(ref.id)
-        : leagueRegMap.get(ref.id),
-    )
+    .map((ref) => {
+      if (ref.itemType === "TEAM_INVITE") return inviteMap.get(ref.id);
+      if (ref.itemType === "LEAGUE_REGISTRATION") {
+        return leagueRegMap.get(ref.id);
+      }
+      return organizerInviteMap.get(ref.id);
+    })
     .filter((item): item is NonNullable<typeof item> => item !== undefined);
 
   return {

@@ -1,4 +1,4 @@
-import { expandPermissions, type Permission } from "../shared/permissions.ts";
+import { expandPermissions, type Permission } from "../shared/permissions/legacy.permissions.ts";
 import type { AdminLevel } from "../prisma/generated/prisma/enums.ts";
 
 export const LIVE_GAMES_ROOM = "live-games";

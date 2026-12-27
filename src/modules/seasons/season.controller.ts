@@ -2,7 +2,7 @@ import type { Request, Response, NextFunction } from "express";
 import { messages } from "../../language/message.ts";
 import apiResponse from "../../utils/apiResponse.ts";
 import seasonsService from "./season.service.ts";
-import { expandPermissions } from "../../shared/permissions.ts";
+import { expandPermissions } from "../../shared/permissions/legacy.permissions.ts";
 import { notifyAdminEvent } from "../notifications/lib/notification.dispatcher.ts";
 
 export function canIncludeInactive(req: Request): boolean {

@@ -6,7 +6,7 @@ import {
   getBearerToken,
   verifyAccessToken,
 } from "../middleware/auth/accessToken.utils.ts";
-import { expandPermissions } from "../shared/permissions.ts";
+import { expandPermissions } from "../shared/permissions/legacy.permissions.ts";
 import type { AdminLevel } from "../prisma/generated/prisma/enums.ts";
 import {
   ADMIN_ALL_ROOM,

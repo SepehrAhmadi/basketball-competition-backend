@@ -112,12 +112,19 @@ const organizerBaseSchema = z.object({
   updatedAt: z.date(),
 });
 
+const organizerRoleSummarySchema = z.object({
+  id: z.number().openapi({ example: 1 }),
+  name: z.string().openapi({ example: "مدیر لیگ" }),
+});
+
 const organizerWorkspaceItemSchema = organizerBaseSchema
   .extend({
     membership: z.object({
       id: z.number().openapi({ example: 1 }),
       isOwner: z.boolean().openapi({ example: true }),
       status: organizerMemberStatusSchema.openapi({ example: "ACTIVE" }),
+      roles: z.array(organizerRoleSummarySchema),
+      permissions: z.array(z.string()),
       createdAt: z.date(),
     }),
   })
@@ -129,7 +136,8 @@ const organizerProfileResponseSchema = organizerBaseSchema
       id: z.number().openapi({ example: 1 }),
       isOwner: z.boolean().openapi({ example: true }),
       status: organizerMemberStatusSchema.optional().openapi({ example: "ACTIVE" }),
-      permissions: z.array(z.string()).openapi({ example: [] }),
+      roles: z.array(organizerRoleSummarySchema),
+      permissions: z.array(z.string()),
     }),
   })
   .openapi("OrganizerProfileResponse");
@@ -153,7 +161,7 @@ registry.registerPath({
   tags: ["Organizers"],
   summary: "Create a new organizer workspace",
   description:
-    "Creates an Organizer tenant and assigns the authenticated user as its active OWNER in a single transaction. Accepts multipart/form-data with optional `logo` (max 2MB) and `banner` (max 5MB) images.",
+    "Creates an Organizer tenant, assigns the authenticated user as its active OWNER, and seeds the 4 default editable RBAC roles in a single transaction. Accepts multipart/form-data with optional `logo` (max 2MB) and `banner` (max 5MB) images.",
   request: {
     body: {
       content: { "multipart/form-data": { schema: createOrganizerRequestSchema } },
@@ -322,7 +330,7 @@ registry.registerPath({
   tags: ["Organizers"],
   summary: "Update active organizer profile",
   description:
-    "Partial update for the active organizer workspace identified by `X-Organizer-Id`. Requires OWNER membership in F2.1 (replaced by RBAC permission check in F2.2). Sensitive platform-managed fields (`status`, `verificationBadge`, `autoApproveLeagues`, `logoUrl`, `bannerUrl`, `createdByUserId`) are ignored. `slug` is locked once `verificationBadge` is no longer `NONE`. Accepts multipart/form-data with optional `logo` (max 2MB), `banner` (max 5MB), `removeLogo`, and `removeBanner`.",
+    "Partial update for the active organizer workspace identified by `X-Organizer-Id`. Requires `organizer.settings.update` permission (or OWNER). Sensitive platform-managed fields (`status`, `verificationBadge`, `autoApproveLeagues`, `logoUrl`, `bannerUrl`, `createdByUserId`) are ignored. `slug` is locked once `verificationBadge` is no longer `NONE`. Accepts multipart/form-data with optional `logo` (max 2MB), `banner` (max 5MB), `removeLogo`, and `removeBanner`.",
   request: {
     headers: organizerIdHeaderSchema,
     body: {

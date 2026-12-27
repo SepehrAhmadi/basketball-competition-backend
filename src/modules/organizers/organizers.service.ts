@@ -8,6 +8,9 @@ import AppError from "../../utils/appError.ts";
 import { messages } from "../../language/message.ts";
 import { removeFileIfExists } from "../../utils/files.ts";
 import type { OrganizerContext } from "../../authz/organizer-context.ts";
+import { resolveMemberRolesAndPermissions } from "../../authz/organizer-context.ts";
+import { ORGANIZER_PERMISSION_CODES } from "../../shared/permissions/organizer.permissions.ts";
+import { seedDefaultOrganizerRoles } from "./lib/organizer-default-roles.ts";
 import {
   canChangeOrganizerSlug,
   MAX_OWNED_ORGANIZERS_PER_USER,
@@ -136,6 +139,8 @@ async function createOrganizer(
         },
       });
 
+      await seedDefaultOrganizerRoles(tx, organizer.id);
+
       return { created: organizer, member: ownerMember };
     });
 
@@ -145,7 +150,8 @@ async function createOrganizer(
         id: member.id,
         isOwner: member.isOwner,
         status: member.status,
-        permissions: [] as string[],
+        roles: [] as { id: number; name: string }[],
+        permissions: [...ORGANIZER_PERMISSION_CODES],
       },
     };
   } catch (err) {
@@ -160,20 +166,42 @@ async function createOrganizer(
 async function listMyOrganizers(userId: number) {
   const rows = await prisma.organizerMember.findMany({
     where: { userId, status: "ACTIVE" },
-    include: { organizer: true },
+    include: {
+      organizer: true,
+      roles: {
+        orderBy: { assignedAt: "asc" },
+        select: {
+          organizerRole: {
+            select: {
+              id: true,
+              name: true,
+              permissions: { select: { permission: true } },
+            },
+          },
+        },
+      },
+    },
     orderBy: [{ isOwner: "desc" }, { createdAt: "desc" }],
   });
 
   return {
-    items: rows.map((row) => ({
-      ...withPublicOrganizerMediaUrls(row.organizer),
-      membership: {
-        id: row.id,
-        isOwner: row.isOwner,
-        status: row.status,
-        createdAt: row.createdAt,
-      },
-    })),
+    items: rows.map((row) => {
+      const { roles, permissions } = resolveMemberRolesAndPermissions(
+        row.isOwner,
+        row.roles,
+      );
+      return {
+        ...withPublicOrganizerMediaUrls(row.organizer),
+        membership: {
+          id: row.id,
+          isOwner: row.isOwner,
+          status: row.status,
+          roles,
+          permissions,
+          createdAt: row.createdAt,
+        },
+      };
+    }),
   };
 }
 
@@ -212,6 +240,7 @@ async function getCurrentOrganizerProfile(ctx: OrganizerContext) {
     membership: {
       id: ctx.memberId,
       isOwner: ctx.isOwner,
+      roles: ctx.roles,
       permissions: ctx.permissions,
     },
   };
@@ -332,6 +361,7 @@ async function updateCurrentOrganizerProfile(
     membership: {
       id: ctx.memberId,
       isOwner: ctx.isOwner,
+      roles: ctx.roles,
       permissions: ctx.permissions,
     },
   };

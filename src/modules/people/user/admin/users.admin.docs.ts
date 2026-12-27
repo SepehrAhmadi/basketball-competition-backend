@@ -16,7 +16,7 @@ import {
   setAdminStatusSchema,
   replacePermissionsSchema,
 } from "./users.admin.validation.ts";
-import { PERMISSION_CODES } from "../../../../shared/permissions.ts";
+import { PERMISSION_CODES } from "../../../../shared/permissions/legacy.permissions.ts";
 import { advisorySchema } from "../../../../swagger/advisory.docs.ts";
 
 // ---- response models ----

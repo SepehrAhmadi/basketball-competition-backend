@@ -5,7 +5,7 @@ import type {
   GameStatus,
   Role,
 } from "../prisma/generated/prisma/enums.ts";
-import type { Permission } from "../shared/permissions.ts";
+import type { Permission } from "../shared/permissions/legacy.permissions.ts";
 import type { toPublicScoresheet } from "../modules/competition/player-stats/lib/stats.mapper.ts";
 
 export type PublicScoresheet = ReturnType<typeof toPublicScoresheet>;

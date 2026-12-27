@@ -8,7 +8,7 @@ import type {
   RestoreUserInput,
   UpdateUserByAdminInput,
 } from "../user.types.ts";
-import type { Permission } from "../../../../shared/permissions.ts";
+import type { Permission } from "../../../../shared/permissions/legacy.permissions.ts";
 import {
   notifyAdminEvent,
   notifyUserEvent,

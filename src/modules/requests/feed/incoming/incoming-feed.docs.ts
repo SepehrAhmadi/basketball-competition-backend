@@ -8,10 +8,12 @@ import { paginatedResponseSchema } from "../../../../shared/schemas.validation.t
 import { incomingFeedQuerySchema } from "./incoming-feed.validation.ts";
 import { membershipRequestItemSchema } from "../../membership/membership-requests.docs.ts";
 import { userLeagueRegistrationRequestItemSchema } from "../../league-registration/league-registration-requests.docs.ts";
+import { organizerMemberInviteItemSchema } from "../../organizer-invite/organizer-invite-requests.docs.ts";
 
 const unifiedIncomingItemSchema = z.union([
   membershipRequestItemSchema,
   userLeagueRegistrationRequestItemSchema,
+  organizerMemberInviteItemSchema,
 ]);
 
 const incomingListDataSchema = paginatedResponseSchema(
@@ -24,6 +26,7 @@ const summaryDataSchema = z.object({
   incomingPendingCount: z.number().int(),
   teamInvitePendingCount: z.number().int(),
   leagueInvitePendingCount: z.number().int(),
+  organizerInvitePendingCount: z.number().int(),
 });
 
 const unauthorized = errorResponseSchema(401, "Unauthorized");
@@ -34,7 +37,7 @@ registry.registerPath({
   path: "/requests/incoming",
   tags: ["Requests"],
   summary:
-    "Unified incoming requests feed (team membership invites and/or incoming league invites for managed clubs)",
+    "Unified incoming requests feed (team invites, league invites for managed clubs, and organizer staff invites)",
   security: [{ bearerAuth: [] }],
   request: { query: incomingFeedQuerySchema },
   responses: {
@@ -55,7 +58,7 @@ registry.registerPath({
   method: "get",
   path: "/requests/summary",
   tags: ["Requests"],
-  summary: "Pending incoming requests counter (team invites + league invites)",
+  summary: "Pending incoming requests counter (team invites + league invites + organizer staff invites)",
   security: [{ bearerAuth: [] }],
   responses: {
     200: {

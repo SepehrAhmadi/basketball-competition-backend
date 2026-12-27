@@ -1,6 +1,6 @@
 import type { Request, Response, NextFunction } from "express";
 import AppError from "../../utils/appError.ts";
-import { expandPermissions, type Permission } from "../../shared/permissions.ts";
+import { expandPermissions, type Permission } from "../../shared/permissions/legacy.permissions.ts";
 
 // Reads straight off the already-decoded token — no DB call, same as verifyRole.
 // Passing several permissions means "any of them is enough" (used for shared

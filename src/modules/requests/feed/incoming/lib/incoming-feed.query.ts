@@ -17,13 +17,18 @@ export interface ResolvedIncomingFilters {
     | "EXPIRED";
 }
 
+export type IncomingFeedItemType =
+  | "TEAM_INVITE"
+  | "LEAGUE_REGISTRATION"
+  | "ORGANIZER_INVITE";
+
 export async function queryCombinedIncomingPage(
   filters: ResolvedIncomingFilters,
   actor: Actor,
   page: number,
   pageSize: number,
 ): Promise<{
-  refs: { itemType: "TEAM_INVITE" | "LEAGUE_REGISTRATION"; id: number }[];
+  refs: { itemType: IncomingFeedItemType; id: number }[];
   total: number;
 }> {
   const userId = actor.userId!;
@@ -56,8 +61,18 @@ export async function queryCombinedIncomingPage(
   const lrrStatus = mapStatusForLeagueRegistration(filters.status);
   if (lrrStatus) lrrParts.push(Prisma.sql`lrr.status = ${lrrStatus}`);
 
+  // Organizer invites are tenant-scoped (not club-scoped), so exclude them
+  // whenever the caller filters by a specific club organizationId.
+  const omiParts: Prisma.Sql[] = [Prisma.sql`omi.target_user_id = ${userId}`];
+  if (filters.organizationId !== undefined) {
+    omiParts.push(Prisma.sql`1 = 0`);
+  }
+  const omiStatus = mapStatusForMembership(filters.status);
+  if (omiStatus) omiParts.push(Prisma.sql`omi.status = ${omiStatus}`);
+
   const mrWhere = Prisma.join(mrParts, " AND ");
   const lrrWhere = Prisma.join(lrrParts, " AND ");
+  const omiWhere = Prisma.join(omiParts, " AND ");
   const offset = (page - 1) * pageSize;
 
   const orderClause = filters.status
@@ -70,12 +85,12 @@ export async function queryCombinedIncomingPage(
         (SELECT COUNT(*) FROM membership_requests mr WHERE ${mrWhere}) +
         (SELECT COUNT(*) FROM league_registration_requests lrr
           INNER JOIN teams t ON t.id = lrr.team_id
-          WHERE ${lrrWhere})
+          WHERE ${lrrWhere}) +
+        (SELECT COUNT(*) FROM organizer_member_invites omi WHERE ${omiWhere})
       ) AS total
     `),
-    prisma.$queryRaw<
-      { itemType: "TEAM_INVITE" | "LEAGUE_REGISTRATION"; id: number }[]
-    >(Prisma.sql`
+    prisma.$queryRaw<{ itemType: IncomingFeedItemType; id: number }[]>(
+      Prisma.sql`
       SELECT itemType, id FROM (
         (SELECT
            'TEAM_INVITE' AS itemType,
@@ -93,10 +108,19 @@ export async function queryCombinedIncomingPage(
          FROM league_registration_requests lrr
          INNER JOIN teams t ON t.id = lrr.team_id
          WHERE ${lrrWhere})
+        UNION ALL
+        (SELECT
+           'ORGANIZER_INVITE' AS itemType,
+           omi.id AS id,
+           CASE WHEN omi.status = 'PENDING' THEN 1 ELSE 0 END AS is_pending,
+           omi.created_at AS created_at
+         FROM organizer_member_invites omi
+         WHERE ${omiWhere})
       ) AS combined
       ${orderClause}
       LIMIT ${pageSize} OFFSET ${offset}
-    `),
+    `,
+    ),
   ]);
 
   return {

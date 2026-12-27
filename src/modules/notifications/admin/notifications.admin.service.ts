@@ -1,7 +1,7 @@
 import prisma from "../../../config/db.config.ts";
 import AppError from "../../../utils/appError.ts";
 import { messages } from "../../../language/message.ts";
-import { expandPermissions } from "../../../shared/permissions.ts";
+import { expandPermissions } from "../../../shared/permissions/legacy.permissions.ts";
 import type { Prisma } from "../../../prisma/generated/prisma/client.ts";
 import { jalaliDateToTehranBoundary } from "../../../utils/date.util.ts";
 import { toNotificationPayload } from "../lib/notification.mapper.ts";

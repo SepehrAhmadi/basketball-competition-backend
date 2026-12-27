@@ -1,7 +1,7 @@
-// Catalog of fine-grained admin permissions. This is "what operations exist
-// in the code" — a constant, not a DB table, same reasoning as the Role enum.
-// The grouped shape (with Persian titles/labels) is the single source of truth;
-// the flat code list and the Permission type are both derived from it below.
+import { createPermissionHelpers } from "./helpers.ts";
+
+// Legacy admin permission catalog — preserved untouched until F5.8 so
+// /api/v1/admin/* continues working without breaking changes.
 export const PERMISSION_CATALOG = [
   {
     title: "کاربران",
@@ -11,7 +11,7 @@ export const PERMISSION_CATALOG = [
       { code: "users.update", label: "ویرایش کاربر" },
       { code: "users.delete", label: "حذف کاربر" },
       { code: "users.restore", label: "بازیابی کاربر" },
-      { code: "users.reset_password", label: "بازنشانی رمز عبور" }, 
+      { code: "users.reset_password", label: "بازنشانی رمز عبور" },
     ],
   },
   {
@@ -148,29 +148,14 @@ export const PERMISSION_CATALOG = [
   },
 ] as const;
 
-// Union of the exact code literals — derived from the catalog itself (NOT from
-// PERMISSION_CODES below, whose flatMap widens to plain string[]).
 export type Permission =
   (typeof PERMISSION_CATALOG)[number]["permissions"][number]["code"];
 
-// Flat list of just the codes, derived once — the only thing validation/JWT/DB
-// ever see. Typed as a non-empty readonly tuple so z.enum(PERMISSION_CODES)
-// typechecks directly (the assertion is safe: the catalog is never empty).
 export const PERMISSION_CODES: readonly [Permission, ...Permission[]] =
   PERMISSION_CATALOG.flatMap((group) =>
     group.permissions.map((p) => p.code),
-    // Safe: the catalog is a non-empty literal, so the result is a non-empty
-    // tuple of code literals — `unknown` bridge needed because TS can't prove
-    // an array→tuple conversion structurally.
   ) as unknown as readonly [Permission, ...Permission[]];
 
-
-// Permissions that a page/endpoint needs in addition to its own action
-// permission. The admin panel loads lists (view) before it can offer any
-// write action, so holding e.g. "league-teams.create" without
-// "league-teams.view" could never work end-to-end. Granting an action
-// therefore implicitly grants the read permissions it depends on — never
-// anything that mutates data.
 const CROSS_RESOURCE_DEPENDENCIES: Readonly<Record<string, readonly Permission[]>> = {
   "roster.view": ["teams.view"],
   "league-teams.view": ["leagues.view"],
@@ -182,32 +167,12 @@ const CROSS_RESOURCE_DEPENDENCIES: Readonly<Record<string, readonly Permission[]
   "brackets.view": ["competition.view", "leagues.view", "league-teams.view", "groups.view"],
 };
 
-const PERMISSION_SET: ReadonlySet<string> = new Set(PERMISSION_CODES);
+const legacyPermissionHelpers = createPermissionHelpers<Permission>(
+  PERMISSION_CATALOG,
+  PERMISSION_CODES,
+  CROSS_RESOURCE_DEPENDENCIES,
+);
 
-export function getDirectRequirements(code: string): Permission[] {
-  const dot = code.lastIndexOf(".");
-  const resource = code.slice(0, dot);
-  const implied = code.slice(dot + 1) !== "view" ? [`${resource}.view`] : [];
-  const all = [...implied, ...(CROSS_RESOURCE_DEPENDENCIES[code] ?? [])];
-  return [...new Set(all)].filter((c) => PERMISSION_SET.has(c)) as Permission[];
-}
-
-/**
- * Expands a raw permission list with the read permissions it implies:
- *  - any `<resource>.<action>` implies `<resource>.view`
- *  - plus the cross-resource links in CROSS_RESOURCE_DEPENDENCIES
- * (transitively). Single source of truth for both token issuance (what the
- * admin panel shows) and request-time enforcement (what the API allows).
- */
-export function expandPermissions(granted: readonly string[]): Permission[] {
-  const result = new Set<string>();
-  const queue = [...granted];
-  while (queue.length > 0) {
-    const code = queue.pop()!;
-    if (result.has(code) || !PERMISSION_SET.has(code)) continue;
-    result.add(code);
-
-    queue.push(...getDirectRequirements(code));
-  }
-  return [...result] as Permission[];
-}
+export const getDirectRequirements =
+  legacyPermissionHelpers.getDirectRequirements;
+export const expandPermissions = legacyPermissionHelpers.expand;
