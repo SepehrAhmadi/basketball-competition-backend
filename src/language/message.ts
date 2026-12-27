@@ -203,6 +203,14 @@ export const messages = {
       teamNotActive: "تیم یا سازمان آن فعال نیست",
       noSeasonRoster: "این تیم راستر فعالی ندارد",
       alreadyRegistered: "این تیم هم‌اکنون در این دوره‌ی لیگ ثبت‌نام شده است",
+      directionMismatch: "این عملیات با جهت این درخواست ثبت‌نام همخوانی ندارد",
+      organizationHasNoManager:
+        "این باشگاه مدیر فعالی برای پاسخ به دعوت‌نامه ندارد",
+      windowClosed: "مهلت ثبت‌نام این دوره‌ی لیگ به پایان رسیده است",
+      inviteAlreadyPending:
+        "برای این تیم در این دوره‌ی لیگ قبلاً یک دعوت‌نامه در انتظار تایید باشگاه ارسال شده است",
+      clubRequestAlreadyPending:
+        "باشگاه برای این تیم قبلاً درخواست ثبت‌نام ارسال کرده است؛ می‌توانید همان درخواست را تایید کنید",
     },
     notification: {
       notFound: "اعلان یافت نشد",
@@ -401,11 +409,15 @@ export const messages = {
     },
     leagueRegistrationRequest: {
       created: "درخواست ثبت‌نام در لیگ با موفقیت ارسال شد",
+      invited: "دعوت‌نامه ثبت‌نام در لیگ با موفقیت برای باشگاه ارسال شد",
       list: "لیست درخواست‌های ثبت‌نام با موفقیت دریافت شد",
       summary: "خلاصه درخواست‌های ثبت‌نام با موفقیت دریافت شد",
       approved: "درخواست ثبت‌نام تایید شد و تیم در لیگ ثبت گردید",
       rejected: "درخواست ثبت‌نام با موفقیت رد شد",
       canceled: "درخواست ثبت‌نام با موفقیت لغو شد",
+      inviteAccepted: "دعوت لیگ پذیرفته شد و تیم شما با موفقیت در لیگ ثبت گردید",
+      inviteRejected: "دعوت ثبت‌نام در لیگ با موفقیت رد شد",
+      inviteCanceled: "دعوت‌نامه ثبت‌نام در لیگ با موفقیت لغو شد",
     },
     season: {
       list: "لیست فصل‌ها با موفقیت دریافت شد",
@@ -627,6 +639,7 @@ export const messages = {
     leagueRegistrationRequest: {
       notPending: "این درخواست دیگر در وضعیت در انتظار بررسی نیست",
       editionStatusClosed: "ثبت‌نام در وضعیت فعلی این دوره‌ی لیگ بسته است",
+      windowClosed: "مهلت ثبت‌نام این دوره‌ی لیگ به پایان رسیده است",
       capacityFull: "ظرفیت تیم‌های این دوره‌ی لیگ تکمیل شده است",
       teamNotActive: "تیم غیرفعال یا حذف شده است",
       orgNotActive: "سازمان غیرفعال یا حذف شده است",
@@ -634,6 +647,10 @@ export const messages = {
       alreadyRegistered: "تیم هم‌اکنون در این دوره‌ی لیگ ثبت شده است",
       ageCategoryMismatch: "مغایرت رده سنی: تیم «{teamCategory}» در دوره «{editionCategory}»",
       noEligiblePlayers: "هیچ بازیکن واجد شرایط سنی برای این دوره در راستر تیم نیست",
+      directionNotReviewable:
+        "تایید یا رد دعوت ارسالی فقط توسط مدیر باشگاه انجام می‌شود",
+      directionNotCancelable:
+        "فقط دعوت‌نامه‌های ارسالی برگزارکننده از این مسیر قابل لغو هستند",
     },
     leagueSeries: {
       hasEditions: "این لیگ دارای دوره است و قابل حذف نیست",

@@ -13,7 +13,7 @@ router.use(verifyAdminLevel("ADMIN", "SUPER_ADMIN"));
 
 router.get(
   "/",
-  verifyPermission("league-registrations.view"),
+  verifyPermission("league-registrations.view", "league-teams.view"),
   validate(validation.adminRegistrationRequestsQuerySchema, "query"),
   controller.list,
 );
@@ -37,6 +37,13 @@ router.post(
   validate(validation.registrationRequestIdParamSchema, "params"),
   validate(validation.rejectLeagueRegistrationRequestSchema),
   controller.reject,
+);
+
+router.post(
+  "/:requestId/cancel",
+  verifyPermission("league-teams.create", "league-registrations.review"),
+  validate(validation.registrationRequestIdParamSchema, "params"),
+  controller.cancel,
 );
 
 export default router;

@@ -1,11 +1,11 @@
-import prisma from "../../../../config/db.config.ts";
-import AppError from "../../../../utils/appError.ts";
-import { messages } from "../../../../language/message.ts";
-import type { Actor } from "../../../../authz/actor.ts";
-import { Prisma } from "../../../../prisma/generated/prisma/client.ts";
-import { resolveTeamRequestsVisibility } from "../../membership/membership-requests.policy.ts";
-import { expireStaleMembershipRequests } from "../../membership/lib/membership-request.lifecycle.ts";
-import { expireStaleLeagueRegistrationRequests } from "../../league-registration/lib/league-registration-request.lifecycle.ts";
+import prisma from "../../../../../config/db.config.ts";
+import AppError from "../../../../../utils/appError.ts";
+import { messages } from "../../../../../language/message.ts";
+import type { Actor } from "../../../../../authz/actor.ts";
+import { Prisma } from "../../../../../prisma/generated/prisma/client.ts";
+import { resolveTeamRequestsVisibility } from "../../../membership/membership-requests.policy.ts";
+import { expireStaleMembershipRequests } from "../../../membership/lib/membership-request.lifecycle.ts";
+import { expireStaleLeagueRegistrationRequests } from "../../../league-registration/lib/league-registration-request.lifecycle.ts";
 
 export interface ResolvedSentFilters {
   scope: "ALL" | "MINE";
@@ -41,7 +41,9 @@ export async function buildLeagueRegistrationPrismaWhere(
     throw new AppError(403, messages.error.leagueRegistrationRequest.notAuthorized);
   }
 
-  const where: Prisma.LeagueRegistrationRequestWhereInput = {};
+  const where: Prisma.LeagueRegistrationRequestWhereInput = {
+    direction: "CLUB_REQUEST",
+  };
 
   if (filters.scope === "MINE") {
     where.requestedByUserId = userId!;
@@ -164,7 +166,7 @@ export async function queryCombinedSentPage(
   ]);
 
   const mrParts: Prisma.Sql[] = [Prisma.sql`1 = 1`];
-  const lrrParts: Prisma.Sql[] = [Prisma.sql`1 = 1`];
+  const lrrParts: Prisma.Sql[] = [Prisma.sql`lrr.direction = 'CLUB_REQUEST'`];
   const managedOrgIds = [...actor.managedOrgIds];
 
   if (filters.scope === "MINE") {

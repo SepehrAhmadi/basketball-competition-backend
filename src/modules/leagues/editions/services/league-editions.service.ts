@@ -253,6 +253,7 @@ async function listMyTeams(editionId: number, actor: Actor) {
 
   const pendingRequests = pendingRequestRows.map((req) => ({
     id: req.id,
+    direction: req.direction,
     status: req.status,
     note: req.note,
     createdAt: req.createdAt.toISOString(),
@@ -263,7 +264,9 @@ async function listMyTeams(editionId: number, actor: Actor) {
     },
     organization: req.organization,
     can: {
-      cancel: true,
+      accept: req.direction === "ORGANIZER_INVITE",
+      reject: req.direction === "ORGANIZER_INVITE",
+      cancel: req.direction === "CLUB_REQUEST",
     },
   }));
 

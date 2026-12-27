@@ -1,13 +1,13 @@
 import { z } from "zod";
-import { registry } from "../../../swagger/registry.ts";
+import { registry } from "../../../../swagger/registry.ts";
 import {
   errorResponseSchema,
   successResponseSchema,
-} from "../../../swagger/helpers.ts";
-import { paginatedResponseSchema } from "../../../shared/schemas.validation.ts";
+} from "../../../../swagger/helpers.ts";
+import { paginatedResponseSchema } from "../../../../shared/schemas.validation.ts";
 import { sentFeedQuerySchema } from "./sent-feed.validation.ts";
-import { membershipRequestItemSchema } from "../membership/membership-requests.docs.ts";
-import { userLeagueRegistrationRequestItemSchema } from "../league-registration/league-registration-requests.docs.ts";
+import { membershipRequestItemSchema } from "../../membership/membership-requests.docs.ts";
+import { userLeagueRegistrationRequestItemSchema } from "../../league-registration/league-registration-requests.docs.ts";
 
 const unifiedSentItemSchema = z.union([
   membershipRequestItemSchema,

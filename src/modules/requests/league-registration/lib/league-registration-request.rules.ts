@@ -1,11 +1,23 @@
-import { isEditionFull } from "../../../leagues/editions/lib/league-edition.rules.ts";
+import {
+  isEditionFull,
+  isRosterWindowOpen,
+} from "../../../leagues/editions/lib/league-edition.rules.ts";
 import { isPlayerAgeEligible } from "../../../../shared/age-eligibility.ts";
 import type {
+  LeagueRegistrationDirection,
   LeagueRegistrationRequestStatus,
   LeagueStatus,
   OrganizationStatus,
   TeamStatus,
 } from "../../../../prisma/generated/prisma/enums.ts";
+
+export const LEAGUE_REGISTRATION_DIRECTION_VALUES = [
+  "CLUB_REQUEST",
+  "ORGANIZER_INVITE",
+] as const;
+
+export type LeagueRegistrationDirectionValue =
+  (typeof LEAGUE_REGISTRATION_DIRECTION_VALUES)[number];
 
 export const LEAGUE_REGISTRATION_REQUEST_STATUS_VALUES = [
   "PENDING",
@@ -28,6 +40,7 @@ export function buildLeagueRegistrationPendingKey(
 export type ApproveLockCode =
   | "NOT_PENDING"
   | "EDITION_STATUS_CLOSED"
+  | "WINDOW_CLOSED"
   | "CAPACITY_FULL"
   | "TEAM_NOT_ACTIVE"
   | "ORG_NOT_ACTIVE"
@@ -36,6 +49,8 @@ export type ApproveLockCode =
 
 export type RejectLockCode = "NOT_PENDING";
 
+export type CancelLockCode = "NOT_PENDING" | "WRONG_DIRECTION";
+
 export type RegistrationIssueCode =
   | "AGE_CATEGORY_MISMATCH"
   | "NO_ELIGIBLE_PLAYERS";
@@ -43,6 +58,8 @@ export type RegistrationIssueCode =
 export function evaluateApproveRequest(facts: {
   requestStatus: LeagueRegistrationRequestStatus;
   editionStatus: LeagueStatus;
+  rosterDeadline?: Date | null;
+  now?: Date;
   activeTeamsCount: number;
   maxTeams: number | null;
   teamStatus: TeamStatus;
@@ -52,6 +69,12 @@ export function evaluateApproveRequest(facts: {
 }): ApproveLockCode | null {
   if (facts.requestStatus !== "PENDING") return "NOT_PENDING";
   if (facts.editionStatus !== "REGISTRATION") return "EDITION_STATUS_CLOSED";
+  if (
+    facts.rosterDeadline !== undefined &&
+    !isRosterWindowOpen(facts.rosterDeadline, facts.now)
+  ) {
+    return "WINDOW_CLOSED";
+  }
   if (facts.teamStatus !== "ACTIVE") return "TEAM_NOT_ACTIVE";
   if (facts.organizationStatus !== "ACTIVE") return "ORG_NOT_ACTIVE";
   if (facts.alreadyActiveInEdition) return "ALREADY_REGISTERED";
@@ -66,6 +89,15 @@ export function evaluateRejectRequest(
   requestStatus: LeagueRegistrationRequestStatus,
 ): RejectLockCode | null {
   return requestStatus === "PENDING" ? null : "NOT_PENDING";
+}
+
+export function evaluateAdminCancelInvite(
+  requestStatus: LeagueRegistrationRequestStatus,
+  direction: LeagueRegistrationDirection,
+): CancelLockCode | null {
+  if (direction !== "ORGANIZER_INVITE") return "WRONG_DIRECTION";
+  if (requestStatus !== "PENDING") return "NOT_PENDING";
+  return null;
 }
 
 export interface RegistrationIssueDescriptor {

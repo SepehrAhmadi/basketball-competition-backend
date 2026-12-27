@@ -32,6 +32,21 @@ editionRegistrationRequestsRouter.post(
   controller.cancel,
 );
 
+editionRegistrationRequestsRouter.post(
+  "/:requestId/accept",
+  writeActionLimiter,
+  validate(validation.editionRegistrationRequestParamSchema, "params"),
+  controller.accept,
+);
+
+editionRegistrationRequestsRouter.post(
+  "/:requestId/reject",
+  writeActionLimiter,
+  validate(validation.editionRegistrationRequestParamSchema, "params"),
+  validate(validation.rejectLeagueInviteSchema),
+  controller.reject,
+);
+
 export const directRegistrationRequestsRouter = Router();
 
 directRegistrationRequestsRouter.use(verifyJWT);
@@ -42,4 +57,19 @@ directRegistrationRequestsRouter.post(
   writeActionLimiter,
   validate(validation.registrationRequestIdParamSchema, "params"),
   controller.cancel,
+);
+
+directRegistrationRequestsRouter.post(
+  "/:requestId/accept",
+  writeActionLimiter,
+  validate(validation.registrationRequestIdParamSchema, "params"),
+  controller.accept,
+);
+
+directRegistrationRequestsRouter.post(
+  "/:requestId/reject",
+  writeActionLimiter,
+  validate(validation.registrationRequestIdParamSchema, "params"),
+  validate(validation.rejectLeagueInviteSchema),
+  controller.reject,
 );

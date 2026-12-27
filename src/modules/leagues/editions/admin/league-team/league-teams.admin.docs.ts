@@ -11,7 +11,7 @@ import {
   editionIdParamSchema,
   leagueTeamParamSchema,
   leagueMemberParamSchema,
-  registerTeamSchema,
+  adminRegisterTeamSchema,
   addMembersSchema,
   leagueTeamsQuerySchema,
   membersQuerySchema,
@@ -40,8 +40,12 @@ const leagueTeamListDataSchema = paginatedResponseSchema(
   registerLock: z.union([advisorySchema, z.null()]),
 });
 
+import { adminLeagueRegistrationRequestSchema } from "../../../../requests/league-registration/admin/league-registration-requests.admin.docs.ts";
+
 const eligibleTeamSchema = baseEligibleTeamSchema
-  .extend({})
+  .extend({
+    isManagedByCaller: z.boolean().optional().openapi({ example: false }),
+  })
   .openapi("AdminEligibleTeam");
 
 const eligibleTeamListDataSchema = paginatedResponseSchema(eligibleTeamSchema);
@@ -166,27 +170,40 @@ registry.registerPath({
   method: "post",
   path: "/admin/league-editions/{editionId}/teams",
   tags: ["Admin - League Teams"],
-  summary: "Register a team (admin)",
+  summary: "Invite a team to a league edition (or register directly if caller manages the club)",
   request: {
     params: editionIdParamSchema,
     body: {
-      content: { "application/json": { schema: registerTeamSchema } },
+      content: { "application/json": { schema: adminRegisterTeamSchema } },
     },
   },
   responses: {
     "201": {
-      description: "Team registered",
+      description:
+        "Returns `{ mode: \"DIRECT\", leagueTeam }` if caller manages the team's organization, or `{ mode: \"REQUEST\", request }` for an ORGANIZER_INVITE.",
       content: {
         "application/json": {
-          schema: successResponseSchema(leagueTeamSchema, {
-            statusCode: 201,
-            messageExample: messages.success.leagueTeam.registered,
-          }),
+          schema: successResponseSchema(
+            z.union([
+              z.object({
+                mode: z.literal("DIRECT"),
+                leagueTeam: leagueTeamSchema,
+              }),
+              z.object({
+                mode: z.literal("REQUEST"),
+                request: adminLeagueRegistrationRequestSchema,
+              }),
+            ]),
+            {
+              statusCode: 201,
+              messageExample: messages.success.leagueRegistrationRequest.invited,
+            },
+          ),
         },
       },
     },
     "400": {
-      description: "Team not active or without season roster",
+      description: "Team not active, without active roster, or club has no active manager",
       content: { "application/json": { schema: badRequestError } },
     },
     "401": {
@@ -206,7 +223,8 @@ registry.registerPath({
       },
     },
     "409": {
-      description: "Already registered, registration closed, or unregister from ACTIVE league edition forbidden",
+      description:
+        "Already registered, pending request/invite exists, registration closed, deadline passed, or capacity full",
       content: { "application/json": { schema: conflictError } },
     },
   },

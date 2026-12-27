@@ -23,7 +23,7 @@ router.post(
   "/",
   verifyPermission("league-teams.create"),
   validate(leagueTeamsAdminValidation.editionIdParamSchema, "params"),
-  validate(leagueTeamsAdminValidation.registerTeamSchema),
+  validate(leagueTeamsAdminValidation.adminRegisterTeamSchema),
   leagueTeamsAdminController.register,
 );
 

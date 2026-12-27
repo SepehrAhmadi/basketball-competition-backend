@@ -1,7 +1,10 @@
 import type { Request, Response, NextFunction } from "express";
 import { messages } from "../../../../language/message.ts";
 import apiResponse from "../../../../utils/apiResponse.ts";
-import { notifyUserEvent } from "../../../notifications/lib/notification.dispatcher.ts";
+import {
+  notifyAdminEvent,
+  notifyUserEvent,
+} from "../../../notifications/lib/notification.dispatcher.ts";
 import {
   getOrganizationManagerUserIds,
   getTeamManagerAndHeadCoachUserIds,
@@ -126,9 +129,67 @@ async function reject(req: Request, res: Response, next: NextFunction) {
   }
 }
 
+async function cancel(req: Request, res: Response, next: NextFunction) {
+  try {
+    const requestId = Number(req.params.requestId);
+    const { item, notifyMeta } =
+      await leagueRegistrationRequestsAdminService.cancelInvite(
+        requestId,
+        req.userId!,
+      );
+
+    await notifyAdminEvent("league_invite.canceled", {
+      actorUserId: req.userId,
+      entityId: notifyMeta.requestId,
+      metadata: {
+        requestId: notifyMeta.requestId,
+        editionId: notifyMeta.editionId,
+        teamId: notifyMeta.teamId,
+        organizationId: notifyMeta.organizationId,
+        direction: "ORGANIZER_INVITE",
+      },
+      params: {
+        teamName: notifyMeta.teamName,
+        leagueName: notifyMeta.leagueName,
+      },
+    });
+
+    const recipientUserIds = await getOrganizationManagerUserIds([
+      notifyMeta.organizationId,
+    ]);
+    await notifyUserEvent("league_invite.canceled", {
+      recipientUserIds,
+      actorUserId: req.userId,
+      entityId: notifyMeta.requestId,
+      metadata: {
+        requestId: notifyMeta.requestId,
+        editionId: notifyMeta.editionId,
+        teamId: notifyMeta.teamId,
+        seriesId: item.edition.series.id,
+        direction: "ORGANIZER_INVITE",
+        route: "/profile?tab=requests",
+      },
+      params: {
+        teamName: notifyMeta.teamName,
+        leagueName: notifyMeta.leagueName,
+      },
+    });
+
+    return apiResponse.sendResponse(
+      res,
+      200,
+      messages.success.leagueRegistrationRequest.inviteCanceled,
+      item,
+    );
+  } catch (err) {
+    next(err);
+  }
+}
+
 export default {
   list,
   summary,
   approve,
   reject,
+  cancel,
 };

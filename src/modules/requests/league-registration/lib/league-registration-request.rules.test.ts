@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   buildLeagueRegistrationPendingKey,
   countEligiblePlayersForCutoff,
+  evaluateAdminCancelInvite,
   evaluateApproveRequest,
   evaluateRegistrationIssues,
   evaluateRejectRequest,
@@ -16,10 +17,12 @@ test("buildLeagueRegistrationPendingKey creates deterministic unique key", () =>
   );
 });
 
-test("evaluateApproveRequest checks pending, status, team/org, duplicate, roster, and capacity", () => {
+test("evaluateApproveRequest checks pending, status, window, team/org, duplicate, roster, and capacity", () => {
   const validFacts = {
     requestStatus: "PENDING" as const,
     editionStatus: "REGISTRATION" as const,
+    rosterDeadline: new Date("2026-12-30T12:00:00.000Z"),
+    now: new Date("2026-12-27T12:00:00.000Z"),
     activeTeamsCount: 7,
     maxTeams: 8,
     teamStatus: "ACTIVE" as const,
@@ -36,6 +39,17 @@ test("evaluateApproveRequest checks pending, status, team/org, duplicate, roster
   assert.equal(
     evaluateApproveRequest({ ...validFacts, editionStatus: "ACTIVE" }),
     "EDITION_STATUS_CLOSED",
+  );
+  assert.equal(
+    evaluateApproveRequest({
+      ...validFacts,
+      rosterDeadline: new Date("2026-12-26T12:00:00.000Z"),
+    }),
+    "WINDOW_CLOSED",
+  );
+  assert.equal(
+    evaluateApproveRequest({ ...validFacts, rosterDeadline: null }),
+    null,
   );
   assert.equal(
     evaluateApproveRequest({ ...validFacts, teamStatus: "INACTIVE" }),
@@ -67,6 +81,22 @@ test("evaluateRejectRequest allows only PENDING requests", () => {
   assert.equal(evaluateRejectRequest("PENDING"), null);
   assert.equal(evaluateRejectRequest("APPROVED"), "NOT_PENDING");
   assert.equal(evaluateRejectRequest("CANCELED"), "NOT_PENDING");
+});
+
+test("evaluateAdminCancelInvite allows only PENDING ORGANIZER_INVITE", () => {
+  assert.equal(evaluateAdminCancelInvite("PENDING", "ORGANIZER_INVITE"), null);
+  assert.equal(
+    evaluateAdminCancelInvite("PENDING", "CLUB_REQUEST"),
+    "WRONG_DIRECTION",
+  );
+  assert.equal(
+    evaluateAdminCancelInvite("APPROVED", "ORGANIZER_INVITE"),
+    "NOT_PENDING",
+  );
+  assert.equal(
+    evaluateAdminCancelInvite("REJECTED", "ORGANIZER_INVITE"),
+    "NOT_PENDING",
+  );
 });
 
 test("evaluateRegistrationIssues flags AGE_CATEGORY_MISMATCH and NO_ELIGIBLE_PLAYERS", () => {

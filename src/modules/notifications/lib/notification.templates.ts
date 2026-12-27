@@ -417,6 +417,48 @@ export const ADMIN_NOTIFICATION_TEMPLATES = {
       message: `درخواست ثبت‌نام تیم «${p.teamName}» برای دوره «${p.leagueName}» ارسال شد و در انتظار بررسی است.`,
     }),
   },
+  "league_invite.sent": {
+    requiredPermission: "league-teams.view",
+    action: "invite",
+    entityType: "LEAGUE_REGISTRATION_REQUEST",
+    render: (p: { teamName: string; leagueName: string }) => ({
+      title: "دعوت‌نامه لیگ ارسال شد",
+      message: `دعوت‌نامه حضور تیم «${p.teamName}» در دوره «${p.leagueName}» برای مدیر باشگاه ارسال شد.`,
+    }),
+  },
+  "league_invite.accepted": {
+    requiredPermission: "league-teams.view",
+    action: "accept",
+    entityType: "LEAGUE_REGISTRATION_REQUEST",
+    render: (p: { teamName: string; leagueName: string }) => ({
+      title: "دعوت‌نامه لیگ پذیرفته شد",
+      message: `مدیر باشگاه تیم «${p.teamName}» دعوت حضور در دوره «${p.leagueName}» را پذیرفت و تیم ثبت شد.`,
+    }),
+  },
+  "league_invite.rejected": {
+    requiredPermission: "league-teams.view",
+    action: "reject",
+    entityType: "LEAGUE_REGISTRATION_REQUEST",
+    render: (p: {
+      teamName: string;
+      leagueName: string;
+      responseNote?: string | null;
+    }) => ({
+      title: "دعوت‌نامه لیگ رد شد",
+      message: p.responseNote
+        ? `مدیر باشگاه تیم «${p.teamName}» دعوت حضور در دوره «${p.leagueName}» را رد کرد. دلیل: ${p.responseNote}`
+        : `مدیر باشگاه تیم «${p.teamName}» دعوت حضور در دوره «${p.leagueName}» را رد کرد.`,
+    }),
+  },
+  "league_invite.canceled": {
+    requiredPermission: "league-teams.view",
+    action: "cancel",
+    entityType: "LEAGUE_REGISTRATION_REQUEST",
+    render: (p: { teamName: string; leagueName: string }) => ({
+      title: "دعوت‌نامه لیگ لغو شد",
+      message: `دعوت‌نامه حضور تیم «${p.teamName}» در دوره «${p.leagueName}» لغو شد.`,
+    }),
+  },
   "league_team.unregistered": {
     requiredPermission: "league-teams.view",
     action: "delete",
@@ -916,6 +958,33 @@ export const USER_NOTIFICATION_TEMPLATES = {
     render: (p: { teamName: string; leagueName: string }) => ({
       title: "درخواست ثبت‌نام در لیگ منقضی شد",
       message: `درخواست ثبت‌نام تیم «${p.teamName}» در دوره «${p.leagueName}» به دلیل بسته شدن ثبت‌نام منقضی شد.`,
+    }),
+  },
+  "league_invite.received": {
+    action: "invite" as const,
+    entityType: "LEAGUE_REGISTRATION_REQUEST",
+    channels: ["in_app", "push"] as const,
+    render: (p: { teamName: string; leagueName: string }) => ({
+      title: "دعوت‌نامه جدید شرکت در لیگ",
+      message: `تیم «${p.teamName}» برای شرکت در دوره «${p.leagueName}» دعوت شده است.`,
+    }),
+  },
+  "league_invite.canceled": {
+    action: "cancel" as const,
+    entityType: "LEAGUE_REGISTRATION_REQUEST",
+    channels: ["in_app"] as const,
+    render: (p: { teamName: string; leagueName: string }) => ({
+      title: "دعوت‌نامه لیگ لغو شد",
+      message: `دعوت‌نامه حضور تیم «${p.teamName}» در دوره «${p.leagueName}» توسط برگزارکننده لغو شد.`,
+    }),
+  },
+  "league_invite.expired": {
+    action: "status_change" as const,
+    entityType: "LEAGUE_REGISTRATION_REQUEST",
+    channels: ["in_app"] as const,
+    render: (p: { teamName: string; leagueName: string }) => ({
+      title: "دعوت‌نامه لیگ منقضی شد",
+      message: `دعوت‌نامه حضور تیم «${p.teamName}» در دوره «${p.leagueName}» به دلیل بسته شدن ثبت‌نام منقضی شد.`,
     }),
   },
   "league_roster.deadline_reminder_48h": {

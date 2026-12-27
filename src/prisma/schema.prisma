@@ -175,6 +175,11 @@ enum MembershipRequestStatus {
   EXPIRED
 }
 
+enum LeagueRegistrationDirection {
+  CLUB_REQUEST
+  ORGANIZER_INVITE
+}
+
 enum OtpPurpose {
   REGISTER
   LOGIN
@@ -848,6 +853,7 @@ model LeagueRegistrationRequest {
   teamId                Int                             @map("team_id")
   organizationId        Int                             @map("organization_id")
   requestedByUserId     Int                             @map("requested_by_user_id")
+  direction             LeagueRegistrationDirection     @default(CLUB_REQUEST)
   status                LeagueRegistrationRequestStatus @default(PENDING)
   note                  String?                         @db.VarChar(500)
   responseNote          String?                         @map("response_note") @db.VarChar(500)
@@ -867,7 +873,9 @@ model LeagueRegistrationRequest {
 
   @@index([leagueEditionId, status, createdAt])
   @@index([status, createdAt])
+  @@index([direction, status, createdAt], map: "lrr_direction_status_created_at_idx")
   @@index([organizationId, status, createdAt])
+  @@index([organizationId, direction, status, createdAt], map: "lrr_org_direction_status_created_at_idx")
   @@index([requestedByUserId, status, createdAt])
   @@index([teamId, leagueEditionId, status])
   @@map("league_registration_requests")

@@ -29,6 +29,7 @@ export async function expireStaleLeagueRegistrationRequests(
     where: buildStalePendingRegistrationWhere(now, extraWhere),
     select: {
       id: true,
+      direction: true,
       leagueEditionId: true,
       organizationId: true,
       team: { select: { name: true } },
@@ -62,13 +63,21 @@ export async function expireStaleLeagueRegistrationRequests(
       const recipientUserIds =
         managersByOrg.get(c.organizationId) ??
         (await getOrganizationManagerUserIds([c.organizationId]));
-      await notifyUserEvent("league_registration.expired", {
+      const eventName =
+        c.direction === "ORGANIZER_INVITE"
+          ? "league_invite.expired"
+          : "league_registration.expired";
+      await notifyUserEvent(eventName, {
         recipientUserIds,
         actorUserId: null,
         entityId: c.id,
         metadata: {
           requestId: c.id,
           editionId: c.leagueEditionId,
+          direction: c.direction,
+          ...(c.direction === "ORGANIZER_INVITE"
+            ? { route: "/profile?tab=requests" }
+            : {}),
         },
         params: {
           teamName: c.team.name,
