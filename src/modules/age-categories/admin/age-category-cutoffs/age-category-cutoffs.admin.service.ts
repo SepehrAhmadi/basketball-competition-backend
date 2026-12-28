@@ -8,6 +8,19 @@ import {
   sameDate,
 } from "../../../../utils/date.util.ts";
 import type { Prisma } from "../../../../prisma/generated/prisma/client.ts";
+import {
+  LEGACY_ADMIN_SCOPE,
+  organizerWhere,
+  type TenantScope,
+} from "../../../../authz/tenant-scope.ts";
+
+function cutoffScopeWhere(
+  scope: TenantScope,
+): Prisma.AgeCategoryCutoffWhereInput {
+  return scope.mode === "ORGANIZER"
+    ? { season: { organizerId: scope.organizerId } }
+    : {};
+}
 
 type CutoffRow = {
   id: number;
@@ -60,8 +73,13 @@ interface ListCutoffsQuery {
   seasonId?: number;
 }
 
-async function listCutoffs(query: ListCutoffsQuery) {
-  const where: Prisma.AgeCategoryCutoffWhereInput = {};
+async function listCutoffs(
+  query: ListCutoffsQuery,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
+) {
+  const where: Prisma.AgeCategoryCutoffWhereInput = {
+    ...cutoffScopeWhere(scope),
+  };
   if (query.ageCategoryId) where.ageCategoryId = query.ageCategoryId;
   if (query.seasonId) where.seasonId = query.seasonId;
 
@@ -84,26 +102,34 @@ async function listCutoffs(query: ListCutoffsQuery) {
   };
 }
 
-async function getCutoffById(cutoffId: number) {
-  const cutoff = await prisma.ageCategoryCutoff.findUnique({
-    where: { id: cutoffId },
+async function getCutoffById(
+  cutoffId: number,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
+) {
+  const cutoff = await prisma.ageCategoryCutoff.findFirst({
+    where: { id: cutoffId, ...cutoffScopeWhere(scope) },
     include: cutoffInclude,
   });
   if (!cutoff) throw new AppError(404, messages.error.ageCategoryCutoff.notFound);
   return toCutoffResponse(cutoff);
 }
 
-async function createCutoff(input: {
-  ageCategoryId: number;
-  seasonId: number;
-  minBirthDate?: string | null;
-}) {
+async function createCutoff(
+  input: {
+    ageCategoryId: number;
+    seasonId: number;
+    minBirthDate?: string | null;
+  },
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
+) {
   const category = await prisma.ageCategory.findUnique({
     where: { id: input.ageCategoryId },
   });
   if (!category) throw new AppError(404, messages.error.ageCategory.notFound);
 
-  const season = await prisma.season.findUnique({ where: { id: input.seasonId } });
+  const season = await prisma.season.findFirst({
+    where: { id: input.seasonId, ...organizerWhere(scope) },
+  });
   if (!season) throw new AppError(404, messages.error.season.notFound);
 
   try {
@@ -127,9 +153,10 @@ async function createCutoff(input: {
 async function updateCutoff(
   cutoffId: number,
   input: { seasonId?: number; minBirthDate?: string | null },
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
 ) {
-  const existing = await prisma.ageCategoryCutoff.findUnique({
-    where: { id: cutoffId },
+  const existing = await prisma.ageCategoryCutoff.findFirst({
+    where: { id: cutoffId, ...cutoffScopeWhere(scope) },
     include: cutoffInclude,
   });
   if (!existing) throw new AppError(404, messages.error.ageCategoryCutoff.notFound);
@@ -150,7 +177,9 @@ async function updateCutoff(
   await assertCutoffEditable(cutoffId);
 
   if (seasonChanged) {
-    const season = await prisma.season.findUnique({ where: { id: input.seasonId! } });
+    const season = await prisma.season.findFirst({
+      where: { id: input.seasonId!, ...organizerWhere(scope) },
+    });
     if (!season) throw new AppError(404, messages.error.season.notFound);
     const dup = await prisma.ageCategoryCutoff.findUnique({
       where: {
@@ -182,9 +211,12 @@ async function updateCutoff(
   }
 }
 
-async function deleteCutoff(cutoffId: number) {
-  const existing = await prisma.ageCategoryCutoff.findUnique({
-    where: { id: cutoffId },
+async function deleteCutoff(
+  cutoffId: number,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
+) {
+  const existing = await prisma.ageCategoryCutoff.findFirst({
+    where: { id: cutoffId, ...cutoffScopeWhere(scope) },
   });
   if (!existing) throw new AppError(404, messages.error.ageCategoryCutoff.notFound);
 

@@ -110,3 +110,12 @@ export function adminActor(callerUserId: number): Actor {
     membershipFor: () => undefined,
   };
 }
+
+/**
+ * Builds an Actor for tenant-verified `/api/v1/organizer/*` routes.
+ * MUST ONLY be called after `resolveOrganizerContext` + `verifyOrganizerPermission`
+ * AND paired with explicit `organizerId` ownership checks in the service layer.
+ */
+export function organizerActor(callerUserId: number): Actor {
+  return adminActor(callerUserId);
+}

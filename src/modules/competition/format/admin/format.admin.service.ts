@@ -13,6 +13,11 @@ import {
   type FormatInput,
 } from "../lib/format.rules.ts";
 import { buildFormatLock } from "../lib/format.advisories.ts";
+import {
+  LEGACY_ADMIN_SCOPE,
+  organizerWhere,
+  type TenantScope,
+} from "../../../../authz/tenant-scope.ts";
 
 function toFormatResponse(
   row: EditionSummaryRow,
@@ -25,9 +30,12 @@ function toFormatResponse(
   };
 }
 
-async function getFormat(leagueEditionId: number) {
-  const leagueEdition = await prisma.leagueEdition.findUnique({
-    where: { id: leagueEditionId },
+async function getFormat(
+  leagueEditionId: number,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
+) {
+  const leagueEdition = await prisma.leagueEdition.findFirst({
+    where: { id: leagueEditionId, ...organizerWhere(scope) },
     select: editionSummarySelect,
   });
   if (!leagueEdition) throw new AppError(404, messages.error.leagueEdition.notFound);
@@ -38,9 +46,13 @@ async function getFormat(leagueEditionId: number) {
   return toFormatResponse(leagueEdition, gameCount > 0, bracketCount > 0);
 }
 
-async function updateFormat(leagueEditionId: number, input: FormatInput) {
-  const existing = await prisma.leagueEdition.findUnique({
-    where: { id: leagueEditionId },
+async function updateFormat(
+  leagueEditionId: number,
+  input: FormatInput,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
+) {
+  const existing = await prisma.leagueEdition.findFirst({
+    where: { id: leagueEditionId, ...organizerWhere(scope) },
     select: editionSummarySelect,
   });
   if (!existing) throw new AppError(404, messages.error.leagueEdition.notFound);

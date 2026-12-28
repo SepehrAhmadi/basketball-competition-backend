@@ -37,6 +37,11 @@ import {
 } from "../../lib/league-edition.locks.ts";
 import { runReadCommittedTransaction } from "../../../../../shared/transaction.ts";
 import { expireStaleLeagueRegistrationRequests } from "../../../../requests/league-registration/lib/league-registration-request.lifecycle.ts";
+import {
+  LEGACY_ADMIN_SCOPE,
+  organizerWhere,
+  type TenantScope,
+} from "../../../../../authz/tenant-scope.ts";
 
 interface AdminLeagueEditionListQuery {
   page: number;
@@ -139,9 +144,10 @@ function assertDateOrder(startDate: Date | null, endDate: Date | null) {
 
 async function listLeagueEditions(
   query: AdminLeagueEditionListQuery,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
 ) {
   // Reads use the stored status; promotion is owned by the background job.
-  const where: Prisma.LeagueEditionWhereInput = {};
+  const where: Prisma.LeagueEditionWhereInput = { ...organizerWhere(scope) };
   if (query.status) where.status = query.status;
   if (query.seriesId) where.seriesId = query.seriesId;
   if (query.seasonId || query.ageCategoryId) {
@@ -175,9 +181,12 @@ async function listLeagueEditions(
   };
 }
 
-async function getLeagueEditionById(editionId: number) {
-  const leagueEdition = await prisma.leagueEdition.findUnique({
-    where: { id: editionId },
+async function getLeagueEditionById(
+  editionId: number,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
+) {
+  const leagueEdition = await prisma.leagueEdition.findFirst({
+    where: { id: editionId, ...organizerWhere(scope) },
     include: leagueEditionInclude,
   });
   if (!leagueEdition) throw new AppError(404, messages.error.leagueEdition.notFound);
@@ -195,20 +204,25 @@ async function resolveCutoffForSeriesSeason(
   });
 }
 
-async function createLeagueEdition(input: CreateLeagueEditionInput) {
-  const leagueSeries = await prisma.leagueSeries.findUnique({
-    where: { id: input.seriesId },
-    select: { id: true, ageCategoryId: true, status: true },
+async function createLeagueEdition(
+  input: CreateLeagueEditionInput,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
+) {
+  const leagueSeries = await prisma.leagueSeries.findFirst({
+    where: { id: input.seriesId, ...organizerWhere(scope) },
+    select: { id: true, organizerId: true, ageCategoryId: true, status: true },
   });
   if (!leagueSeries) throw new AppError(404, messages.error.leagueSeries.notFound);
   if (leagueSeries.status === "INACTIVE")
     throw new AppError(409, messages.error.leagueSeries.inactive);
 
-  const season = await prisma.season.findUnique({
-    where: { id: input.seasonId },
-    select: { id: true },
+  const season = await prisma.season.findFirst({
+    where: { id: input.seasonId, ...organizerWhere(scope) },
+    select: { id: true, organizerId: true },
   });
-  if (!season) throw new AppError(404, messages.error.season.notFound);
+  if (!season || season.organizerId !== leagueSeries.organizerId) {
+    throw new AppError(404, messages.error.season.notFound);
+  }
 
   const cutoff = await resolveCutoffForSeriesSeason(
     leagueSeries.ageCategoryId,
@@ -248,6 +262,7 @@ async function createLeagueEdition(input: CreateLeagueEditionInput) {
     const rosterDeadline = jalaliToGregorianOrNull(input.rosterDeadline);
     const created = await prisma.leagueEdition.create({
       data: {
+        organizerId: leagueSeries.organizerId,
         seriesId: input.seriesId,
         ageCategoryCutoffId: cutoff.id,
         // No deadline or past deadline → INACTIVE; today/future deadline →
@@ -291,9 +306,10 @@ function resolveNextStatusOnDeadlineChange(
 async function updateLeagueEdition(
   editionId: number,
   input: UpdateLeagueEditionInput,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
 ) {
-  const existing = await prisma.leagueEdition.findUnique({
-    where: { id: editionId },
+  const existing = await prisma.leagueEdition.findFirst({
+    where: { id: editionId, ...organizerWhere(scope) },
     include: leagueEditionInclude,
   });
   if (!existing) throw new AppError(404, messages.error.leagueEdition.notFound);
@@ -353,8 +369,8 @@ async function updateLeagueEdition(
     const updated = await runReadCommittedTransaction(async (tx) => {
       await lockLeagueEdition(tx, editionId);
 
-      const freshExisting = await tx.leagueEdition.findUnique({
-        where: { id: editionId },
+      const freshExisting = await tx.leagueEdition.findFirst({
+        where: { id: editionId, ...organizerWhere(scope) },
         select: {
           status: true,
           registrationMode: true,
@@ -472,9 +488,12 @@ async function updateLeagueEdition(
   }
 }
 
-async function deleteLeagueEdition(editionId: number) {
-  const existing = await prisma.leagueEdition.findUnique({
-    where: { id: editionId },
+async function deleteLeagueEdition(
+  editionId: number,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
+) {
+  const existing = await prisma.leagueEdition.findFirst({
+    where: { id: editionId, ...organizerWhere(scope) },
     select: { id: true, status: true },
   });
   if (!existing) throw new AppError(404, messages.error.leagueEdition.notFound);
@@ -517,9 +536,10 @@ async function deleteLeagueEdition(editionId: number) {
 async function updateLeagueEditionStatus(
   editionId: number,
   status: LeagueStatusValue,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
 ) {
-  const existing = await prisma.leagueEdition.findUnique({
-    where: { id: editionId },
+  const existing = await prisma.leagueEdition.findFirst({
+    where: { id: editionId, ...organizerWhere(scope) },
     include: leagueEditionInclude,
   });
   if (!existing) throw new AppError(404, messages.error.leagueEdition.notFound);

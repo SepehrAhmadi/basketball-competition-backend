@@ -58,6 +58,12 @@ import {
   type BestOfValue,
   type BracketSeedInput,
 } from "../lib/brackets.rules.ts";
+import {
+  LEGACY_ADMIN_SCOPE,
+  organizerIdFromScope,
+  organizerWhere,
+  type TenantScope,
+} from "../../../../authz/tenant-scope.ts";
 
 interface CreateBracketInput {
   defaultBestOf?: BestOfValue;
@@ -126,11 +132,14 @@ function buildAdminBracketPayload(
   };
 }
 
-async function getBracket(leagueEditionId: number) {
-  const [leagueEdition, bracket] = await Promise.all([
-    loadCompetitionEdition(leagueEditionId),
-    loadBracketOrNull(leagueEditionId),
-  ]);
+async function getBracket(
+  leagueEditionId: number,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
+) {
+  const leagueEdition = await loadCompetitionEdition(leagueEditionId, {
+    organizerId: organizerIdFromScope(scope),
+  });
+  const bracket = await loadBracketOrNull(leagueEditionId);
   const createLock = await computeCreateLock(leagueEdition, bracket !== null);
   return {
     ...buildAdminBracketPayload(leagueEdition, bracket),
@@ -138,11 +147,14 @@ async function getBracket(leagueEditionId: number) {
   };
 }
 
-async function previewBracket(leagueEditionId: number) {
-  const [leagueEdition, existingBracket] = await Promise.all([
-    loadCompetitionEdition(leagueEditionId),
-    loadBracketOrNull(leagueEditionId),
-  ]);
+async function previewBracket(
+  leagueEditionId: number,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
+) {
+  const leagueEdition = await loadCompetitionEdition(leagueEditionId, {
+    organizerId: organizerIdFromScope(scope),
+  });
+  const existingBracket = await loadBracketOrNull(leagueEditionId);
   const hasBracket = existingBracket !== null;
 
   if (leagueEdition.format === null) {
@@ -329,14 +341,20 @@ function buildRoundBestOfMap(
   return map;
 }
 
-async function createBracket(leagueEditionId: number, input: CreateBracketInput) {
-  await loadCompetitionEdition(leagueEditionId);
+async function createBracket(
+  leagueEditionId: number,
+  input: CreateBracketInput,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
+) {
+  await loadCompetitionEdition(leagueEditionId, {
+    organizerId: organizerIdFromScope(scope),
+  });
 
   let createdResult: { edition: CompetitionEdition; bracket: BracketRow };
   try {
     createdResult = await runReadCommittedTransaction(async (tx) => {
-      const edition = await tx.leagueEdition.findUnique({
-        where: { id: leagueEditionId },
+      const edition = await tx.leagueEdition.findFirst({
+        where: { id: leagueEditionId, ...organizerWhere(scope) },
         select: competitionEditionSelect,
       });
       if (!edition) throw new AppError(404, messages.error.leagueEdition.notFound);
@@ -516,16 +534,19 @@ async function updateRoundBestOf(
   leagueEditionId: number,
   roundNumber: number,
   bestOf: BestOfValue,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
 ) {
-  await loadCompetitionEdition(leagueEditionId);
+  await loadCompetitionEdition(leagueEditionId, {
+    organizerId: organizerIdFromScope(scope),
+  });
   const existing = await loadBracketOrThrow(leagueEditionId);
   if (!existing.rounds.some((r) => r.roundNumber === roundNumber)) {
     throw new AppError(404, messages.error.bracket.roundNotFound);
   }
 
   const updated = await runReadCommittedTransaction(async (tx) => {
-    const edition = await tx.leagueEdition.findUnique({
-      where: { id: leagueEditionId },
+    const edition = await tx.leagueEdition.findFirst({
+      where: { id: leagueEditionId, ...organizerWhere(scope) },
       select: competitionEditionSelect,
     });
     if (!edition) throw new AppError(404, messages.error.leagueEdition.notFound);
@@ -591,6 +612,7 @@ async function updateRoundBestOf(
 async function swapSlots(
   leagueEditionId: number,
   input: { first: SwapSlotTarget; second: SwapSlotTarget },
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
 ) {
   if (
     input.first.seriesId === input.second.seriesId &&
@@ -599,12 +621,14 @@ async function swapSlots(
     throw new AppError(400, messages.error.bracket.swapSameSlot);
   }
 
-  await loadCompetitionEdition(leagueEditionId);
+  await loadCompetitionEdition(leagueEditionId, {
+    organizerId: organizerIdFromScope(scope),
+  });
   const existing = await loadBracketOrThrow(leagueEditionId);
 
   const updated = await runReadCommittedTransaction(async (tx) => {
-    const edition = await tx.leagueEdition.findUnique({
-      where: { id: leagueEditionId },
+    const edition = await tx.leagueEdition.findFirst({
+      where: { id: leagueEditionId, ...organizerWhere(scope) },
       select: competitionEditionSelect,
     });
     if (!edition) throw new AppError(404, messages.error.leagueEdition.notFound);
@@ -719,13 +743,16 @@ async function swapSlots(
 async function updateBracketStatus(
   leagueEditionId: number,
   targetStatus: BracketStatus,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
 ) {
-  await loadCompetitionEdition(leagueEditionId);
+  await loadCompetitionEdition(leagueEditionId, {
+    organizerId: organizerIdFromScope(scope),
+  });
   const existing = await loadBracketOrThrow(leagueEditionId);
 
   const updated = await runReadCommittedTransaction(async (tx) => {
-    const edition = await tx.leagueEdition.findUnique({
-      where: { id: leagueEditionId },
+    const edition = await tx.leagueEdition.findFirst({
+      where: { id: leagueEditionId, ...organizerWhere(scope) },
       select: competitionEditionSelect,
     });
     if (!edition) throw new AppError(404, messages.error.leagueEdition.notFound);
@@ -770,13 +797,18 @@ async function updateBracketStatus(
   };
 }
 
-async function deleteBracket(leagueEditionId: number) {
-  await loadCompetitionEdition(leagueEditionId);
+async function deleteBracket(
+  leagueEditionId: number,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
+) {
+  await loadCompetitionEdition(leagueEditionId, {
+    organizerId: organizerIdFromScope(scope),
+  });
   const existing = await loadBracketOrThrow(leagueEditionId);
 
   await runReadCommittedTransaction(async (tx) => {
-    const edition = await tx.leagueEdition.findUnique({
-      where: { id: leagueEditionId },
+    const edition = await tx.leagueEdition.findFirst({
+      where: { id: leagueEditionId, ...organizerWhere(scope) },
       select: competitionEditionSelect,
     });
     if (!edition) throw new AppError(404, messages.error.leagueEdition.notFound);

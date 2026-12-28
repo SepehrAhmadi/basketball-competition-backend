@@ -10,8 +10,12 @@
 | `attachActor` / `optionalActor` | Builds `req.actor` once per request via `loadActor()`; protected vs public variant | `src/middleware/auth/attachActor.middleware.ts` |
 | `accessToken.utils` | Shared `getBearerToken` / `verifyAccessToken` helpers (no duplication) | `src/middleware/auth/accessToken.utils.ts` |
 | `verifyRole` | Allows listed domain roles; any `adminLevel` bypasses | `src/middleware/auth/verifyRole.middleware.ts` |
-| `verifyAdminLevel` | Requires `adminLevel` in allowed list | `src/middleware/auth/verifyAdminLevel.middleware.ts` |
-| `verifyPermission` | Requires token permission string; `SUPER_ADMIN` bypasses, no DB call | `src/middleware/auth/verifyPermission.middleware.ts` |
+| `verifyAdminLevel` | Legacy admin gate requiring `adminLevel` in allowed list (preserved until `F5.8`) | `src/middleware/auth/verifyAdminLevel.middleware.ts` |
+| `verifyPermission` | Legacy token permission check; `SUPER_ADMIN` bypasses, no DB call (preserved until `F5.8`) | `src/middleware/auth/verifyPermission.middleware.ts` |
+| `resolveOrganizerContext` | Reads `X-Organizer-Id`, validates active organizer + member, loads multi-role union + expanded permissions into `req.organizerContext` (`400`/`403`, never `404`); also exports `requireOrganizerOwner` | `src/middleware/auth/resolveOrganizerContext.middleware.ts` |
+| `verifyOrganizerPermission` | Checks `req.organizerContext.permissions` against `ORGANIZER_PERMISSION_CATALOG` (`isOwner` bypasses) | `src/middleware/auth/verifyOrganizerPermission.middleware.ts` |
+| `resolvePlatformAdminContext` | Loads active `PlatformAdmin` + multi-role union + expanded permissions into `req.platformAdminContext` | `src/middleware/auth/resolvePlatformAdminContext.middleware.ts` |
+| `verifyPlatformPermission` | Checks `req.platformAdminContext.permissions` against `PLATFORM_PERMISSION_CATALOG` (`isSuperAdmin` bypasses) | `src/middleware/auth/verifyPlatformPermission.middleware.ts` |
 | `validate` | Generic Zod runner for `body`/`query`/`params`, sets `req.validated*` (400 `path: message` on first issue) | `src/middleware/validate.ts` |
 | `createUploader` | Factory for multer instances (dest, size, MIME filter) | `src/middleware/upload/createUploader.ts` |
 | `httpLogger` | Attaches `X-Request-Id` and logs HTTP requests via `pino-http` | `src/middleware/httpLogger.middleware.ts` |

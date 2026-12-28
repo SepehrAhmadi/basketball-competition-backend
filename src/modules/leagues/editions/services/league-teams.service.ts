@@ -55,7 +55,7 @@ export async function fetchLeagueTeamsPage(
   leagueEditionId: number,
   query: LeagueTeamsQuery,
   actor: Actor,
-  options?: { allowInactive?: boolean },
+  options?: { allowInactive?: boolean; organizerId?: number },
 ) {
   const leagueEdition = await loadLeagueEditionContext(
     leagueEditionId,
@@ -124,9 +124,14 @@ async function listEligibleTeams(
   leagueEditionId: number,
   query: EligibleTeamsQuery,
   actor: Actor,
-  options?: { allowInactive?: boolean },
+  options?: { allowInactive?: boolean; organizerId?: number },
 ) {
-  await expireStaleLeagueRegistrationRequests(new Date(), { leagueEditionId });
+  await expireStaleLeagueRegistrationRequests(new Date(), {
+    leagueEditionId,
+    ...(options?.organizerId !== undefined
+      ? { leagueEdition: { organizerId: options.organizerId } }
+      : {}),
+  });
   const leagueEdition = await loadLeagueEditionContext(
     leagueEditionId,
     actor,
@@ -327,7 +332,7 @@ export async function createOrReactivateLeagueTeam(
   leagueEditionId: number,
   teamId: number,
   actor: Actor,
-  options?: { allowInactive?: boolean },
+  options?: { allowInactive?: boolean; organizerId?: number },
 ) {
   const leagueEdition = await loadLeagueEditionContext(
     leagueEditionId,
@@ -369,16 +374,21 @@ export async function createOrReactivateLeagueTeam(
       await lockLeagueEdition(tx, leagueEditionId);
 
       const [freshEdition, activeTeamsCount] = await Promise.all([
-        tx.leagueEdition.findUnique({
-          where: { id: leagueEditionId },
-          select: {
-            id: true,
-            status: true,
-            rosterDeadline: true,
-            maxTeams: true,
-            registrationMode: true,
-          },
-        }),
+          tx.leagueEdition.findFirst({
+            where: {
+              id: leagueEditionId,
+              ...(options?.organizerId !== undefined
+                ? { organizerId: options.organizerId }
+                : {}),
+            },
+            select: {
+              id: true,
+              status: true,
+              rosterDeadline: true,
+              maxTeams: true,
+              registrationMode: true,
+            },
+          }),
         tx.leagueTeam.count({
           where: {
             leagueEditionId,
@@ -461,7 +471,7 @@ async function unregisterTeam(
   leagueEditionId: number,
   leagueTeamId: number,
   actor: Actor,
-  options?: { allowInactive?: boolean },
+  options?: { allowInactive?: boolean; organizerId?: number },
 ) {
   const leagueEdition = await loadLeagueEditionContext(
     leagueEditionId,
@@ -472,8 +482,13 @@ async function unregisterTeam(
   await runReadCommittedTransaction(async (tx) => {
     await lockLeagueTeams(tx, [leagueTeamId]);
 
-    const freshEdition = await tx.leagueEdition.findUnique({
-      where: { id: leagueEditionId },
+    const freshEdition = await tx.leagueEdition.findFirst({
+      where: {
+        id: leagueEditionId,
+        ...(options?.organizerId !== undefined
+          ? { organizerId: options.organizerId }
+          : {}),
+      },
       select: { id: true, status: true, rosterDeadline: true },
     });
     if (!freshEdition)

@@ -10,13 +10,22 @@
 - `Coach` — 1-1 coach profile with `CoachDegree`.
 - `Referee` — 1-1 referee profile with `RefereeLevel`.
 
+## Multi-Tenant Organizers & Pure Multi-Role RBAC (`F2.1`–`F2.3`)
+
+- `Organizer` (`organizers`) — tenant entity with `slug @unique`, `organizerType` (`FEDERATION | REGIONAL_BOARD | CLUB_ACADEMY | INDEPENDENT`), `entityKind` (`LEGAL_ENTITY | INDIVIDUAL`), `verificationBadge` (`NONE | VERIFIED | OFFICIAL`), `autoApproveLeagues`, and `status` (`ACTIVE | SUSPENDED`). Owns `seasons`, `leagueSeries`, `leagueEditions`, `members`, `roles`, and `invites`.
+- `OrganizerMember` (`organizer_members`) — join `Organizer`–`User` with `isOwner` and `status` (`ACTIVE | SUSPENDED`), unique `[organizerId, userId]`.
+- `OrganizerRole` (`organizer_roles`), `OrganizerRolePermission` (`organizer_role_permissions`), `OrganizerMemberRole` (`organizer_member_roles`) — tenant-scoped Pure Multi-Role RBAC (4 editable starter roles seeded on creation: `مدیر لیگ`, `مسئول ثبت‌نام`, `آمارگیر زنده`, `ناظر`).
+- `OrganizerMemberInvite` (`organizer_member_invites`) & `OrganizerMemberInviteRole` (`organizer_member_invite_roles`) — consent-first staff invitation workflow (7-day expiry, nullable `@unique pendingKey`, `roleNameSnapshot` preserved via `onDelete: SetNull`).
+- `PlatformAdmin` (`platform_admins`), `PlatformRole` (`platform_roles`), `PlatformRolePermission` (`platform_role_permissions`), `PlatformAdminRole` (`platform_admin_roles`) — parallel 4-table RBAC for internal platform ops (non-destructive backfill from `user_admins`).
+- Default legacy organizer (`slug = 'default-organizer'`, `name = 'برگزارکننده پیش‌فرض'`, owned by `09120000000`) created during `20261228080000_add_organizer_tenant_isolation` backfill for pre-SaaS seasons, series, and editions.
+
 ## Leagues Structure
 
-- `Season` — standalone timebox (`startDate`/`endDate` required, `isActive`); no `organizationId`; has `members` + `ageCategoryCutoffs` relations.
-- `Organization` — club with status; owns `teams` + `teamSeasonMembers`.
+- `Season` — tenant-scoped timebox (`organizerId` NOT NULL, `startDate`/`endDate` required, `isActive`); indexed on `[organizerId, startDate]` and `[organizerId, isActive]`; has `ageCategoryCutoffs` relation.
+- `Organization` — club with status; owns `teams` + `teamMembers`.
 - `OrganizationManager` — join `Organization`–`User`, unique `[organizationId, userId]`.
-- `AgeCategory` — unique `name` + `createdAt`/`updatedAt`; has `cutoffs` + `leagueSeries` relations.
-- `AgeCategoryCutoff` — per-season eligibility (`ageCategoryId`, `seasonId`, `minBirthDate @db.Date?` — nullable for unlimited/adult categories); unique `[ageCategoryId, seasonId]`, index on `seasonId`; has `leagueEditions` relation.
+- `AgeCategory` — platform-standard global lookup (`name @unique`, read-only for organizers); has `cutoffs` + `leagueSeries` + `teams` relations.
+- `AgeCategoryCutoff` — per-organizer-season eligibility (`ageCategoryId`, `seasonId`, `minBirthDate @db.Date?` — nullable for unlimited/adult categories); unique `[ageCategoryId, seasonId]`, index on `seasonId`; inherits tenant isolation via `season.organizerId`.
 
 ## Teams & Rosters
 
@@ -27,8 +36,8 @@
 
 ## League Series & Editions
 
-- `LeagueSeries` (`league_series`) — the league identity: `name` + `ageCategoryId` (age category immutable after creation; a different category is a different series); unique `[ageCategoryId, name]`; has `editions` relation. Deletable only while it has zero editions.
-- `LeagueEdition` (`league_editions`) — one season of one series: `seriesId`, `ageCategoryCutoffId` (season + `minBirthDate` derived from the cutoff, no `name`), status `INACTIVE`/`REGISTRATION`/`ACTIVE`/`FINISHED` (default `INACTIVE`); dates + `rosterDeadline` as `@db.Date`; registration & roster limits `registrationMode` (`OPEN` | `APPROVAL_REQUIRED`, default `OPEN`), `maxTeams` (`Int?`, optional >= 2), `minPlayersPerTeam` (`Int?`, optional >= 1, effective 1), `maxPlayersPerTeam` (`Int?`, optional >= 1); post-deadline alert dedup stamp `deadlineBlockedNotifiedAt`; competition settings `format` (`LeagueFormat?`), `winPoints` (default 2), `lossPoints` (default 1), `groupRoundType` (`GroupRoundType?`) and `defaultQualifiersPerGroup` (Int?). Unique `[seriesId, ageCategoryCutoffId]`, index on `ageCategoryCutoffId`.
+- `LeagueSeries` (`league_series`) — tenant-scoped league identity: `organizerId` (NOT NULL), `name`, `ageCategoryId` (age category immutable after creation); unique `[organizerId, ageCategoryId, name]` (different organizers may reuse the same name in the same category), indexes `[ageCategoryId]` and `[organizerId, status]`. Deletable only while it has zero editions.
+- `LeagueEdition` (`league_editions`) — tenant-scoped edition of a series: `organizerId` (NOT NULL, enforced equal to `series.organizerId` and `season.organizerId`), `seriesId`, `ageCategoryCutoffId` (season + `minBirthDate` derived from the cutoff, no `name`), indexes `[organizerId, status]`, `[organizerId, seriesId]`, and `[ageCategoryCutoffId]`, status `INACTIVE`/`REGISTRATION`/`ACTIVE`/`FINISHED` (default `INACTIVE`); dates + `rosterDeadline` as `@db.Date`; registration & roster limits `registrationMode` (`OPEN` | `APPROVAL_REQUIRED`, default `OPEN`), `maxTeams` (`Int?`, optional >= 2), `minPlayersPerTeam` (`Int?`, optional >= 1, effective 1), `maxPlayersPerTeam` (`Int?`, optional >= 1); post-deadline alert dedup stamp `deadlineBlockedNotifiedAt`; competition settings `format` (`LeagueFormat?`), `winPoints` (default 2), `lossPoints` (default 1), `groupRoundType` (`GroupRoundType?`) and `defaultQualifiersPerGroup` (Int?). Unique `[seriesId, ageCategoryCutoffId]`.
 - `LeagueTeam` — registration join `LeagueEdition`–`Team` (`leagueEditionId`), unique `[leagueEditionId, teamId]`; soft-delete via `DELETED` (reactivation starts with an empty roster); includes `reminder48hSentAt`, `reminder24hSentAt`, and `deadlineIncompleteNotifiedAt`; has optional `groupTeam` back-relation.
 - `LeagueTeamMember` — league roster snapshot row with `userId`, `role`, `jerseyNumber`, `isHeadCoach`, and optional `teamMemberId?` link to `TeamMember`; synced only while edition is `REGISTRATION` and immutable in `ACTIVE`/`FINISHED`; unique `[leagueTeamId, teamMemberId]`, soft-delete via `DELETED`.
 - `Group` (`league_groups`) — group of an edition: `leagueEditionId`, unique `leagueEditionId`+`name`, `qualifiersOverride`; has `teams` relation.

@@ -96,6 +96,21 @@ is always checked before the policy denial (403).
 
 > Note — league rosters: `leagueTeamPolicy(edition, access)`, `rosterRowPolicy(access, edition, target)`, and `evaluateUnregister(actor, edition, orgId, { hasGames })` (identity 403 → ACTIVE 409 → game-history 409 → status/window 409) are pure; the service loads `LeagueTeamAccess` from the DB (league roster row in the edition's season), not from `loadActor` (active season only). Paths live under `src/modules/leagues/editions/` (`league-editions.policy.ts`, `services/`, `lib/`).
 
+## Pure Multi-Role RBAC (`F2.2`) & Tenant Isolation (`F2.3`)
+
+In addition to contextual `Actor` + `can` flags for end-user routes, SaaS organizer and platform ops routes use **Pure Multi-Role RBAC** (no direct per-user permission grants; effective permissions = union of assigned roles + `expand*Permissions(...)` loaded fresh from DB on every request):
+
+| Layer | Middleware chain | Context & catalog | Isolation |
+|---|---|---|---|
+| **Organizer (`/api/v1/organizer/*`)** | `verifyJWT` → `resolveOrganizerContext` → `verifyOrganizerPermission(...)` | `req.organizerContext` + `ORGANIZER_PERMISSION_CATALOG` (`isOwner` holds all codes) | Mandatory `organizerScope(req.organizerContext.organizerId)` in all services (`where: { id, organizerId }`, `404` on cross-tenant IDOR & reference injection) |
+| **Platform Ops (`F5.2` `/api/v1/ops/*`)** | `verifyJWT` → `resolvePlatformAdminContext` → `verifyPlatformPermission(...)` | `req.platformAdminContext` + `PLATFORM_PERMISSION_CATALOG` (`isSuperAdmin` holds all codes) | Platform-wide ops scope |
+| **Legacy Admin (`/api/v1/admin/*`, until `F5.8`)** | `verifyJWT` → `verifyAdminLevel` → `verifyPermission(...)` | JWT claims + `legacy.permissions.ts` | `LEGACY_ADMIN_SCOPE` (default parameter on shared services) |
+
+- **Strictly OWNER-only actions** (such as transferring ownership) use `requireOrganizerOwner` after `resolveOrganizerContext`.
+- **Anti-privilege-escalation:** non-owners with `organizer.roles.manage` / `organizer.members.manage` cannot create, edit, delete, or assign roles granting permissions they do not hold, and cannot modify the `OWNER` or themselves.
+- **Consent-first staff invitations:** organizers invite staff by registered Iranian phone (`src/modules/requests/organizer-invite/`); users accept or reject from `/api/v1/requests/incoming`. Roles referenced by any member OR active `PENDING` invite cannot be deleted (`409 Conflict`).
+- **Automated security suite:** `src/modules/organizers/multi-tenant-isolation.test.ts` verifies IDOR protection (`404`), header spoofing (`403`), cross-edition reference injection (`404`), RBAC read-only enforcement (`403`), and legacy `/api/v1/admin/*` non-regression against real MySQL.
+
 ## Conventions and pitfalls
 
 - ESM with explicit `.ts` import suffixes; `export default {}` service/controller objects; `AppError`, `messages`, `apiResponse` as elsewhere.

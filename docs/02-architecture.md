@@ -6,18 +6,22 @@
 
 ## Auth flow
 
-1. `auth.service` `register`/`login` verifies credentials via `bcrypt.compare` and calls `getPermissionsForUser`.
-2. Service signs 15-min access token (`userId`, `roles`, `adminLevel`, `permissions`) + 1-day refresh token persisted on `User`.
+1. `auth.service` `register`/`login` verifies credentials via `bcrypt.compare` (or SMS OTP via `ISmsProvider` + `OtpCode`) and creates a per-device `UserSession`.
+2. Service signs 15-min access token (`userId`, `roles`, `adminLevel`, `permissions`, `sessionId`) + rotating refresh token hashed on `UserSession`.
 3. Client sends `Authorization: Bearer <token>`; `verifyJWT` verifies signature and attaches `req.userId/roles/adminLevel/permissions`.
-4. `verifyRole` / `verifyAdminLevel` / `verifyPermission` check token claims without DB access (`SUPER_ADMIN` bypasses permission checks).
-5. Domain policies (`organizations.policy.ts`, `teams.policy.ts`) compute per-record `can` flags from `req.actor`; services enforce with `assertAllowed` (403). No `verifyOrgAccess`/`verifyTeamAccess` middleware exists — ownership lives in policies + service.
-6. Multi-role supported via `UserRole` rows (`[userId, role]` unique); token carries the full `roles` array.
+4. **Organizer workspace routes (`/api/v1/organizer/*`)**: `resolveOrganizerContext` reads `X-Organizer-Id`, loads live membership + roles from DB (no stale JWT claims), computes union + expanded permissions (`isOwner` receives all `ORGANIZER_PERMISSION_CODES`), and attaches `req.organizerContext`; `verifyOrganizerPermission(...)` checks the tenant permission catalog (`ORGANIZER_PERMISSION_CATALOG`).
+5. **Platform ops foundation (ready for `F5.2`)**: `resolvePlatformAdminContext` + `verifyPlatformPermission(...)` mirror the same 4-table Pure Multi-Role RBAC pattern against `PLATFORM_PERMISSION_CATALOG`.
+6. **Legacy `/api/v1/admin/*` routes (preserved until `F5.8`)**: `verifyAdminLevel` / `verifyPermission` still check legacy JWT token claims (`SUPER_ADMIN` bypasses permission checks).
+7. Domain policies (`organizations.policy.ts`, `teams.policy.ts`, `league-editions.policy.ts`) compute per-record `can` flags from `req.actor`; services enforce with `assertAllowed` (403).
+8. Multi-role supported via `UserRole` rows (`[userId, role]` unique); token carries the full `roles` array.
 
-## Authorization layers
+## Authorization & tenant isolation layers
 
-- Role check — token `roles`/`adminLevel` overlap with route requirement; implemented by `verifyRole` / `verifyAdminLevel` in route chain (any `adminLevel` bypasses `verifyRole`).
-- Permission check — token `permissions` string overlap; implemented by `verifyPermission` (`SUPER_ADMIN` bypasses, no DB call).
-- Record ownership — policy computed from `Actor` (`managedOrgIds`, `memberOrgIds`, `memberTeamIds`, `membershipFor(teamId, seasonId)`); implemented by `*.policy.ts` + `assertAllowed` in service, with `can` flags returned for UX.
-- List scoping — non-admin queries filtered to owned records (e.g. orgs: `managers.some { userId }` OR `teamSeasonMembers.some { userId, ACTIVE }`; teams: managed organizations OR member teams of the active season); implemented inline in service `findMany` calls.
+- **Domain role check** — token `roles`/`adminLevel` overlap; `verifyRole` (any `adminLevel` bypasses `verifyRole`).
+- **Organizer RBAC (live DB, tenant-scoped)** — `resolveOrganizerContext` (`400` invalid header, `403` non-member/suspended) + `verifyOrganizerPermission` against `ORGANIZER_PERMISSION_CATALOG` (zero global permissions on Users/Organizations/Teams/Club Roster/Platform AgeCategories).
+- **Mandatory `TenantScope` isolation (`F2.3`)** — `src/authz/tenant-scope.ts` enforces `{ mode: "ORGANIZER", organizerId }` on every `/api/v1/organizer/*` service call (`where: { id, organizerId }`, returning `404` on cross-tenant IDOR and cross-tenant reference injection). Legacy `/api/v1/admin/*` passes `LEGACY_ADMIN_SCOPE` until `F5.8`.
+- **Legacy admin permission check** — `verifyPermission` on JWT claims (preserved until `F5.8`).
+- **Record ownership** — policy computed from `Actor` (`managedOrgIds`, `memberOrgIds`, `memberTeamIds`, `membershipFor(teamId)`); implemented by `*.policy.ts` + `assertAllowed` in service, with `can` flags returned for UX.
+- **List scoping** — non-admin queries filtered to owned records (`organizations`: `managers.some { userId }` OR active `teamMembers`; `organizer/*`: always scoped to `req.organizerContext.organizerId`).
 
-See `05-middleware.md` for middleware details and `06-utilities.md` for error/response helpers.
+See `05-middleware.md` for middleware details, `06-utilities.md` for error/response helpers, and `09-authorization.md` for RBAC & contextual authorization details.

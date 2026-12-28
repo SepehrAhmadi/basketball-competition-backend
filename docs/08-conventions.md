@@ -9,7 +9,10 @@
 - Admin pattern: if an admin operation has no extra logic, the admin controller calls the main service with `adminActor(req.userId)`. An admin service exists only for admin-specific logic (different filters, validation, restore, status workflows).
 - `*.admin.validation.ts` exists only when it contains admin-specific schemas; otherwise admin routes/docs import from the main `*.validation.ts` directly.
 - Validation files import `swagger/zod-extend.ts` at top for `.openapi()` support.
-- Routes reuse shared `idParamSchema`, `editionIdParamSchema`, `paginationQuerySchema`, `paginatedResponseSchema`, and `optionalSearchSchema` from `shared/schemas.validation.ts`.
+- Routes reuse shared `idParamSchema`, `editionIdParamSchema`, `organizerIdHeaderSchema`, `paginationQuerySchema`, `paginatedResponseSchema`, and `optionalSearchSchema` from `shared/schemas.validation.ts`.
+- **Module role layout convention:** root of each module holds only public/end-user app endpoints; `organizer/` holds tenant-scoped `/api/v1/organizer/*` routes; `ops/` holds platform-owner `/api/v1/ops/*` routes (starting `F5.2`); legacy `admin/` holds `/api/v1/admin/*` routes (preserved untouched until `F5.8`).
+- **Tenant scoping rule:** every `*/organizer/*.service.ts` accepts mandatory `organizerId: number` and forwards `organizerScope(organizerId)` (`src/authz/tenant-scope.ts`) to shared service methods. `resolveLegacyDefaultOrganizerId` is strictly for legacy `/api/v1/admin/*` create paths and must never be imported inside `*/organizer/*`.
+- **Permission catalogs:** live in `src/shared/permissions/` (`helpers.ts`, `organizer.permissions.ts`, `platform.permissions.ts`, `legacy.permissions.ts`, `index.ts`). Always import directly from the catalog file matching the route family.
 - All messages come from `src/language/message.ts`; no inline strings.
 
 ## Swagger

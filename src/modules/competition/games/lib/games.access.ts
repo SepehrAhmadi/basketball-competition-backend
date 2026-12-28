@@ -101,9 +101,13 @@ export async function loadRescheduleSource(
   return source;
 }
 
-export async function loadGameWriteContext(leagueEditionId: number, gameId: number) {
+export async function loadGameWriteContext(
+  leagueEditionId: number,
+  gameId: number,
+  options?: { organizerId?: number },
+) {
   const [leagueEdition, game] = await Promise.allSettled([
-    loadCompetitionEdition(leagueEditionId),
+    loadCompetitionEdition(leagueEditionId, options),
     loadGame(leagueEditionId, gameId),
   ]);
   const loadedLeagueEdition = unwrap(leagueEdition);

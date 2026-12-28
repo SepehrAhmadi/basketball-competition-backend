@@ -16,7 +16,7 @@ export type GroupsEdition = CompetitionEdition;
 
 export function loadGroupsEdition(
   leagueEditionId: number,
-  options?: { hideInactiveFrom?: Actor },
+  options?: { hideInactiveFrom?: Actor; organizerId?: number },
 ): Promise<GroupsEdition> {
   return loadCompetitionEdition(leagueEditionId, options);
 }
@@ -40,9 +40,10 @@ export async function loadAssignmentContext(
   leagueEditionId: number,
   groupId: number,
   leagueTeamId: number,
+  options?: { organizerId?: number },
 ) {
   const [leagueEdition, group, leagueTeam] = await Promise.allSettled([
-    loadGroupsEdition(leagueEditionId),
+    loadGroupsEdition(leagueEditionId, options),
     loadGroup(leagueEditionId, groupId),
     loadActiveLeagueTeam(leagueEditionId, leagueTeamId),
   ]);
@@ -55,9 +56,13 @@ export async function loadAssignmentContext(
   };
 }
 
-export async function loadRemovalContext(leagueEditionId: number, groupId: number) {
+export async function loadRemovalContext(
+  leagueEditionId: number,
+  groupId: number,
+  options?: { organizerId?: number },
+) {
   const [leagueEdition, group] = await Promise.allSettled([
-    loadGroupsEdition(leagueEditionId),
+    loadGroupsEdition(leagueEditionId, options),
     loadGroup(leagueEditionId, groupId),
   ]);
   const loadedLeagueEdition = unwrap(leagueEdition);

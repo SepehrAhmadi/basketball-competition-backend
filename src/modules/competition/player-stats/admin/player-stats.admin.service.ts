@@ -48,6 +48,11 @@ import {
   type StatCounters,
   type StatEventType,
 } from "../lib/stats.rules.ts";
+import {
+  LEGACY_ADMIN_SCOPE,
+  organizerIdFromScope,
+  type TenantScope,
+} from "../../../../authz/tenant-scope.ts";
 
 type UpdateLineupInput =
   | { mode: "SET_STARTERS"; leagueTeamId: number; memberIds: number[] }
@@ -141,9 +146,12 @@ async function getAdminScoresheet(
   leagueEditionId: number,
   gameId: number,
   broadcastReason?: LiveScoresheetUpdateReason,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
 ) {
   const [editionRes, gameRes] = await Promise.allSettled([
-    loadCompetitionEdition(leagueEditionId),
+    loadCompetitionEdition(leagueEditionId, {
+      organizerId: organizerIdFromScope(scope),
+    }),
     loadGame(leagueEditionId, gameId),
   ]);
   return buildAdminPayload(unwrap(editionRes), unwrap(gameRes), broadcastReason);
@@ -166,8 +174,11 @@ async function updateLineup(
   gameId: number,
   input: UpdateLineupInput,
   actorUserId?: number,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
 ) {
-  const leagueEdition = await loadCompetitionEdition(leagueEditionId);
+  const leagueEdition = await loadCompetitionEdition(leagueEditionId, {
+    organizerId: organizerIdFromScope(scope),
+  });
 
   await runReadCommittedTransaction(async (tx) => {
     await lockGame(tx, gameId);
@@ -325,15 +336,18 @@ async function updateLineup(
     }
   });
 
-  return getAdminScoresheet(leagueEditionId, gameId, "LINEUP_UPDATED");
+  return getAdminScoresheet(leagueEditionId, gameId, "LINEUP_UPDATED", scope);
 }
 
 async function updatePeriod(
   leagueEditionId: number,
   gameId: number,
   period: number,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
 ) {
-  const leagueEdition = await loadCompetitionEdition(leagueEditionId);
+  const leagueEdition = await loadCompetitionEdition(leagueEditionId, {
+    organizerId: organizerIdFromScope(scope),
+  });
 
   await runReadCommittedTransaction(async (tx) => {
     await lockGame(tx, gameId);
@@ -363,7 +377,7 @@ async function updatePeriod(
     });
   });
 
-  return getAdminScoresheet(leagueEditionId, gameId, "PERIOD_CHANGED");
+  return getAdminScoresheet(leagueEditionId, gameId, "PERIOD_CHANGED", scope);
 }
 
 async function recordEvent(
@@ -371,8 +385,11 @@ async function recordEvent(
   gameId: number,
   input: { leagueTeamMemberId: number; eventType: StatEventType },
   actorUserId?: number,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
 ) {
-  const leagueEdition = await loadCompetitionEdition(leagueEditionId);
+  const leagueEdition = await loadCompetitionEdition(leagueEditionId, {
+    organizerId: organizerIdFromScope(scope),
+  });
 
   await runReadCommittedTransaction(async (tx) => {
     await lockGame(tx, gameId);
@@ -477,15 +494,18 @@ async function recordEvent(
     });
   });
 
-  return getAdminScoresheet(leagueEditionId, gameId, "EVENT_RECORDED");
+  return getAdminScoresheet(leagueEditionId, gameId, "EVENT_RECORDED", scope);
 }
 
 async function deleteEvent(
   leagueEditionId: number,
   gameId: number,
   eventId: number,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
 ) {
-  const leagueEdition = await loadCompetitionEdition(leagueEditionId);
+  const leagueEdition = await loadCompetitionEdition(leagueEditionId, {
+    organizerId: organizerIdFromScope(scope),
+  });
 
   await runReadCommittedTransaction(async (tx) => {
     await lockGame(tx, gameId);
@@ -565,16 +585,19 @@ async function deleteEvent(
     });
   });
 
-  return getAdminScoresheet(leagueEditionId, gameId, "EVENT_DELETED");
+  return getAdminScoresheet(leagueEditionId, gameId, "EVENT_DELETED", scope);
 }
 
 async function finishFromScoresheet(
   leagueEditionId: number,
   gameId: number,
   input: { resultNote?: string | null },
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
 ) {
   const [editionRes, preGameRes] = await Promise.allSettled([
-    loadCompetitionEdition(leagueEditionId),
+    loadCompetitionEdition(leagueEditionId, {
+      organizerId: organizerIdFromScope(scope),
+    }),
     loadGame(leagueEditionId, gameId),
   ]);
   const leagueEdition = unwrap(editionRes);
@@ -660,15 +683,18 @@ async function finishFromScoresheet(
     }
   });
 
-  return getAdminScoresheet(leagueEditionId, gameId, "GAME_FINISHED");
+  return getAdminScoresheet(leagueEditionId, gameId, "GAME_FINISHED", scope);
 }
 
 async function saveManualStats(
   leagueEditionId: number,
   gameId: number,
   input: { stats: ManualStatRowInput[] },
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
 ) {
-  const leagueEdition = await loadCompetitionEdition(leagueEditionId);
+  const leagueEdition = await loadCompetitionEdition(leagueEditionId, {
+    organizerId: organizerIdFromScope(scope),
+  });
 
   await runReadCommittedTransaction(async (tx) => {
     await lockGame(tx, gameId);
@@ -744,7 +770,7 @@ async function saveManualStats(
     }
   });
 
-  return getAdminScoresheet(leagueEditionId, gameId, "STATS_SAVED");
+  return getAdminScoresheet(leagueEditionId, gameId, "STATS_SAVED", scope);
 }
 
 export default {

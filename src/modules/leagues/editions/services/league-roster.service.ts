@@ -67,7 +67,7 @@ export async function fetchMembersPage(
   leagueTeamId: number,
   query: MembersQuery,
   actor: Actor,
-  options?: { allowInactive?: boolean },
+  options?: { allowInactive?: boolean; organizerId?: number },
 ) {
   const leagueEdition = await loadLeagueEditionContext(
     leagueEditionId,
@@ -139,7 +139,7 @@ export async function fetchCandidatesPage(
   leagueTeamId: number,
   query: CandidatesQuery,
   actor: Actor,
-  options?: { allowInactive?: boolean },
+  options?: { allowInactive?: boolean; organizerId?: number },
 ) {
   const leagueEdition = await loadLeagueEditionContext(
     leagueEditionId,
@@ -266,7 +266,7 @@ export async function persistAddedMembers(
   leagueTeamId: number,
   teamMemberIds: number[],
   actor: Actor,
-  options?: { allowInactive?: boolean },
+  options?: { allowInactive?: boolean; organizerId?: number },
 ) {
   const leagueEdition = await loadLeagueEditionContext(
     leagueEditionId,
@@ -297,8 +297,13 @@ export async function persistAddedMembers(
     return await runReadCommittedTransaction(async (tx) => {
       await lockLeagueTeams(tx, [leagueTeamId]);
 
-      const freshEdition = await tx.leagueEdition.findUnique({
-        where: { id: leagueEditionId },
+      const freshEdition = await tx.leagueEdition.findFirst({
+        where: {
+          id: leagueEditionId,
+          ...(options?.organizerId !== undefined
+            ? { organizerId: options.organizerId }
+            : {}),
+        },
         select: { status: true, rosterDeadline: true, maxPlayersPerTeam: true },
       });
       if (!freshEdition) {
@@ -353,7 +358,7 @@ async function removeMember(
   leagueTeamId: number,
   memberId: number,
   actor: Actor,
-  options?: { allowInactive?: boolean },
+  options?: { allowInactive?: boolean; organizerId?: number },
 ) {
   const leagueEdition = await loadLeagueEditionContext(
     leagueEditionId,
@@ -380,8 +385,13 @@ async function removeMember(
   await runReadCommittedTransaction(async (tx) => {
     await lockLeagueTeams(tx, [leagueTeamId]);
 
-    const freshEdition = await tx.leagueEdition.findUnique({
-      where: { id: leagueEditionId },
+    const freshEdition = await tx.leagueEdition.findFirst({
+      where: {
+        id: leagueEditionId,
+        ...(options?.organizerId !== undefined
+          ? { organizerId: options.organizerId }
+          : {}),
+      },
       select: { status: true, minPlayersPerTeam: true },
     });
     if (!freshEdition) {

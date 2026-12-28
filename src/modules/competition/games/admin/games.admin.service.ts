@@ -75,6 +75,11 @@ import {
   loadRescheduleSource,
   throwGameDenial,
 } from "../lib/games.access.ts";
+import {
+  LEGACY_ADMIN_SCOPE,
+  organizerIdFromScope,
+  type TenantScope,
+} from "../../../../authz/tenant-scope.ts";
 
 interface CreateGameInput {
   bracketSeriesId?: number | null;
@@ -207,8 +212,14 @@ function emptySummary() {
   };
 }
 
-async function listGames(leagueEditionId: number, query: GamesListQuery) {
-  const leagueEdition = await loadCompetitionEdition(leagueEditionId);
+async function listGames(
+  leagueEditionId: number,
+  query: GamesListQuery,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
+) {
+  const leagueEdition = await loadCompetitionEdition(leagueEditionId, {
+    organizerId: organizerIdFromScope(scope),
+  });
   const lock = buildGamesLock(
     getGamesLockReason({ status: leagueEdition.status, format: leagueEdition.format }),
   );
@@ -265,9 +276,15 @@ async function listGames(leagueEditionId: number, query: GamesListQuery) {
   };
 }
 
-async function getGame(leagueEditionId: number, gameId: number) {
+async function getGame(
+  leagueEditionId: number,
+  gameId: number,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
+) {
   const [leagueEdition, game] = await Promise.allSettled([
-    loadCompetitionEdition(leagueEditionId),
+    loadCompetitionEdition(leagueEditionId, {
+      organizerId: organizerIdFromScope(scope),
+    }),
     loadGame(leagueEditionId, gameId),
   ]);
   const loadedEdition = unwrap(leagueEdition);
@@ -522,8 +539,14 @@ async function createGroupGame(
   });
 }
 
-async function createGame(leagueEditionId: number, input: CreateGameInput) {
-  const leagueEdition = await loadCompetitionEdition(leagueEditionId);
+async function createGame(
+  leagueEditionId: number,
+  input: CreateGameInput,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
+) {
+  const leagueEdition = await loadCompetitionEdition(leagueEditionId, {
+    organizerId: organizerIdFromScope(scope),
+  });
   assertGamesCreatable(leagueEdition);
 
   const [home, away] = await Promise.allSettled([
@@ -546,8 +569,13 @@ async function updateSchedule(
   leagueEditionId: number,
   gameId: number,
   input: { scheduledDate?: string | null; scheduledTime?: string | null },
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
 ) {
-  const { leagueEdition, game } = await loadGameWriteContext(leagueEditionId, gameId);
+  const { leagueEdition, game } = await loadGameWriteContext(
+    leagueEditionId,
+    gameId,
+    { organizerId: organizerIdFromScope(scope) },
+  );
   const deps = await loadDependencyContext(leagueEditionId, [game]);
   const actions = evaluateGameActions({
     status: game.status,
@@ -577,8 +605,13 @@ async function updateStatus(
   leagueEditionId: number,
   gameId: number,
   input: { status: "LIVE" | "CANCELED"; cancelReason?: string | null },
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
 ) {
-  const { leagueEdition, game } = await loadGameWriteContext(leagueEditionId, gameId);
+  const { leagueEdition, game } = await loadGameWriteContext(
+    leagueEditionId,
+    gameId,
+    { organizerId: organizerIdFromScope(scope) },
+  );
   const deps = await loadDependencyContext(leagueEditionId, [game]);
   const actions = evaluateGameActions({
     status: game.status,
@@ -613,8 +646,13 @@ async function enterResult(
   leagueEditionId: number,
   gameId: number,
   input: ResultInput,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
 ) {
-  const { leagueEdition, game } = await loadGameWriteContext(leagueEditionId, gameId);
+  const { leagueEdition, game } = await loadGameWriteContext(
+    leagueEditionId,
+    gameId,
+    { organizerId: organizerIdFromScope(scope) },
+  );
 
   const updated = await runReadCommittedTransaction(async (tx) => {
     if (game.bracketSeriesId !== null) {
@@ -705,8 +743,16 @@ async function enterResult(
   return item;
 }
 
-async function clearResult(leagueEditionId: number, gameId: number) {
-  const { leagueEdition, game } = await loadGameWriteContext(leagueEditionId, gameId);
+async function clearResult(
+  leagueEditionId: number,
+  gameId: number,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
+) {
+  const { leagueEdition, game } = await loadGameWriteContext(
+    leagueEditionId,
+    gameId,
+    { organizerId: organizerIdFromScope(scope) },
+  );
 
   const updated = await runReadCommittedTransaction(async (tx) => {
     if (game.bracketSeriesId !== null) {
@@ -778,8 +824,16 @@ async function clearResult(leagueEditionId: number, gameId: number) {
   return item;
 }
 
-async function deleteGame(leagueEditionId: number, gameId: number) {
-  const { leagueEdition, game } = await loadGameWriteContext(leagueEditionId, gameId);
+async function deleteGame(
+  leagueEditionId: number,
+  gameId: number,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
+) {
+  const { leagueEdition, game } = await loadGameWriteContext(
+    leagueEditionId,
+    gameId,
+    { organizerId: organizerIdFromScope(scope) },
+  );
   const deps = await loadDependencyContext(leagueEditionId, [game]);
   const actions = evaluateGameActions({
     status: game.status,

@@ -22,10 +22,15 @@ export { LEAGUE_ROLE_ORDER };
 export async function loadLeagueEditionContext(
   editionId: number,
   actor: Actor,
-  options?: { allowInactive?: boolean },
+  options?: { allowInactive?: boolean; organizerId?: number },
 ): Promise<LeagueEditionContext> {
-  const row = await prisma.leagueEdition.findUnique({
-    where: { id: editionId },
+  const row = await prisma.leagueEdition.findFirst({
+    where: {
+      id: editionId,
+      ...(options?.organizerId !== undefined
+        ? { organizerId: options.organizerId }
+        : {}),
+    },
     select: {
       ...editionSummarySelect,
       _count: {

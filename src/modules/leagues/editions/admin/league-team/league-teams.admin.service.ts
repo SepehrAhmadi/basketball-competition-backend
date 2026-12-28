@@ -44,6 +44,16 @@ import {
   loadTeamEligibilitySnapshots,
   toAdminLeagueRegistrationRequestItem,
 } from "../../../../requests/league-registration/lib/league-registration-request.mapper.ts";
+import {
+  LEGACY_ADMIN_SCOPE,
+  organizerIdFromScope,
+  organizerWhere,
+  type TenantScope,
+} from "../../../../../authz/tenant-scope.ts";
+import {
+  getLeagueTeamLabel,
+  getLeagueTeamsStakeholderUserIds,
+} from "../../../../notifications/lib/notification.recipients.ts";
 
 async function loadLeagueTeamIdsWithGames(ids: number[]): Promise<Set<number>> {
   if (ids.length === 0) return new Set();
@@ -81,12 +91,13 @@ async function listLeagueTeams(
   leagueEditionId: number,
   query: LeagueTeamsQuery,
   actor: Actor,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
 ) {
   const { leagueEdition, items, total } = await fetchLeagueTeamsPage(
     leagueEditionId,
     query,
     actor,
-    { allowInactive: true },
+    { allowInactive: true, organizerId: organizerIdFromScope(scope) },
   );
   const teamIds = items.map((i) => i.id);
   const [idsWithGames, playerCounts] = await Promise.all([
@@ -133,13 +144,20 @@ async function registerOrInviteTeam(
   leagueEditionId: number,
   input: { teamId: number; note?: string },
   actor: Actor,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
 ) {
-  await expireStaleLeagueRegistrationRequests(new Date(), { leagueEditionId });
+  const organizerId = organizerIdFromScope(scope);
+  await expireStaleLeagueRegistrationRequests(new Date(), {
+    leagueEditionId,
+    ...(organizerId !== undefined
+      ? { leagueEdition: { organizerId } }
+      : {}),
+  });
 
   const leagueEdition = await loadLeagueEditionContext(
     leagueEditionId,
     actor,
-    { allowInactive: true },
+    { allowInactive: true, organizerId },
   );
 
   const editionCheck = evaluateAdminInviteEdition(leagueEdition);
@@ -191,8 +209,8 @@ async function registerOrInviteTeam(
           await lockLeagueEdition(tx, leagueEditionId);
 
           const [freshEdition, activeTeamsCount] = await Promise.all([
-            tx.leagueEdition.findUnique({
-              where: { id: leagueEditionId },
+            tx.leagueEdition.findFirst({
+              where: { id: leagueEditionId, ...organizerWhere(scope) },
               select: {
                 id: true,
                 status: true,
@@ -378,10 +396,12 @@ async function listMembers(
   leagueTeamId: number,
   query: MembersQuery,
   actor: Actor,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
 ) {
   const { leagueEdition, items, total, playersCount, access } =
     await fetchMembersPage(leagueEditionId, leagueTeamId, query, actor, {
       allowInactive: true,
+      organizerId: organizerIdFromScope(scope),
     });
   const rows = items.map((row) =>
     toAdminMemberItem(toLeagueTeamMemberRow(row)),
@@ -411,10 +431,12 @@ async function listCandidates(
   leagueTeamId: number,
   query: CandidatesQuery,
   actor: Actor,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
 ) {
   const { leagueEdition, access, members, total, otherUserIds, playersCount } =
     await fetchCandidatesPage(leagueEditionId, leagueTeamId, query, actor, {
       allowInactive: true,
+      organizerId: organizerIdFromScope(scope),
     });
   const items = members.map((m) =>
     mapAdminCandidate(m, leagueEdition, otherUserIds),
@@ -444,15 +466,77 @@ async function addMembers(
   leagueTeamId: number,
   teamMemberIds: number[],
   actor: Actor,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
 ) {
   const created = await persistAddedMembers(
     leagueEditionId,
     leagueTeamId,
     teamMemberIds,
     actor,
-    { allowInactive: true },
+    { allowInactive: true, organizerId: organizerIdFromScope(scope) },
   );
   return created.map((r) => toAdminMemberItem(toLeagueTeamMemberRow(r)));
+}
+
+// Verifies edition + leagueTeam ownership strictly within `scope` before
+// returning notification metadata so callers cannot read another tenant's data.
+async function loadUnregisterNotificationContext(
+  leagueEditionId: number,
+  leagueTeamId: number,
+  actor: Actor,
+  scope: TenantScope,
+) {
+  const organizerId = organizerIdFromScope(scope);
+  const leagueEdition = await loadLeagueEditionContext(leagueEditionId, actor, {
+    allowInactive: true,
+    organizerId,
+  });
+  const owned = await prisma.leagueTeam.findFirst({
+    where: {
+      id: leagueTeamId,
+      leagueEditionId: leagueEdition.id,
+      status: "ACTIVE",
+    },
+    select: { id: true },
+  });
+  if (!owned) {
+    throw new AppError(404, messages.error.leagueTeam.notFound);
+  }
+  const [stakeholderUserIds, label] = await Promise.all([
+    getLeagueTeamsStakeholderUserIds([leagueTeamId]),
+    getLeagueTeamLabel(leagueTeamId),
+  ]);
+  return { stakeholderUserIds, label };
+}
+
+// Verifies edition + leagueTeam + member ownership strictly within `scope`
+// before reading notification metadata.
+async function loadRemoveMemberNotificationContext(
+  leagueEditionId: number,
+  leagueTeamId: number,
+  memberId: number,
+  actor: Actor,
+  scope: TenantScope,
+) {
+  const organizerId = organizerIdFromScope(scope);
+  const leagueEdition = await loadLeagueEditionContext(leagueEditionId, actor, {
+    allowInactive: true,
+    organizerId,
+  });
+  const member = await prisma.leagueTeamMember.findFirst({
+    where: {
+      id: memberId,
+      leagueTeamId,
+      status: "ACTIVE",
+      leagueTeam: { leagueEditionId: leagueEdition.id, status: "ACTIVE" },
+    },
+    select: { userId: true },
+  });
+  if (!member) {
+    throw new AppError(404, messages.error.leagueRoster.notFound);
+  }
+  const label = await getLeagueTeamLabel(leagueTeamId);
+  return { userId: member.userId, label };
 }
 
 export default {
@@ -461,4 +545,6 @@ export default {
   listMembers,
   listCandidates,
   addMembers,
+  loadUnregisterNotificationContext,
+  loadRemoveMemberNotificationContext,
 };

@@ -9,6 +9,12 @@ import {
 import { toAdminSeriesItem } from "../lib/league-series.mapper.ts";
 import { buildSeriesDeleteLock, buildSeriesStatusLock } from "../lib/league-series.advisories.ts";
 import { evaluateSeriesDelete, evaluateSeriesStatusChange } from "../lib/league-series.rules.ts";
+import {
+  LEGACY_ADMIN_SCOPE,
+  organizerWhere,
+  resolveLegacyDefaultOrganizerId,
+  type TenantScope,
+} from "../../../../authz/tenant-scope.ts";
 
 interface AdminLeagueSeriesListQuery {
   page: number;
@@ -47,8 +53,11 @@ function mapSeries(
   return toAdminSeriesItem(row, lock, statusLock);
 }
 
-async function listSeries(query: AdminLeagueSeriesListQuery) {
-  const where: Prisma.LeagueSeriesWhereInput = {};
+async function listSeries(
+  query: AdminLeagueSeriesListQuery,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
+) {
+  const where: Prisma.LeagueSeriesWhereInput = { ...organizerWhere(scope) };
   const search = query.search?.trim();
   if (search) where.name = { contains: search };
   if (query.ageCategoryId) where.ageCategoryId = query.ageCategoryId;
@@ -87,9 +96,12 @@ async function listSeries(query: AdminLeagueSeriesListQuery) {
   };
 }
 
-async function getSeriesById(seriesId: number) {
-  const leagueSeries = await prisma.leagueSeries.findUnique({
-    where: { id: seriesId },
+async function getSeriesById(
+  seriesId: number,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
+) {
+  const leagueSeries = await prisma.leagueSeries.findFirst({
+    where: { id: seriesId, ...organizerWhere(scope) },
     include: seriesAdminInclude,
   });
   if (!leagueSeries) throw new AppError(404, messages.error.leagueSeries.notFound);
@@ -102,6 +114,7 @@ async function getSeriesById(seriesId: number) {
 async function createSeries(
   input: { name: string; ageCategoryId: number },
   file?: Express.Multer.File,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
 ) {
   const category = await prisma.ageCategory.findUnique({
     where: { id: input.ageCategoryId },
@@ -112,9 +125,21 @@ async function createSeries(
     throw new AppError(404, messages.error.ageCategory.notFound);
   }
 
+  let organizerId: number;
+  try {
+    organizerId =
+      scope.mode === "ORGANIZER"
+        ? scope.organizerId
+        : await resolveLegacyDefaultOrganizerId();
+  } catch (err) {
+    if (file) removeFileIfExists(file.path);
+    throw err;
+  }
+
   const dup = await prisma.leagueSeries.findUnique({
     where: {
-      ageCategoryId_name: {
+      organizerId_ageCategoryId_name: {
+        organizerId,
         ageCategoryId: input.ageCategoryId,
         name: input.name,
       },
@@ -131,8 +156,13 @@ async function createSeries(
   try {
     const created = await prisma.leagueSeries.create({
       data: logoUrl
-        ? { name: input.name, ageCategoryId: input.ageCategoryId, logoUrl }
-        : { name: input.name, ageCategoryId: input.ageCategoryId },
+        ? {
+            organizerId,
+            name: input.name,
+            ageCategoryId: input.ageCategoryId,
+            logoUrl,
+          }
+        : { organizerId, name: input.name, ageCategoryId: input.ageCategoryId },
       include: seriesAdminInclude,
     });
     return mapSeries(created, 0);
@@ -148,9 +178,10 @@ async function updateSeries(
   seriesId: number,
   input: { name: string; removeLogo?: boolean },
   file?: Express.Multer.File,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
 ) {
-  const existing = await prisma.leagueSeries.findUnique({
-    where: { id: seriesId },
+  const existing = await prisma.leagueSeries.findFirst({
+    where: { id: seriesId, ...organizerWhere(scope) },
     include: seriesAdminInclude,
   });
   if (!existing) {
@@ -169,6 +200,7 @@ async function updateSeries(
 
   const dup = await prisma.leagueSeries.findFirst({
     where: {
+      organizerId: existing.organizerId,
       ageCategoryId: existing.ageCategoryId,
       name,
       id: { not: seriesId },
@@ -215,9 +247,12 @@ async function updateSeries(
   return mapSeries(updated, openEditionCount);
 }
 
-async function deleteSeries(seriesId: number) {
-  const existing = await prisma.leagueSeries.findUnique({
-    where: { id: seriesId },
+async function deleteSeries(
+  seriesId: number,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
+) {
+  const existing = await prisma.leagueSeries.findFirst({
+    where: { id: seriesId, ...organizerWhere(scope) },
     select: { id: true, logoUrl: true },
   });
   if (!existing) throw new AppError(404, messages.error.leagueSeries.notFound);
@@ -242,9 +277,13 @@ async function deleteSeries(seriesId: number) {
   removeFileIfExists(seriesLogoUrlToPath(existing.logoUrl));
 }
 
-async function updateSeriesStatus(seriesId: number, status: "ACTIVE" | "INACTIVE") {
-  const existing = await prisma.leagueSeries.findUnique({
-    where: { id: seriesId },
+async function updateSeriesStatus(
+  seriesId: number,
+  status: "ACTIVE" | "INACTIVE",
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
+) {
+  const existing = await prisma.leagueSeries.findFirst({
+    where: { id: seriesId, ...organizerWhere(scope) },
     include: seriesAdminInclude,
   });
   if (!existing) throw new AppError(404, messages.error.leagueSeries.notFound);

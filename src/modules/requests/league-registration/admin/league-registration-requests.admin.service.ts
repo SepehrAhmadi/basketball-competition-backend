@@ -17,6 +17,18 @@ import {
   type LeagueRegistrationDirectionValue,
   type LeagueRegistrationRequestStatusValue,
 } from "../lib/league-registration-request.rules.ts";
+import {
+  LEGACY_ADMIN_SCOPE,
+  type TenantScope,
+} from "../../../../authz/tenant-scope.ts";
+
+function requestScopeWhere(
+  scope: TenantScope,
+): Prisma.LeagueRegistrationRequestWhereInput {
+  return scope.mode === "ORGANIZER"
+    ? { leagueEdition: { organizerId: scope.organizerId } }
+    : {};
+}
 
 export interface AdminRegistrationRequestsQuery {
   page: number;
@@ -53,13 +65,22 @@ function throwApproveDenial(code: ApproveLockCode): never {
   }
 }
 
-async function listRequests(query: AdminRegistrationRequestsQuery) {
+async function listRequests(
+  query: AdminRegistrationRequestsQuery,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
+) {
+  const scopeWhere = requestScopeWhere(scope);
   await expireStaleLeagueRegistrationRequests(
     new Date(),
-    query.editionId ? { leagueEditionId: query.editionId } : undefined,
+    query.editionId
+      ? { AND: [scopeWhere, { leagueEditionId: query.editionId }] }
+      : scope.mode === "ORGANIZER"
+        ? scopeWhere
+        : undefined,
   );
 
   const filters: Prisma.LeagueRegistrationRequestWhereInput[] = [];
+  if (scope.mode === "ORGANIZER") filters.push(scopeWhere);
   if (query.direction) filters.push({ direction: query.direction });
   if (query.status) filters.push({ status: query.status });
   if (query.editionId) filters.push({ leagueEditionId: query.editionId });
@@ -120,19 +141,34 @@ async function listRequests(query: AdminRegistrationRequestsQuery) {
   };
 }
 
-async function getSummary() {
-  await expireStaleLeagueRegistrationRequests();
+async function getSummary(scope: TenantScope = LEGACY_ADMIN_SCOPE) {
+  const scopeWhere = requestScopeWhere(scope);
+  await expireStaleLeagueRegistrationRequests(
+    new Date(),
+    scope.mode === "ORGANIZER" ? scopeWhere : undefined,
+  );
   const pendingCount = await prisma.leagueRegistrationRequest.count({
-    where: { status: "PENDING", direction: "CLUB_REQUEST" },
+    where: {
+      ...scopeWhere,
+      status: "PENDING",
+      direction: "CLUB_REQUEST",
+    },
   });
   return { pendingCount };
 }
 
-async function approveRequest(requestId: number, reviewerUserId: number) {
-  await expireStaleLeagueRegistrationRequests(new Date(), { id: requestId });
+async function approveRequest(
+  requestId: number,
+  reviewerUserId: number,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
+) {
+  const scopeWhere = requestScopeWhere(scope);
+  await expireStaleLeagueRegistrationRequests(new Date(), {
+    AND: [{ id: requestId }, scopeWhere],
+  });
 
-  const initial = await prisma.leagueRegistrationRequest.findUnique({
-    where: { id: requestId },
+  const initial = await prisma.leagueRegistrationRequest.findFirst({
+    where: { id: requestId, ...scopeWhere },
     select: {
       id: true,
       leagueEditionId: true,
@@ -159,8 +195,8 @@ async function approveRequest(requestId: number, reviewerUserId: number) {
       // Global lock order: league_editions -> league_teams -> league_groups
       await lockLeagueEdition(tx, initial.leagueEditionId);
 
-      const reqRow = await tx.leagueRegistrationRequest.findUnique({
-        where: { id: requestId },
+      const reqRow = await tx.leagueRegistrationRequest.findFirst({
+        where: { id: requestId, ...scopeWhere },
         include: {
           team: {
             select: {
@@ -277,11 +313,15 @@ async function rejectRequest(
   requestId: number,
   input: { responseNote?: string },
   reviewerUserId: number,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
 ) {
-  await expireStaleLeagueRegistrationRequests(new Date(), { id: requestId });
+  const scopeWhere = requestScopeWhere(scope);
+  await expireStaleLeagueRegistrationRequests(new Date(), {
+    AND: [{ id: requestId }, scopeWhere],
+  });
 
-  const existing = await prisma.leagueRegistrationRequest.findUnique({
-    where: { id: requestId },
+  const existing = await prisma.leagueRegistrationRequest.findFirst({
+    where: { id: requestId, ...scopeWhere },
     select: { id: true, status: true, direction: true },
   });
   if (!existing) {
@@ -299,7 +339,12 @@ async function rejectRequest(
 
   const now = new Date();
   const result = await prisma.leagueRegistrationRequest.updateMany({
-    where: { id: requestId, status: "PENDING", direction: "CLUB_REQUEST" },
+    where: {
+      id: requestId,
+      ...scopeWhere,
+      status: "PENDING",
+      direction: "CLUB_REQUEST",
+    },
     data: {
       status: "REJECTED",
       pendingKey: null,
@@ -334,11 +379,18 @@ async function rejectRequest(
   };
 }
 
-async function cancelInvite(requestId: number, actorUserId: number) {
-  await expireStaleLeagueRegistrationRequests(new Date(), { id: requestId });
+async function cancelInvite(
+  requestId: number,
+  actorUserId: number,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
+) {
+  const scopeWhere = requestScopeWhere(scope);
+  await expireStaleLeagueRegistrationRequests(new Date(), {
+    AND: [{ id: requestId }, scopeWhere],
+  });
 
-  const existing = await prisma.leagueRegistrationRequest.findUnique({
-    where: { id: requestId },
+  const existing = await prisma.leagueRegistrationRequest.findFirst({
+    where: { id: requestId, ...scopeWhere },
     select: { id: true, status: true, direction: true },
   });
   if (!existing) {
@@ -355,7 +407,12 @@ async function cancelInvite(requestId: number, actorUserId: number) {
   }
 
   const result = await prisma.leagueRegistrationRequest.updateMany({
-    where: { id: requestId, status: "PENDING", direction: "ORGANIZER_INVITE" },
+    where: {
+      id: requestId,
+      ...scopeWhere,
+      status: "PENDING",
+      direction: "ORGANIZER_INVITE",
+    },
     data: {
       status: "CANCELED",
       pendingKey: null,

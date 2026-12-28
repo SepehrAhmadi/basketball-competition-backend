@@ -3,6 +3,7 @@ import bcrypt from "bcrypt";
 import prisma from "../config/db.config.ts";
 import { loadGroupedBracketSeedData } from "../modules/competition/brackets/lib/brackets.queries.ts";
 import { evaluateBracketCreate } from "../modules/competition/brackets/lib/brackets.rules.ts";
+import { resolveLegacyDefaultOrganizerId } from "../authz/tenant-scope.ts";
 
 const ORG_CLUB_NAMES = [
   { org: "باشگاه بسکتبال آذرخش تهران", team: "آذرخش تهران", city: "تهران" },
@@ -83,14 +84,18 @@ async function main() {
 
   const seeded = await prisma.$transaction(
     async (tx) => {
-      // 1. Season
+      // 1. Season & Organizer
       let season = await tx.season.findFirst({
         where: { isActive: true },
         orderBy: { id: "desc" },
       });
+      const organizerId = season
+        ? season.organizerId
+        : await resolveLegacyDefaultOrganizerId(tx);
       if (!season) {
         season = await tx.season.create({
           data: {
+            organizerId,
             name: `فصل آزمایشی ${runTag}`,
             startDate: new Date("2026-03-21"),
             endDate: new Date("2027-03-20"),
@@ -117,6 +122,7 @@ async function main() {
       // 3. LeagueSeries & LeagueEdition
       const leagueSeries = await tx.leagueSeries.create({
         data: {
+          organizerId,
           name: `لیگ برتر بسکتبال (تست ${runTag})`,
           ageCategoryId: ageCategory.id,
           status: "ACTIVE",
@@ -125,6 +131,7 @@ async function main() {
 
       const leagueEdition = await tx.leagueEdition.create({
         data: {
+          organizerId,
           seriesId: leagueSeries.id,
           ageCategoryCutoffId: cutoff.id,
           status: "ACTIVE",

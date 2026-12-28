@@ -36,9 +36,19 @@ import {
   loadGroupGameCounts,
   loadGroupSummaries,
 } from "../lib/groups.queries.ts";
+import {
+  LEGACY_ADMIN_SCOPE,
+  organizerIdFromScope,
+  type TenantScope,
+} from "../../../../authz/tenant-scope.ts";
 
-async function listGroups(leagueEditionId: number) {
-  const leagueEdition = await loadGroupsEdition(leagueEditionId);
+async function listGroups(
+  leagueEditionId: number,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
+) {
+  const leagueEdition = await loadGroupsEdition(leagueEditionId, {
+    organizerId: organizerIdFromScope(scope),
+  });
   const includeDeleted = isLeagueFinished(leagueEdition.status);
   const lock = buildGroupsLock(getGroupsLockReason(leagueEdition.status));
 
@@ -115,8 +125,11 @@ async function listGroups(leagueEditionId: number) {
 async function listUnassignedTeams(
   leagueEditionId: number,
   query: { page: number; pageSize: number; search?: string },
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
 ) {
-  await loadGroupsEdition(leagueEditionId);
+  await loadGroupsEdition(leagueEditionId, {
+    organizerId: organizerIdFromScope(scope),
+  });
   const search = query.search?.trim();
   const where = {
     ...activeLeagueTeamWhere(leagueEditionId),
@@ -155,8 +168,11 @@ async function assertNoBracket(
 async function createGroup(
   leagueEditionId: number,
   input: { name: string; qualifiersOverride?: number | null },
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
 ) {
-  const leagueEdition = await loadGroupsEdition(leagueEditionId);
+  const leagueEdition = await loadGroupsEdition(leagueEditionId, {
+    organizerId: organizerIdFromScope(scope),
+  });
   assertGroupsEditable(leagueEdition);
   await assertNoBracket(leagueEditionId);
   const groupCount = await prisma.group.count({ where: { leagueEditionId } });
@@ -202,8 +218,11 @@ async function updateGroup(
   leagueEditionId: number,
   groupId: number,
   input: { name?: string; qualifiersOverride?: number | null },
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
 ) {
-  const leagueEdition = await loadGroupsEdition(leagueEditionId);
+  const leagueEdition = await loadGroupsEdition(leagueEditionId, {
+    organizerId: organizerIdFromScope(scope),
+  });
   assertGroupsEditable(leagueEdition);
   const group = await loadGroup(leagueEditionId, groupId);
   const bracketCount = await prisma.bracket.count({
@@ -273,8 +292,14 @@ async function updateGroup(
   }
 }
 
-async function deleteGroup(leagueEditionId: number, groupId: number) {
-  const leagueEdition = await loadGroupsEdition(leagueEditionId);
+async function deleteGroup(
+  leagueEditionId: number,
+  groupId: number,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
+) {
+  const leagueEdition = await loadGroupsEdition(leagueEditionId, {
+    organizerId: organizerIdFromScope(scope),
+  });
   assertGroupsEditable(leagueEdition);
   await loadGroup(leagueEditionId, groupId);
   await assertNoBracket(leagueEditionId);
@@ -314,8 +339,14 @@ async function assignTeam(
   leagueEditionId: number,
   groupId: number,
   leagueTeamId: number,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
 ) {
-  const { leagueEdition } = await loadAssignmentContext(leagueEditionId, groupId, leagueTeamId);
+  const { leagueEdition } = await loadAssignmentContext(
+    leagueEditionId,
+    groupId,
+    leagueTeamId,
+    { organizerId: organizerIdFromScope(scope) },
+  );
   await assertNoBracket(leagueEditionId);
   let assignment: { changed: boolean; previousGroupId: number | null };
   try {
@@ -391,8 +422,13 @@ async function removeTeam(
   leagueEditionId: number,
   groupId: number,
   leagueTeamId: number,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
 ) {
-  const { leagueEdition } = await loadRemovalContext(leagueEditionId, groupId);
+  const { leagueEdition } = await loadRemovalContext(
+    leagueEditionId,
+    groupId,
+    { organizerId: organizerIdFromScope(scope) },
+  );
   await assertNoBracket(leagueEditionId);
   await runReadCommittedTransaction(async (tx) => {
     await lockLeagueTeams(tx, [leagueTeamId]);

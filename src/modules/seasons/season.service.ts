@@ -1,7 +1,12 @@
 import prisma from "../../config/db.config.ts";
 import AppError from "../../utils/appError.ts";
-import findOrFail from "../../utils/findOrFail.ts";
 import { messages } from "../../language/message.ts";
+import {
+  LEGACY_ADMIN_SCOPE,
+  organizerWhere,
+  resolveLegacyDefaultOrganizerId,
+  type TenantScope,
+} from "../../authz/tenant-scope.ts";
 import {
   jalaliToGregorian,
   gregorianToJalali,
@@ -41,9 +46,13 @@ function withUsage<T extends { isActive: boolean }>(season: T, inUse: boolean) {
   return { ...season, inUse, deleteLock, statusLock };
 }
 
-async function listSeasons({ page, pageSize, includeInactive, status, isAdmin }: ListSeasonsQuery) {
+async function listSeasons(
+  { page, pageSize, includeInactive, status, isAdmin }: ListSeasonsQuery,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
+) {
+  const effectiveIsAdmin = scope.mode === "ORGANIZER" ? true : Boolean(isAdmin);
   let where: Prisma.SeasonWhereInput;
-  if (!isAdmin) {
+  if (!effectiveIsAdmin) {
     where = { isActive: true };
   } else if (status === "ACTIVE") {
     where = { isActive: true };
@@ -52,8 +61,11 @@ async function listSeasons({ page, pageSize, includeInactive, status, isAdmin }:
   } else if (includeInactive === false) {
     where = { isActive: true };
   } else {
-    // Admin default: return all seasons (both active and inactive).
+    // Admin/organizer default: return all seasons (both active and inactive).
     where = {};
+  }
+  if (scope.mode === "ORGANIZER") {
+    where = { ...where, organizerId: scope.organizerId };
   }
   const [items, total] = await prisma.$transaction([
     prisma.season.findMany({
@@ -64,12 +76,16 @@ async function listSeasons({ page, pageSize, includeInactive, status, isAdmin }:
     }),
     prisma.season.count({ where }),
   ]);
-  const usage = isAdmin ? await loadSeasonUsageMap(items.map((season) => season.id)) : new Map<number, boolean>();
+  const usage = effectiveIsAdmin
+    ? await loadSeasonUsageMap(items.map((season) => season.id))
+    : new Map<number, boolean>();
 
   return {
     items: items.map((season) =>
       toJalaliResponse(
-        isAdmin ? withUsage(season, usage.get(season.id) ?? false) : season,
+        effectiveIsAdmin
+          ? withUsage(season, usage.get(season.id) ?? false)
+          : season,
       ),
     ),
     total,
@@ -78,12 +94,23 @@ async function listSeasons({ page, pageSize, includeInactive, status, isAdmin }:
   };
 }
 
-async function getSeasonById(seasonId: number, canSeeInactive = false) {
-  const season = await findOrFail(prisma.season, seasonId, messages.error.season.notFound);
-  if (!season.isActive && !canSeeInactive)
+async function getSeasonById(
+  seasonId: number,
+  canSeeInactive = false,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
+) {
+  const season = await prisma.season.findFirst({
+    where: { id: seasonId, ...organizerWhere(scope) },
+  });
+  if (!season) throw new AppError(404, messages.error.season.notFound);
+  const effectiveCanSeeInactive =
+    scope.mode === "ORGANIZER" ? true : canSeeInactive;
+  if (!season.isActive && !effectiveCanSeeInactive)
     throw new AppError(404, messages.error.season.notFound);
   return toJalaliResponse(
-    canSeeInactive ? withUsage(season, await loadSeasonUsage(seasonId)) : season,
+    effectiveCanSeeInactive
+      ? withUsage(season, await loadSeasonUsage(seasonId))
+      : season,
   );
 }
 
@@ -94,13 +121,22 @@ interface CreateSeasonInput {
   isActive: boolean;
 }
 
-async function createSeason(input: CreateSeasonInput) {
+async function createSeason(
+  input: CreateSeasonInput,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
+) {
   if (input.endDate < input.startDate) {
     throw new AppError(400, messages.error.season.endDateBeforeStartDate);
   }
 
+  const organizerId =
+    scope.mode === "ORGANIZER"
+      ? scope.organizerId
+      : await resolveLegacyDefaultOrganizerId();
+
   const season = await prisma.season.create({
     data: {
+      organizerId,
       name: input.name,
       startDate: jalaliToGregorian(input.startDate),
       endDate: jalaliToGregorian(input.endDate),
@@ -117,8 +153,15 @@ interface UpdateSeasonInput {
   isActive?: boolean;
 }
 
-async function updateSeason(seasonId: number, input: UpdateSeasonInput) {
-  const existingSeason = await findOrFail(prisma.season, seasonId, messages.error.season.notFound);
+async function updateSeason(
+  seasonId: number,
+  input: UpdateSeasonInput,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
+) {
+  const existingSeason = await prisma.season.findFirst({
+    where: { id: seasonId, ...organizerWhere(scope) },
+  });
+  if (!existingSeason) throw new AppError(404, messages.error.season.notFound);
 
   const { startDate, endDate, ...rest } = input;
   const finalStartDate = startDate ?? gregorianToJalali(existingSeason.startDate)!;
@@ -152,8 +195,15 @@ async function updateSeason(seasonId: number, input: UpdateSeasonInput) {
   return toJalaliResponse(updated);
 }
 
-async function deleteSeason(seasonId: number) {
-  await findOrFail(prisma.season, seasonId, messages.error.season.notFound);
+async function deleteSeason(
+  seasonId: number,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
+) {
+  const existingSeason = await prisma.season.findFirst({
+    where: { id: seasonId, ...organizerWhere(scope) },
+    select: { id: true },
+  });
+  if (!existingSeason) throw new AppError(404, messages.error.season.notFound);
   const decision = evaluateSeasonDelete({ inUse: await loadSeasonUsage(seasonId) });
   if (!decision.allowed) throw new AppError(409, messages.error.season.inUse);
 

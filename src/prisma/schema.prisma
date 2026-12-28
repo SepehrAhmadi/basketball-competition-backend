@@ -454,15 +454,19 @@ model Team {
 }
 
 model Season {
-  id        Int       @id @default(autoincrement())
-  name      String
-  startDate DateTime  @map("start_date")
-  endDate   DateTime  @map("end_date")
-  isActive  Boolean   @default(true) @map("is_active")
-  createdAt DateTime  @default(now()) @map("created_at")
+  id          Int       @id @default(autoincrement())
+  organizerId Int       @map("organizer_id")
+  name        String
+  startDate   DateTime  @map("start_date")
+  endDate     DateTime  @map("end_date")
+  isActive    Boolean   @default(true) @map("is_active")
+  createdAt   DateTime  @default(now()) @map("created_at")
 
+  organizer          Organizer           @relation(fields: [organizerId], references: [id])
   ageCategoryCutoffs AgeCategoryCutoff[]
 
+  @@index([organizerId, startDate])
+  @@index([organizerId, isActive])
   @@map("seasons")
 }
 
@@ -524,6 +528,7 @@ model TeamMember {
 
 model LeagueSeries {
   id            Int                @id @default(autoincrement())
+  organizerId   Int                @map("organizer_id")
   name          String
   ageCategoryId Int                @map("age_category_id")
   logoUrl       String?            @map("logo_url")
@@ -531,15 +536,19 @@ model LeagueSeries {
   createdAt     DateTime           @default(now()) @map("created_at")
   updatedAt     DateTime           @updatedAt @map("updated_at")
 
+  organizer   Organizer       @relation(fields: [organizerId], references: [id])
   ageCategory AgeCategory     @relation(fields: [ageCategoryId], references: [id])
   editions    LeagueEdition[]
 
-  @@unique([ageCategoryId, name])
+  @@unique([organizerId, ageCategoryId, name])
+  @@index([ageCategoryId])
+  @@index([organizerId, status])
   @@map("league_series")
 }
 
 model LeagueEdition {
   id                        Int             @id @default(autoincrement())
+  organizerId               Int             @map("organizer_id")
   seriesId                  Int             @map("series_id")
   ageCategoryCutoffId       Int             @map("age_category_cutoff_id")
   status                    LeagueStatus    @default(INACTIVE)
@@ -560,6 +569,7 @@ model LeagueEdition {
   createdAt                 DateTime               @default(now()) @map("created_at")
   updatedAt                 DateTime               @updatedAt @map("updated_at")
 
+  organizer            Organizer                   @relation(fields: [organizerId], references: [id])
   series               LeagueSeries                @relation(fields: [seriesId], references: [id])
   ageCategoryCutoff    AgeCategoryCutoff           @relation(fields: [ageCategoryCutoffId], references: [id])
   teams                LeagueTeam[]
@@ -570,6 +580,8 @@ model LeagueEdition {
 
   @@unique([seriesId, ageCategoryCutoffId])
   @@index([ageCategoryCutoffId])
+  @@index([organizerId, status])
+  @@index([organizerId, seriesId])
   @@map("league_editions")
 }
 
@@ -948,10 +960,13 @@ model Organizer {
   createdAt          DateTime                   @default(now()) @map("created_at")
   updatedAt          DateTime                   @updatedAt @map("updated_at")
 
-  createdBy User?                   @relation("OrganizerCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
-  members   OrganizerMember[]
-  roles     OrganizerRole[]
-  invites   OrganizerMemberInvite[]
+  createdBy      User?                   @relation("OrganizerCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  members        OrganizerMember[]
+  roles          OrganizerRole[]
+  invites        OrganizerMemberInvite[]
+  seasons        Season[]
+  leagueSeries   LeagueSeries[]
+  leagueEditions LeagueEdition[]
 
   @@index([status, organizerType])
   @@index([status, province, city])

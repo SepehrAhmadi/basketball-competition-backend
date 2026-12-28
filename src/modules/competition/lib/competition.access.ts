@@ -22,10 +22,15 @@ export type CompetitionEdition = Prisma.LeagueEditionGetPayload<{
 
 export async function loadCompetitionEdition(
   leagueEditionId: number,
-  options?: { hideInactiveFrom?: Actor },
+  options?: { hideInactiveFrom?: Actor; organizerId?: number },
 ): Promise<CompetitionEdition> {
-  const leagueEdition = await prisma.leagueEdition.findUnique({
-    where: { id: leagueEditionId },
+  const leagueEdition = await prisma.leagueEdition.findFirst({
+    where: {
+      id: leagueEditionId,
+      ...(options?.organizerId !== undefined
+        ? { organizerId: options.organizerId }
+        : {}),
+    },
     select: competitionEditionSelect,
   });
   if (!leagueEdition) throw new AppError(404, messages.error.leagueEdition.notFound);

@@ -21,6 +21,11 @@ import {
   evaluatePlayerAgeAdvisory,
   loadTeamSeasonCutoff,
 } from "../../teams/lib/team.age.ts";
+import {
+  LEGACY_ADMIN_SCOPE,
+  organizerWhere,
+  type TenantScope,
+} from "../../../authz/tenant-scope.ts";
 
 const ORGANIZATION_STATUS_LABELS_FA: Record<OrganizationStatus, string> = {
   ACTIVE: "فعال",
@@ -157,8 +162,11 @@ async function getTeamsDropdown(query: SearchQuery) {
   };
 }
 
-async function getSeasonsDropdown(query: SearchQuery) {
-  const where: Prisma.SeasonWhereInput = {};
+async function getSeasonsDropdown(
+  query: SearchQuery,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
+) {
+  const where: Prisma.SeasonWhereInput = { ...organizerWhere(scope) };
   if (query.search?.trim()) {
     where.name = { contains: query.search.trim() };
   }
@@ -364,9 +372,13 @@ interface AdminLeagueEditionDropdownQuery {
   pageSize: number;
 }
 
-// Admin-only: every status is visible, including INACTIVE drafts.
-async function getLeagueEditionsDropdown(query: AdminLeagueEditionDropdownQuery) {
+// Admin/organizer: every status is visible, including INACTIVE drafts.
+async function getLeagueEditionsDropdown(
+  query: AdminLeagueEditionDropdownQuery,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
+) {
   const where: Prisma.LeagueEditionWhereInput = {
+    ...organizerWhere(scope),
     status: { in: [...resolveLeagueStatuses(query.status)] },
   };
   if (query.seriesId) where.seriesId = query.seriesId;
@@ -432,9 +444,12 @@ interface AdminLeagueSeriesDropdownQuery {
   pageSize: number;
 }
 
-// Admin-only: league identity options for series/edition selectors.
-async function getLeagueSeriesDropdown(query: AdminLeagueSeriesDropdownQuery) {
-  const where: Prisma.LeagueSeriesWhereInput = {};
+// Admin/organizer: league identity options for series/edition selectors.
+async function getLeagueSeriesDropdown(
+  query: AdminLeagueSeriesDropdownQuery,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
+) {
+  const where: Prisma.LeagueSeriesWhereInput = { ...organizerWhere(scope) };
   if (query.search) where.name = { contains: query.search };
   if (query.ageCategoryId) where.ageCategoryId = query.ageCategoryId;
   if (query.status) where.status = query.status;
@@ -479,9 +494,12 @@ interface AdminLeagueGroupsDropdownQuery {
   pageSize: number;
 }
 
-async function getLeagueGroupsDropdown(query: AdminLeagueGroupsDropdownQuery) {
-  const leagueEdition = await prisma.leagueEdition.findUnique({
-    where: { id: query.leagueEditionId },
+async function getLeagueGroupsDropdown(
+  query: AdminLeagueGroupsDropdownQuery,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
+) {
+  const leagueEdition = await prisma.leagueEdition.findFirst({
+    where: { id: query.leagueEditionId, ...organizerWhere(scope) },
     select: { status: true },
   });
   if (!leagueEdition) throw new AppError(404, messages.error.leagueEdition.notFound);
@@ -511,9 +529,12 @@ interface AdminLeagueTeamsDropdownQuery extends AdminLeagueGroupsDropdownQuery {
   groupId?: number;
 }
 
-async function getLeagueTeamsDropdown(query: AdminLeagueTeamsDropdownQuery) {
-  const leagueEdition = await prisma.leagueEdition.findUnique({
-    where: { id: query.leagueEditionId },
+async function getLeagueTeamsDropdown(
+  query: AdminLeagueTeamsDropdownQuery,
+  scope: TenantScope = LEGACY_ADMIN_SCOPE,
+) {
+  const leagueEdition = await prisma.leagueEdition.findFirst({
+    where: { id: query.leagueEditionId, ...organizerWhere(scope) },
     select: { status: true },
   });
   if (!leagueEdition) throw new AppError(404, messages.error.leagueEdition.notFound);
