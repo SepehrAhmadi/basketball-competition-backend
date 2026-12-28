@@ -8,6 +8,7 @@ import {
 } from "./league-edition.rules.ts";
 import {
   notifyAdminEvent,
+  notifyOrganizerEvent,
   notifyUserEvent,
 } from "../../../notifications/lib/notification.dispatcher.ts";
 import {
@@ -101,6 +102,7 @@ export async function processPreDeadlineRosterReminders(
     },
     select: {
       id: true,
+      organizerId: true,
       rosterDeadline: true,
       minPlayersPerTeam: true,
       series: { select: { id: true, name: true } },
@@ -176,6 +178,7 @@ export async function processPreDeadlineRosterReminders(
             actorUserId: null,
             entityId: edition.id,
             metadata: {
+              organizerId: edition.organizerId,
               editionId: edition.id,
               seriesId: edition.series.id,
               leagueTeamId: lt.id,
@@ -205,6 +208,7 @@ export async function processPreDeadlineRosterReminders(
             actorUserId: null,
             entityId: edition.id,
             metadata: {
+              organizerId: edition.organizerId,
               editionId: edition.id,
               seriesId: edition.series.id,
               leagueTeamId: lt.id,
@@ -244,6 +248,7 @@ export async function advanceExpiredRegistrations(
     },
     select: {
       id: true,
+      organizerId: true,
       minPlayersPerTeam: true,
       deadlineBlockedNotifiedAt: true,
       series: { select: { id: true, name: true } },
@@ -252,6 +257,7 @@ export async function advanceExpiredRegistrations(
   });
   if (expired.length === 0) return 0;
   const expiredIds = expired.map((l) => l.id);
+  const editionById = new Map(expired.map((e) => [e.id, e]));
 
   const teams = await prisma.leagueTeam.findMany({
     where: {
@@ -315,19 +321,39 @@ export async function advanceExpiredRegistrations(
         data: { deadlineBlockedNotifiedAt: now },
       });
       if (claimed.count > 0) {
-        await notifyAdminEvent("league_edition.activation_blocked", {
-          actorUserId: null,
-          entityId: edition.id,
-          metadata: {
-            editionId: edition.id,
-            seriesId: edition.series.id,
-            incompleteCount: incompleteTeams.length,
-          },
-          params: {
-            leagueName: edition.series.name,
-            incompleteCount: incompleteTeams.length,
-          },
-        });
+        await Promise.all([
+          notifyAdminEvent("league_edition.activation_blocked", {
+            actorUserId: null,
+            entityId: edition.id,
+            metadata: {
+              editionId: edition.id,
+              seriesId: edition.series.id,
+              incompleteCount: incompleteTeams.length,
+            },
+            params: {
+              leagueName: edition.series.name,
+              incompleteCount: incompleteTeams.length,
+            },
+          }),
+          notifyOrganizerEvent(
+            edition.organizerId,
+            "league_edition.activation_blocked",
+            {
+              actorUserId: null,
+              entityId: edition.id,
+              metadata: {
+                organizerId: edition.organizerId,
+                editionId: edition.id,
+                seriesId: edition.series.id,
+                incompleteCount: incompleteTeams.length,
+              },
+              params: {
+                leagueName: edition.series.name,
+                incompleteCount: incompleteTeams.length,
+              },
+            },
+          ),
+        ]);
       }
     }
 
@@ -376,19 +402,46 @@ export async function advanceExpiredRegistrations(
     });
 
     for (const editionId of promotable) {
-      await notifyAdminEvent("league_edition.auto_activated", {
-        actorUserId: null,
-        entityId: editionId,
-        metadata: { editionId, status: "ACTIVE", automated: true },
-        params: { editionId },
-      });
+      const ed = editionById.get(editionId);
+      await Promise.all([
+        notifyAdminEvent("league_edition.auto_activated", {
+          actorUserId: null,
+          entityId: editionId,
+          metadata: { editionId, status: "ACTIVE", automated: true },
+          params: { editionId },
+        }),
+        ...(ed
+          ? [
+              notifyOrganizerEvent(
+                ed.organizerId,
+                "league_edition.auto_activated",
+                {
+                  actorUserId: null,
+                  entityId: editionId,
+                  metadata: {
+                    organizerId: ed.organizerId,
+                    editionId,
+                    status: "ACTIVE",
+                    automated: true,
+                  },
+                  params: { editionId },
+                },
+              ),
+            ]
+          : []),
+      ]);
       const { userIds, leagueName } =
         await getLeagueEditionStakeholderUserIds(editionId);
       await notifyUserEvent("league_edition.status_updated", {
         recipientUserIds: userIds,
         actorUserId: null,
         entityId: editionId,
-        metadata: { editionId, status: "ACTIVE", automated: true },
+        metadata: {
+          editionId,
+          ...(ed ? { organizerId: ed.organizerId } : {}),
+          status: "ACTIVE",
+          automated: true,
+        },
         params: { leagueName, status: "ACTIVE" },
       });
     }

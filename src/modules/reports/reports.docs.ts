@@ -169,7 +169,7 @@ registry.registerPath({
   method: "get",
   path: "/reports/leaders/players",
   tags: ["Reports"],
-  summary: "Get ranked player leaders across a season, age category, series, or edition",
+  summary: "Get ranked player leaders (supports organizer, province/city, date range; seasonId requires organizerId)",
   security: [],
   request: { query: publicPlayerLeadersQuerySchema },
   responses: {
@@ -195,7 +195,7 @@ registry.registerPath({
   method: "get",
   path: "/reports/leaders/teams",
   tags: ["Reports"],
-  summary: "Get ranked team leaders across a season, age category, series, or edition",
+  summary: "Get ranked team leaders (supports organizer, province/city, date range; seasonId requires organizerId)",
   security: [],
   request: { query: publicTeamLeadersQuerySchema },
   responses: {
@@ -221,7 +221,7 @@ registry.registerPath({
   method: "get",
   path: "/reports/records",
   tags: ["Reports"],
-  summary: "Get single-game player and match records in scope",
+  summary: "Get single-game player and match records in scope (seasonId requires organizerId)",
   security: [],
   request: { query: publicRecordsQuerySchema },
   responses: {

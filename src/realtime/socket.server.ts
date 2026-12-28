@@ -1,17 +1,31 @@
 import type { Server as HttpServer } from "node:http";
 import { Server as SocketIOServer } from "socket.io";
+import prisma from "../config/db.config.ts";
 import corsOptions from "../config/corsOptions.ts";
 import { createModuleLogger } from "../logger/logger.ts";
 import {
   getBearerToken,
   verifyAccessToken,
 } from "../middleware/auth/accessToken.utils.ts";
+import {
+  loadOrganizerMembership,
+  parseOrganizerIdHeader,
+  resolveMemberRolesAndPermissions,
+} from "../authz/organizer-context.ts";
+import {
+  loadPlatformAdminRecord,
+  resolvePlatformRolesAndPermissions,
+} from "../authz/platform-admin-context.ts";
 import { expandPermissions } from "../shared/permissions/legacy.permissions.ts";
 import type { AdminLevel } from "../prisma/generated/prisma/enums.ts";
 import {
   ADMIN_ALL_ROOM,
   gameRoom,
   getAdminRoomsForSession,
+  getOrganizerRoomsForSession,
+  getPlatformRoomsForSession,
+  isOrganizerRoom,
+  isPlatformRoom,
   LIVE_GAMES_ROOM,
   userRoom,
 } from "./realtime.rooms.ts";
@@ -19,6 +33,8 @@ import type {
   ClientToServerEvents,
   ServerToClientEvents,
   SocketData,
+  SocketOrganizerData,
+  SocketPlatformAdminData,
 } from "./realtime.types.ts";
 
 export type TypedIOServer = SocketIOServer<
@@ -46,6 +62,75 @@ function isPositiveInt(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value > 0;
 }
 
+function extractHandshakeOrganizerId(
+  auth: Record<string, unknown> | undefined,
+  organizerHeader: string | string[] | undefined,
+): number | null {
+  const fromAuth = auth?.organizerId;
+  if (typeof fromAuth === "number") {
+    return Number.isSafeInteger(fromAuth) && fromAuth > 0 ? fromAuth : null;
+  }
+  if (typeof fromAuth === "string") {
+    return parseOrganizerIdHeader(fromAuth);
+  }
+  const rawHeader = Array.isArray(organizerHeader)
+    ? organizerHeader[0]
+    : organizerHeader;
+  return parseOrganizerIdHeader(rawHeader);
+}
+
+async function resolveSocketOrganizerSession(
+  organizerId: number,
+  userId: number,
+): Promise<SocketOrganizerData | null> {
+  const membership = await loadOrganizerMembership(organizerId, userId);
+  if (
+    !membership ||
+    membership.status !== "ACTIVE" ||
+    membership.organizer.status !== "ACTIVE"
+  ) {
+    return null;
+  }
+  const { permissions } = resolveMemberRolesAndPermissions(
+    membership.isOwner,
+    membership.roles,
+  );
+  return {
+    organizerId: membership.organizer.id,
+    isOwner: membership.isOwner,
+    permissions,
+  };
+}
+
+async function resolveSocketPlatformSession(
+  userId: number,
+): Promise<SocketPlatformAdminData | null> {
+  const record = await loadPlatformAdminRecord(userId);
+  if (!record || record.status !== "ACTIVE") {
+    return null;
+  }
+  const { permissions } = resolvePlatformRolesAndPermissions(
+    record.isSuperAdmin,
+    record.roles,
+  );
+  return {
+    platformAdminId: record.id,
+    isSuperAdmin: record.isSuperAdmin,
+    permissions,
+  };
+}
+
+function leaveAllOrganizerRooms(socket: {
+  rooms: Set<string>;
+  leave: (room: string) => unknown;
+}): void {
+  for (const room of socket.rooms) {
+    if (isOrganizerRoom(room)) {
+      void socket.leave(room);
+    }
+  }
+}
+
 export function initSocket(httpServer: HttpServer): TypedIOServer {
   if (io) return io;
 
@@ -59,9 +144,12 @@ export function initSocket(httpServer: HttpServer): TypedIOServer {
 
   // Optional JWT authentication at handshake (mirrors optionalJWT on public game routes):
   // - No token => guest connection (allowed to subscribe to public live-game rooms only)
-  // - Valid token => authenticated user (auto-joined to personal + admin permission rooms)
+  // - Valid token => authenticated user (auto-joined to personal + admin/ops/organizer rooms)
   // - Invalid/expired token => rejected with UNAUTHORIZED so client refreshes token
-  instance.use((socket, next) => {
+  instance.use(async (socket, next) => {
+    socket.data.organizer = null;
+    socket.data.platformAdmin = null;
+
     const token = extractHandshakeToken(
       socket.handshake.auth,
       socket.handshake.headers.authorization,
@@ -80,7 +168,6 @@ export function initSocket(httpServer: HttpServer): TypedIOServer {
         adminLevel: decoded.adminLevel,
         permissions: expandPermissions(decoded.permissions),
       };
-      return next();
     } catch (err) {
       socketLogger.warn(
         { err, socketId: socket.id },
@@ -88,6 +175,57 @@ export function initSocket(httpServer: HttpServer): TypedIOServer {
       );
       return next(new Error("UNAUTHORIZED"));
     }
+
+    try {
+      socket.data.platformAdmin = await resolveSocketPlatformSession(
+        socket.data.user.userId,
+      );
+    } catch (err) {
+      socketLogger.warn(
+        { err, socketId: socket.id, userId: socket.data.user.userId },
+        "Socket handshake platform admin context lookup failed",
+      );
+      socket.data.platformAdmin = null;
+    }
+
+    const requestedOrgId = extractHandshakeOrganizerId(
+      socket.handshake.auth,
+      socket.handshake.headers["x-organizer-id"],
+    );
+    if (requestedOrgId !== null) {
+      try {
+        const session = await resolveSocketOrganizerSession(
+          requestedOrgId,
+          socket.data.user.userId,
+        );
+        if (!session) {
+          socketLogger.warn(
+            {
+              socketId: socket.id,
+              userId: socket.data.user.userId,
+              organizerId: requestedOrgId,
+            },
+            "Socket handshake organizer context rejected",
+          );
+          socket.data.organizer = null;
+        } else {
+          socket.data.organizer = session;
+        }
+      } catch (err) {
+        socketLogger.warn(
+          {
+            err,
+            socketId: socket.id,
+            userId: socket.data.user.userId,
+            organizerId: requestedOrgId,
+          },
+          "Socket handshake organizer context lookup failed",
+        );
+        socket.data.organizer = null;
+      }
+    }
+
+    return next();
   });
 
   instance.on("connection", (socket) => {
@@ -101,6 +239,27 @@ export function initSocket(httpServer: HttpServer): TypedIOServer {
       );
       if (adminRooms.length > 0) {
         void socket.join(adminRooms);
+      }
+
+      if (socket.data.platformAdmin) {
+        const platformRooms = getPlatformRoomsForSession(
+          socket.data.platformAdmin.isSuperAdmin,
+          socket.data.platformAdmin.permissions,
+        );
+        if (platformRooms.length > 0) {
+          void socket.join(platformRooms);
+        }
+      }
+
+      if (socket.data.organizer) {
+        const organizerRooms = getOrganizerRoomsForSession(
+          socket.data.organizer.organizerId,
+          socket.data.organizer.isOwner,
+          socket.data.organizer.permissions,
+        );
+        if (organizerRooms.length > 0) {
+          void socket.join(organizerRooms);
+        }
       }
     }
 
@@ -125,6 +284,53 @@ export function initSocket(httpServer: HttpServer): TypedIOServer {
 
     socket.on("live-games:unsubscribe", () => {
       void socket.leave(LIVE_GAMES_ROOM);
+    });
+
+    socket.on("organizer:subscribe", async (organizerId, ack) => {
+      if (!socket.data.user) {
+        ack?.({ ok: false, error: "UNAUTHORIZED" });
+        return;
+      }
+      if (!isPositiveInt(organizerId)) {
+        ack?.({ ok: false, error: "INVALID_ORGANIZER_ID" });
+        return;
+      }
+
+      leaveAllOrganizerRooms(socket);
+      try {
+        const session = await resolveSocketOrganizerSession(
+          organizerId,
+          socket.data.user.userId,
+        );
+        if (!session) {
+          socket.data.organizer = null;
+          ack?.({ ok: false, error: "FORBIDDEN" });
+          return;
+        }
+        socket.data.organizer = session;
+        const rooms = getOrganizerRoomsForSession(
+          session.organizerId,
+          session.isOwner,
+          session.permissions,
+        );
+        if (rooms.length > 0) {
+          await socket.join(rooms);
+        }
+        ack?.({ ok: true });
+      } catch (err) {
+        socketLogger.error(
+          { err, socketId: socket.id, userId: socket.data.user.userId, organizerId },
+          "organizer:subscribe failed",
+        );
+        socket.data.organizer = null;
+        ack?.({ ok: false, error: "INTERNAL_ERROR" });
+      }
+    });
+
+    socket.on("organizer:unsubscribe", (ack) => {
+      leaveAllOrganizerRooms(socket);
+      socket.data.organizer = null;
+      ack?.({ ok: true });
     });
 
     socket.on("error", (err) => {
@@ -196,6 +402,134 @@ export async function syncAdminSocketRooms(
     }
   } catch (err) {
     socketLogger.error({ err, userId }, "syncAdminSocketRooms failed");
+  }
+}
+
+/**
+ * Re-synchronizes all active sockets of a user currently subscribed to `organizerId`
+ * directly against DB state (roles, suspension, removal, ownership transfer).
+ */
+export async function syncOrganizerSocketRooms(
+  organizerId: number,
+  userId: number,
+): Promise<void> {
+  const server = getIO();
+  if (!server) return;
+
+  try {
+    const sockets = await server.in(userRoom(userId)).fetchSockets();
+    const targetSockets = sockets.filter(
+      (s) => s.data.organizer?.organizerId === organizerId,
+    );
+    if (targetSockets.length === 0) return;
+
+    const session = await resolveSocketOrganizerSession(organizerId, userId);
+    const nextRooms = new Set(
+      session
+        ? getOrganizerRoomsForSession(
+            organizerId,
+            session.isOwner,
+            session.permissions,
+          )
+        : [],
+    );
+
+    for (const socket of targetSockets) {
+      socket.data.organizer = session;
+
+      for (const room of socket.rooms) {
+        if (isOrganizerRoom(room, organizerId) && !nextRooms.has(room)) {
+          socket.leave(room);
+        }
+      }
+
+      for (const room of nextRooms) {
+        if (!socket.rooms.has(room)) {
+          socket.join(room);
+        }
+      }
+    }
+  } catch (err) {
+    socketLogger.error(
+      { err, organizerId, userId },
+      "syncOrganizerSocketRooms failed",
+    );
+  }
+}
+
+/**
+ * Re-synchronizes active sockets for every member assigned a specific organizer role.
+ */
+export async function syncOrganizerRoleSocketRooms(
+  organizerId: number,
+  roleId: number,
+): Promise<void> {
+  const server = getIO();
+  if (!server) return;
+
+  try {
+    const assignments = await prisma.organizerMemberRole.findMany({
+      where: {
+        organizerRoleId: roleId,
+        organizerMember: { organizerId },
+      },
+      select: {
+        organizerMember: { select: { userId: true } },
+      },
+    });
+    const uniqueUserIds = [
+      ...new Set(assignments.map((a) => a.organizerMember.userId)),
+    ];
+    await Promise.all(
+      uniqueUserIds.map((userId) =>
+        syncOrganizerSocketRooms(organizerId, userId),
+      ),
+    );
+  } catch (err) {
+    socketLogger.error(
+      { err, organizerId, roleId },
+      "syncOrganizerRoleSocketRooms failed",
+    );
+  }
+}
+
+/**
+ * Re-synchronizes all active sockets of a user for platform ops rooms (`ops:*`).
+ */
+export async function syncPlatformAdminSocketRooms(
+  userId: number,
+): Promise<void> {
+  const server = getIO();
+  if (!server) return;
+
+  try {
+    const sockets = await server.in(userRoom(userId)).fetchSockets();
+    if (sockets.length === 0) return;
+
+    const session = await resolveSocketPlatformSession(userId);
+    const nextRooms = new Set(
+      session
+        ? getPlatformRoomsForSession(session.isSuperAdmin, session.permissions)
+        : [],
+    );
+
+    for (const socket of sockets) {
+      socket.data.platformAdmin = session;
+
+      for (const room of socket.rooms) {
+        if (isPlatformRoom(room) && !nextRooms.has(room)) {
+          socket.leave(room);
+        }
+      }
+
+      for (const room of nextRooms) {
+        if (!socket.rooms.has(room)) {
+          socket.join(room);
+        }
+      }
+    }
+  } catch (err) {
+    socketLogger.error({ err, userId }, "syncPlatformAdminSocketRooms failed");
   }
 }
 

@@ -31,6 +31,7 @@ export interface OrganizerRoleSummary {
 export interface OrganizerContext {
   organizerId: number;
   memberId: number;
+  memberCreatedAt: Date;
   isOwner: boolean;
   organizer: OrganizerSummary;
   roles: readonly OrganizerRoleSummary[];
@@ -49,6 +50,7 @@ export interface OrganizerMembershipRecord {
   id: number;
   isOwner: boolean;
   status: OrganizerMemberStatus;
+  createdAt?: Date;
   organizer: OrganizerSummary;
   roles: OrganizerMembershipRoleRecord[];
 }
@@ -112,6 +114,7 @@ export const loadOrganizerMembership: OrganizerContextLoader = async (
       id: true,
       isOwner: true,
       status: true,
+      createdAt: true,
       organizer: {
         select: {
           id: true,

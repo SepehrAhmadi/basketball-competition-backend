@@ -155,6 +155,7 @@ async function createRequest(
       item,
       notifyMeta: {
         requestId: created.id,
+        organizerId: leagueEdition.organizerId,
         editionId,
         seriesId: leagueEdition.series.id,
         seasonId: leagueEdition.seasonId,
@@ -403,6 +404,10 @@ async function acceptInvite(
     },
   );
 
+  const editionOwner = await prisma.leagueEdition.findUnique({
+    where: { id: updated.leagueEditionId },
+    select: { organizerId: true },
+  });
   const snapshots = await loadTeamEligibilitySnapshots([updated]);
   return {
     item: toUserLeagueRegistrationRequestItem(
@@ -412,6 +417,7 @@ async function acceptInvite(
     ),
     notifyMeta: {
       requestId: updated.id,
+      organizerId: editionOwner?.organizerId ?? null,
       editionId: updated.leagueEditionId,
       teamId: updated.teamId,
       organizationId: updated.organizationId,
@@ -485,6 +491,10 @@ async function rejectInvite(
     where: { id: requestId },
     include: leagueRegistrationRequestInclude,
   });
+  const editionOwner = await prisma.leagueEdition.findUnique({
+    where: { id: updated.leagueEditionId },
+    select: { organizerId: true },
+  });
   const snapshots = await loadTeamEligibilitySnapshots([updated]);
   return {
     item: toUserLeagueRegistrationRequestItem(
@@ -494,6 +504,7 @@ async function rejectInvite(
     ),
     notifyMeta: {
       requestId: updated.id,
+      organizerId: editionOwner?.organizerId ?? null,
       editionId: updated.leagueEditionId,
       teamId: updated.teamId,
       organizationId: updated.organizationId,

@@ -45,6 +45,7 @@ export const publicCrossLeagueGameWhere: Prisma.GameWhereInput = {
   leagueEdition: {
     status: { not: "INACTIVE" },
     series: { status: "ACTIVE" },
+    organizer: { status: "ACTIVE" },
   },
   OR: [
     { bracketSeriesId: null },

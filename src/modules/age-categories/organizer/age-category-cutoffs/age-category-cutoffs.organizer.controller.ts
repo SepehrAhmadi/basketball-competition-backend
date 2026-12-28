@@ -1,6 +1,7 @@
 import type { Request, Response, NextFunction } from "express";
 import { messages } from "../../../../language/message.ts";
 import apiResponse from "../../../../utils/apiResponse.ts";
+import { notifyOrganizerEvent } from "../../../notifications/lib/notification.dispatcher.ts";
 import cutoffsOrganizerService from "./age-category-cutoffs.organizer.service.ts";
 
 async function list(req: Request, res: Response, next: NextFunction) {
@@ -50,11 +51,21 @@ async function create(req: Request, res: Response, next: NextFunction) {
       seasonId: number;
       minBirthDate?: string | null;
     };
+    const organizerId = req.organizerContext!.organizerId;
     const cutoff = await cutoffsOrganizerService.createCutoff(
-      req.organizerContext!.organizerId,
+      organizerId,
       input,
     );
-    // TODO(F2.4): notifyOrganizerEvent(organizerId, "age_category_cutoff.created", ...)
+    await notifyOrganizerEvent(organizerId, "age_category_cutoff.created", {
+      actorUserId: req.userId,
+      entityId: cutoff.id,
+      metadata: {
+        cutoffId: cutoff.id,
+        ageCategoryId: input.ageCategoryId,
+        seasonId: input.seasonId,
+      },
+      params: { cutoffId: cutoff.id, ageCategoryId: input.ageCategoryId },
+    });
     return apiResponse.sendResponse(
       res,
       201,
@@ -72,12 +83,19 @@ async function update(req: Request, res: Response, next: NextFunction) {
       seasonId?: number;
       minBirthDate?: string | null;
     };
+    const organizerId = req.organizerContext!.organizerId;
+    const cutoffId = Number(req.params.cutoffId);
     const cutoff = await cutoffsOrganizerService.updateCutoff(
-      req.organizerContext!.organizerId,
-      Number(req.params.cutoffId),
+      organizerId,
+      cutoffId,
       input,
     );
-    // TODO(F2.4): notifyOrganizerEvent(organizerId, "age_category_cutoff.updated", ...)
+    await notifyOrganizerEvent(organizerId, "age_category_cutoff.updated", {
+      actorUserId: req.userId,
+      entityId: cutoff.id,
+      metadata: { cutoffId: cutoff.id },
+      params: { cutoffId: cutoff.id },
+    });
     return apiResponse.sendResponse(
       res,
       200,
@@ -91,11 +109,15 @@ async function update(req: Request, res: Response, next: NextFunction) {
 
 async function remove(req: Request, res: Response, next: NextFunction) {
   try {
-    await cutoffsOrganizerService.deleteCutoff(
-      req.organizerContext!.organizerId,
-      Number(req.params.cutoffId),
-    );
-    // TODO(F2.4): notifyOrganizerEvent(organizerId, "age_category_cutoff.deleted", ...)
+    const organizerId = req.organizerContext!.organizerId;
+    const cutoffId = Number(req.params.cutoffId);
+    await cutoffsOrganizerService.deleteCutoff(organizerId, cutoffId);
+    await notifyOrganizerEvent(organizerId, "age_category_cutoff.deleted", {
+      actorUserId: req.userId,
+      entityId: cutoffId,
+      metadata: { cutoffId },
+      params: { cutoffId },
+    });
     return apiResponse.sendResponse(
       res,
       200,

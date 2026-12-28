@@ -161,18 +161,25 @@ export async function getUserIdsFromTeamMembers(
 
 export async function getLeagueTeamLabel(
   leagueTeamId: number,
-): Promise<{ teamName: string; leagueName: string } | null> {
+): Promise<{
+  teamName: string;
+  leagueName: string;
+  organizerId: number;
+} | null> {
   const lt = await prisma.leagueTeam.findUnique({
     where: { id: leagueTeamId },
     select: {
       team: { select: { name: true } },
-      leagueEdition: { select: { series: { select: { name: true } } } },
+      leagueEdition: {
+        select: { organizerId: true, series: { select: { name: true } } },
+      },
     },
   });
   if (!lt) return null;
   return {
     teamName: lt.team.name,
     leagueName: lt.leagueEdition.series.name,
+    organizerId: lt.leagueEdition.organizerId,
   };
 }
 

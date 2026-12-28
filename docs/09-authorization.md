@@ -110,6 +110,11 @@ In addition to contextual `Actor` + `can` flags for end-user routes, SaaS organi
 - **Anti-privilege-escalation:** non-owners with `organizer.roles.manage` / `organizer.members.manage` cannot create, edit, delete, or assign roles granting permissions they do not hold, and cannot modify the `OWNER` or themselves.
 - **Consent-first staff invitations:** organizers invite staff by registered Iranian phone (`src/modules/requests/organizer-invite/`); users accept or reject from `/api/v1/requests/incoming`. Roles referenced by any member OR active `PENDING` invite cannot be deleted (`409 Conflict`).
 - **Automated security suite:** `src/modules/organizers/multi-tenant-isolation.test.ts` verifies IDOR protection (`404`), header spoofing (`403`), cross-edition reference injection (`404`), RBAC read-only enforcement (`403`), and legacy `/api/v1/admin/*` non-regression against real MySQL.
+- **Realtime, notifications, dashboard & reports isolation (`F2.4`):**
+  - Socket.IO rooms are scoped to `organizer:{id}:owner` / `organizer:{id}:perm:{perm}` (ALL expanded organizer permissions, not only `.view`) and `ops:all` / `ops:perm:{perm}`. Handshake validates `organizerId` against DB membership (`ACTIVE` member + `ACTIVE` organizer); `organizer:subscribe` / `organizer:unsubscribe` support live workspace switching.
+  - `syncOrganizerSocketRooms` / `syncOrganizerRoleSocketRooms` run on role assignment, role permission update, member status change, member removal, voluntary leave, ownership transfer, and invite acceptance.
+  - `/api/v1/organizer/notifications` enforces `scope = ORGANIZER`, `organizerId`, expanded permission check, and `createdAt >= memberCreatedAt` for non-owners.
+  - `/api/v1/organizer/dashboard` and `/api/v1/organizer/reports/*` scope every KPI, list, hydration query, and drill-down (`:teamId/detail`, `:userId/game-log` returning `404` on non-participating entities) strictly to `organizerId`. Verified by `src/modules/organizers/f24-isolation.integration.test.ts` (HTTP + MySQL + live `socket.io-client`).
 
 ## Conventions and pitfalls
 

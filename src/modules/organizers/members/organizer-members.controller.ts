@@ -1,10 +1,15 @@
 import type { Request, Response, NextFunction } from "express";
+import prisma from "../../../config/db.config.ts";
 import type { OrganizerMemberStatus } from "../../../prisma/generated/prisma/enums.ts";
 import organizerMembersService, {
   type ListOrganizerMembersQuery,
 } from "./organizer-members.service.ts";
 import { messages } from "../../../language/message.ts";
 import apiResponse from "../../../utils/apiResponse.ts";
+import {
+  notifyOrganizerEvent,
+  notifyUserEvent,
+} from "../../notifications/lib/notification.dispatcher.ts";
 
 async function list(req: Request, res: Response, next: NextFunction) {
   try {
@@ -44,13 +49,43 @@ async function getById(req: Request, res: Response, next: NextFunction) {
 
 async function replaceRoles(req: Request, res: Response, next: NextFunction) {
   try {
+    const ctx = req.organizerContext!;
     const { id } = req.validatedParams as { id: number };
     const { roleIds } = req.validatedBody as { roleIds: number[] };
     const result = await organizerMembersService.replaceMemberRoles(
-      req.organizerContext!,
+      ctx,
       id,
       roleIds,
     );
+    const roleNames = result.roles.map((r) => r.name);
+    await Promise.all([
+      notifyOrganizerEvent(ctx.organizerId, "organizer_member.roles_updated", {
+        actorUserId: req.userId,
+        entityId: result.id,
+        metadata: {
+          organizerId: ctx.organizerId,
+          memberId: result.id,
+          userId: result.user.id,
+        },
+        params: {
+          userName: result.user.fullName,
+          roleNames,
+        },
+      }),
+      notifyUserEvent("organizer_member.roles_updated", {
+        recipientUserIds: [result.user.id],
+        actorUserId: req.userId,
+        entityId: result.id,
+        metadata: {
+          organizerId: ctx.organizerId,
+          memberId: result.id,
+        },
+        params: {
+          organizerName: ctx.organizer.name,
+          roleNames,
+        },
+      }),
+    ]);
     return apiResponse.sendResponse(
       res,
       200,
@@ -64,13 +99,44 @@ async function replaceRoles(req: Request, res: Response, next: NextFunction) {
 
 async function updateStatus(req: Request, res: Response, next: NextFunction) {
   try {
+    const ctx = req.organizerContext!;
     const { id } = req.validatedParams as { id: number };
     const { status } = req.validatedBody as { status: OrganizerMemberStatus };
     const result = await organizerMembersService.updateMemberStatus(
-      req.organizerContext!,
+      ctx,
       id,
       status,
     );
+    await Promise.all([
+      notifyOrganizerEvent(ctx.organizerId, "organizer_member.status_updated", {
+        actorUserId: req.userId,
+        entityId: result.id,
+        metadata: {
+          organizerId: ctx.organizerId,
+          memberId: result.id,
+          userId: result.user.id,
+          status,
+        },
+        params: {
+          userName: result.user.fullName,
+          status,
+        },
+      }),
+      notifyUserEvent("organizer_member.status_updated", {
+        recipientUserIds: [result.user.id],
+        actorUserId: req.userId,
+        entityId: result.id,
+        metadata: {
+          organizerId: ctx.organizerId,
+          memberId: result.id,
+          status,
+        },
+        params: {
+          organizerName: ctx.organizer.name,
+          status,
+        },
+      }),
+    ]);
     return apiResponse.sendResponse(
       res,
       200,
@@ -84,8 +150,35 @@ async function updateStatus(req: Request, res: Response, next: NextFunction) {
 
 async function remove(req: Request, res: Response, next: NextFunction) {
   try {
+    const ctx = req.organizerContext!;
     const { id } = req.validatedParams as { id: number };
-    await organizerMembersService.removeMember(req.organizerContext!, id);
+    const removed = await organizerMembersService.removeMember(ctx, id);
+    await Promise.all([
+      notifyOrganizerEvent(ctx.organizerId, "organizer_member.removed", {
+        actorUserId: req.userId,
+        entityId: removed.removedMemberId,
+        metadata: {
+          organizerId: ctx.organizerId,
+          memberId: removed.removedMemberId,
+          userId: removed.removedUserId,
+        },
+        params: {
+          userName: removed.removedUserName,
+        },
+      }),
+      notifyUserEvent("organizer_member.removed", {
+        recipientUserIds: [removed.removedUserId],
+        actorUserId: req.userId,
+        entityId: removed.removedMemberId,
+        metadata: {
+          organizerId: ctx.organizerId,
+          memberId: removed.removedMemberId,
+        },
+        params: {
+          organizerName: ctx.organizer.name,
+        },
+      }),
+    ]);
     return apiResponse.sendResponse(
       res,
       200,
@@ -98,7 +191,25 @@ async function remove(req: Request, res: Response, next: NextFunction) {
 
 async function leave(req: Request, res: Response, next: NextFunction) {
   try {
-    await organizerMembersService.leaveOrganizer(req.organizerContext!);
+    const ctx = req.organizerContext!;
+    const userId = req.userId!;
+    const actorUser = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { fullName: true },
+    });
+    await organizerMembersService.leaveOrganizer(ctx, userId);
+    await notifyOrganizerEvent(ctx.organizerId, "organizer_member.left", {
+      actorUserId: userId,
+      entityId: ctx.memberId,
+      metadata: {
+        organizerId: ctx.organizerId,
+        memberId: ctx.memberId,
+        userId,
+      },
+      params: {
+        userName: actorUser?.fullName ?? `#${userId}`,
+      },
+    });
     return apiResponse.sendResponse(
       res,
       200,
@@ -115,15 +226,45 @@ async function transferOwnership(
   next: NextFunction,
 ) {
   try {
+    const ctx = req.organizerContext!;
     const { id } = req.validatedParams as { id: number };
     const body = (req.validatedBody ?? {}) as {
       previousOwnerRoleIds?: number[];
     };
     const result = await organizerMembersService.transferOwnership(
-      req.organizerContext!,
+      ctx,
       id,
       body.previousOwnerRoleIds,
     );
+    await Promise.all([
+      notifyOrganizerEvent(
+        ctx.organizerId,
+        "organizer_member.ownership_transferred",
+        {
+          actorUserId: req.userId,
+          entityId: ctx.organizerId,
+          metadata: {
+            organizerId: ctx.organizerId,
+            newOwnerUserId: result.newOwner.user.id,
+            previousOwnerUserId: result.previousOwner.user.id,
+          },
+          params: {
+            newOwnerName: result.newOwner.user.fullName,
+          },
+        },
+      ),
+      notifyUserEvent("organizer_member.ownership_transferred", {
+        recipientUserIds: [result.newOwner.user.id],
+        actorUserId: req.userId,
+        entityId: ctx.organizerId,
+        metadata: {
+          organizerId: ctx.organizerId,
+        },
+        params: {
+          organizerName: ctx.organizer.name,
+        },
+      }),
+    ]);
     return apiResponse.sendResponse(
       res,
       200,

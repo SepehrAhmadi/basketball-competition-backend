@@ -270,32 +270,74 @@ export async function queryAdminPlayersReport(params: {
 
   if (userIds.length > 0) {
     const [memberships, playerRows] = await Promise.all([
-      prisma.teamMember.findMany({
-        where: {
-          userId: { in: userIds },
-          status: "ACTIVE",
-          role: "PLAYER",
-          ...(params.scope.teamId !== undefined
-            ? { teamId: params.scope.teamId }
-            : {}),
-          ...(params.scope.organizationId !== undefined
-            ? { organizationId: params.scope.organizationId }
-            : {}),
-        },
-        orderBy: [{ joinedAt: "desc" }, { id: "desc" }],
-        select: {
-          userId: true,
-          team: {
-            select: {
-              id: true,
-              name: true,
-              logoUrl: true,
-              organization: { select: { id: true, name: true } },
-              ageCategory: { select: { id: true, name: true } },
+      params.scope.organizerId !== undefined
+        ? prisma.leagueTeamMember
+            .findMany({
+              where: {
+                userId: { in: userIds },
+                status: "ACTIVE",
+                role: "PLAYER",
+                leagueTeam: {
+                  status: "ACTIVE",
+                  leagueEdition: { organizerId: params.scope.organizerId },
+                  ...(params.scope.teamId !== undefined
+                    ? { teamId: params.scope.teamId }
+                    : {}),
+                  ...(params.scope.organizationId !== undefined
+                    ? { team: { organizationId: params.scope.organizationId } }
+                    : {}),
+                },
+              },
+              orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+              select: {
+                userId: true,
+                leagueTeam: {
+                  select: {
+                    team: {
+                      select: {
+                        id: true,
+                        name: true,
+                        logoUrl: true,
+                        organization: { select: { id: true, name: true } },
+                        ageCategory: { select: { id: true, name: true } },
+                      },
+                    },
+                  },
+                },
+              },
+            })
+            .then((ltms) =>
+              ltms.map((m) => ({
+                userId: m.userId,
+                team: m.leagueTeam.team,
+              })),
+            )
+        : prisma.teamMember.findMany({
+            where: {
+              userId: { in: userIds },
+              status: "ACTIVE",
+              role: "PLAYER",
+              ...(params.scope.teamId !== undefined
+                ? { teamId: params.scope.teamId }
+                : {}),
+              ...(params.scope.organizationId !== undefined
+                ? { organizationId: params.scope.organizationId }
+                : {}),
             },
-          },
-        },
-      }),
+            orderBy: [{ joinedAt: "desc" }, { id: "desc" }],
+            select: {
+              userId: true,
+              team: {
+                select: {
+                  id: true,
+                  name: true,
+                  logoUrl: true,
+                  organization: { select: { id: true, name: true } },
+                  ageCategory: { select: { id: true, name: true } },
+                },
+              },
+            },
+          }),
       prisma.player.findMany({
         where: { userId: { in: userIds } },
         select: {
@@ -680,6 +722,20 @@ export async function queryAdminTeamDetailReport(
     throw new AppError(404, messages.error.team.notFound);
   }
 
+  if (scope.organizerId !== undefined) {
+    const participates = await prisma.leagueTeam.findFirst({
+      where: {
+        teamId,
+        status: "ACTIVE",
+        leagueEdition: { organizerId: scope.organizerId },
+      },
+      select: { id: true },
+    });
+    if (!participates) {
+      throw new AppError(404, messages.error.team.notFound);
+    }
+  }
+
   const gameWhereFilters: Prisma.GameWhereInput[] = [
     {
       OR: [
@@ -688,6 +744,9 @@ export async function queryAdminTeamDetailReport(
       ],
     },
   ];
+  if (scope.organizerId !== undefined) {
+    gameWhereFilters.push({ leagueEdition: { organizerId: scope.organizerId } });
+  }
   if (scope.editionId !== undefined) {
     gameWhereFilters.push({ leagueEditionId: scope.editionId });
   }
@@ -894,6 +953,11 @@ export async function queryAdminCompetitionsReport(
   const scopeSql = buildScopeSql(scope);
 
   const editionScopeClauses: Prisma.Sql[] = [];
+  if (scope.organizerId !== undefined) {
+    editionScopeClauses.push(
+      Prisma.sql`AND le.organizer_id = ${scope.organizerId}`,
+    );
+  }
   if (scope.seasonId !== undefined) {
     editionScopeClauses.push(Prisma.sql`AND acc.season_id = ${scope.seasonId}`);
   }
@@ -1135,6 +1199,11 @@ export async function queryAdminOrganizationsReport(params: {
         )`
       : Prisma.empty;
   const editionClauses: Prisma.Sql[] = [];
+  if (params.scope.organizerId !== undefined) {
+    editionClauses.push(
+      Prisma.sql`AND le.organizer_id = ${params.scope.organizerId}`,
+    );
+  }
   if (params.scope.seasonId !== undefined) {
     editionClauses.push(Prisma.sql`AND acc.season_id = ${params.scope.seasonId}`);
   }
@@ -1163,9 +1232,24 @@ export async function queryAdminOrganizationsReport(params: {
   const sortExpr = getOrgOrderExpr(params.sortBy);
   const dirSql = params.sortDir === "asc" ? Prisma.sql`ASC` : Prisma.sql`DESC`;
 
-  const [rows, countRows] = await Promise.all([
-    prisma.$queryRaw<RawAdminOrgRow[]>`
-      WITH org_teams AS (
+  const isOrganizerScoped = params.scope.organizerId !== undefined;
+  const orgTeamsCteSql = isOrganizerScoped
+    ? Prisma.sql`
+        SELECT
+          t.organization_id AS orgId,
+          COUNT(DISTINCT t.id) AS activeTeamsCount
+        FROM league_teams lt
+        INNER JOIN teams t ON t.id = lt.team_id
+        INNER JOIN league_editions le ON le.id = lt.league_edition_id
+        INNER JOIN league_series ls ON ls.id = le.series_id
+        INNER JOIN age_category_cutoffs acc ON acc.id = le.age_category_cutoff_id
+        WHERE lt.status = 'ACTIVE'
+          AND t.status = 'ACTIVE'
+          ${teamAgeSql}
+          ${editionScopeSql}
+        GROUP BY t.organization_id
+      `
+    : Prisma.sql`
         SELECT
           t.organization_id AS orgId,
           COUNT(*) AS activeTeamsCount
@@ -1173,6 +1257,60 @@ export async function queryAdminOrganizationsReport(params: {
         WHERE t.status = 'ACTIVE'
           ${teamAgeSql}
         GROUP BY t.organization_id
+      `;
+  const orgMembersCteSql = isOrganizerScoped
+    ? Prisma.sql`
+        SELECT
+          t.organization_id AS orgId,
+          COUNT(DISTINCT CASE WHEN ltm.role = 'PLAYER' THEN ltm.user_id END) AS playersCount,
+          COUNT(DISTINCT CASE WHEN ltm.role = 'COACH' THEN ltm.user_id END) AS coachesCount
+        FROM league_team_members ltm
+        INNER JOIN league_teams lt ON lt.id = ltm.league_team_id
+        INNER JOIN teams t ON t.id = lt.team_id
+        INNER JOIN league_editions le ON le.id = lt.league_edition_id
+        INNER JOIN league_series ls ON ls.id = le.series_id
+        INNER JOIN age_category_cutoffs acc ON acc.id = le.age_category_cutoff_id
+        INNER JOIN users u ON u.id = ltm.user_id
+        WHERE ltm.status = 'ACTIVE'
+          AND lt.status = 'ACTIVE'
+          AND t.status <> 'DELETED'
+          AND u.status <> 'DELETED'
+          ${teamAgeSql}
+          ${editionScopeSql}
+        GROUP BY t.organization_id
+      `
+    : Prisma.sql`
+        SELECT
+          tm.organization_id AS orgId,
+          COUNT(DISTINCT CASE WHEN tm.role = 'PLAYER' THEN tm.user_id END) AS playersCount,
+          COUNT(DISTINCT CASE WHEN tm.role = 'COACH' THEN tm.user_id END) AS coachesCount
+        FROM team_members tm
+        INNER JOIN teams t ON t.id = tm.team_id
+        INNER JOIN users u ON u.id = tm.user_id
+        WHERE tm.status = 'ACTIVE'
+          AND t.status <> 'DELETED'
+          AND u.status <> 'DELETED'
+          ${memberSeasonSql}
+          ${teamAgeSql}
+        GROUP BY tm.organization_id
+      `;
+  const orgParticipationSql = isOrganizerScoped
+    ? Prisma.sql`AND EXISTS (
+        SELECT 1
+        FROM league_teams lt_p
+        INNER JOIN teams t_p ON t_p.id = lt_p.team_id
+        INNER JOIN league_editions le_p ON le_p.id = lt_p.league_edition_id
+        WHERE t_p.organization_id = o.id
+          AND lt_p.status = 'ACTIVE'
+          AND t_p.status <> 'DELETED'
+          AND le_p.organizer_id = ${params.scope.organizerId}
+      )`
+    : Prisma.empty;
+
+  const [rows, countRows] = await Promise.all([
+    prisma.$queryRaw<RawAdminOrgRow[]>`
+      WITH org_teams AS (
+        ${orgTeamsCteSql}
       ),
       org_editions AS (
         SELECT
@@ -1189,19 +1327,7 @@ export async function queryAdminOrganizationsReport(params: {
         GROUP BY t.organization_id
       ),
       org_members AS (
-        SELECT
-          tm.organization_id AS orgId,
-          COUNT(DISTINCT CASE WHEN tm.role = 'PLAYER' THEN tm.user_id END) AS playersCount,
-          COUNT(DISTINCT CASE WHEN tm.role = 'COACH' THEN tm.user_id END) AS coachesCount
-        FROM team_members tm
-        INNER JOIN teams t ON t.id = tm.team_id
-        INNER JOIN users u ON u.id = tm.user_id
-        WHERE tm.status = 'ACTIVE'
-          AND t.status <> 'DELETED'
-          AND u.status <> 'DELETED'
-          ${memberSeasonSql}
-          ${teamAgeSql}
-        GROUP BY tm.organization_id
+        ${orgMembersCteSql}
       ),
       org_outcomes AS (
         SELECT
@@ -1265,6 +1391,7 @@ export async function queryAdminOrganizationsReport(params: {
       LEFT JOIN org_members om ON om.orgId = o.id
       LEFT JOIN org_outcomes oo ON oo.orgId = o.id
       WHERE o.status <> 'DELETED'
+        ${orgParticipationSql}
         ${orgFilterSql}
         ${searchSql}
       ORDER BY (${sortExpr} IS NULL) ASC, ${sortExpr} ${dirSql}, o.id ASC
@@ -1274,6 +1401,7 @@ export async function queryAdminOrganizationsReport(params: {
       SELECT COUNT(*) AS total
       FROM organizations o
       WHERE o.status <> 'DELETED'
+        ${orgParticipationSql}
         ${orgFilterSql}
         ${searchSql}
     `,
@@ -1700,18 +1828,45 @@ export async function queryAdminAuditReport(
   const foulUserIds = foulRows.map((r) => Number(r.userId));
   const foulTeamByUserId = new Map<number, { id: number; name: string }>();
   if (foulUserIds.length > 0) {
-    const memberships = await prisma.teamMember.findMany({
-      where: {
-        userId: { in: foulUserIds },
-        status: "ACTIVE",
-        role: "PLAYER",
-      },
-      orderBy: [{ joinedAt: "desc" }, { id: "desc" }],
-      select: {
-        userId: true,
-        team: { select: { id: true, name: true } },
-      },
-    });
+    const memberships =
+      scope.organizerId !== undefined
+        ? await prisma.leagueTeamMember
+            .findMany({
+              where: {
+                userId: { in: foulUserIds },
+                status: "ACTIVE",
+                role: "PLAYER",
+                leagueTeam: {
+                  status: "ACTIVE",
+                  leagueEdition: { organizerId: scope.organizerId },
+                },
+              },
+              orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+              select: {
+                userId: true,
+                leagueTeam: {
+                  select: { team: { select: { id: true, name: true } } },
+                },
+              },
+            })
+            .then((ltms) =>
+              ltms.map((m) => ({
+                userId: m.userId,
+                team: m.leagueTeam.team,
+              })),
+            )
+        : await prisma.teamMember.findMany({
+            where: {
+              userId: { in: foulUserIds },
+              status: "ACTIVE",
+              role: "PLAYER",
+            },
+            orderBy: [{ joinedAt: "desc" }, { id: "desc" }],
+            select: {
+              userId: true,
+              team: { select: { id: true, name: true } },
+            },
+          });
     for (const m of memberships) {
       if (!foulTeamByUserId.has(m.userId)) {
         foulTeamByUserId.set(m.userId, m.team);
@@ -1955,6 +2110,196 @@ export async function queryAdminDashboard(): Promise<AdminDashboardReport> {
       activeTeamsCount,
       activePlayersCount,
       activeCoachesCount,
+      openEditionsCount,
+      registrationEditionsCount,
+      liveGamesCount,
+      finishedGamesInActiveSeason,
+    },
+    auditAlerts: auditReport.summary,
+    todayGames: todayGameRows.map((g) => mapDashboardGame(g, baseUrl)),
+    games: {
+      live: liveGameRows.map((g) => mapDashboardGame(g, baseUrl)),
+      upcoming: upcomingGameRows.map((g) => mapDashboardGame(g, baseUrl)),
+      finished: finishedGameRows.map((g) => mapDashboardGame(g, baseUrl)),
+    },
+  };
+}
+
+/**
+ * Fully tenant-scoped organizer dashboard (KPIs, audit alerts, and games).
+ * Never leaks global clubs, teams, players, coaches, seasons, or games.
+ */
+export async function queryOrganizerDashboard(
+  organizerId: number,
+): Promise<AdminDashboardReport> {
+  const baseUrl = process.env.BASE_URL;
+  const activeSeason =
+    (await prisma.season.findFirst({
+      where: { organizerId, isActive: true },
+      orderBy: [{ startDate: "desc" }, { id: "desc" }],
+      select: { id: true, name: true },
+    })) ??
+    (await prisma.season.findFirst({
+      where: { organizerId },
+      orderBy: [{ startDate: "desc" }, { id: "desc" }],
+      select: { id: true, name: true },
+    }));
+
+  const todayJalali = gregorianToJalali(new Date(`${todayInTehran()}T12:00:00Z`));
+  const todayStart = todayJalali
+    ? jalaliDateToTehranBoundary(todayJalali, "start")
+    : tehranDayStart();
+  const todayEnd = todayJalali
+    ? jalaliDateToTehranBoundary(todayJalali, "end")
+    : new Date(todayStart.getTime() + 24 * 60 * 60 * 1000 - 1);
+
+  const [
+    entityCountsRows,
+    openEditionsCount,
+    registrationEditionsCount,
+    liveGamesCount,
+    finishedGamesInActiveSeason,
+    auditReport,
+    todayGameRows,
+    liveGameRows,
+    upcomingGameRows,
+    finishedGameRows,
+  ] = await Promise.all([
+    prisma.$queryRaw<
+      {
+        activeOrganizationsCount: bigint | number;
+        activeTeamsCount: bigint | number;
+        activePlayersCount: bigint | number;
+        activeCoachesCount: bigint | number;
+      }[]
+    >`
+      SELECT
+        (
+          SELECT COUNT(DISTINCT o.id)
+          FROM league_teams lt
+          INNER JOIN league_editions le ON le.id = lt.league_edition_id
+          INNER JOIN teams t ON t.id = lt.team_id
+          INNER JOIN organizations o ON o.id = t.organization_id
+          WHERE le.organizer_id = ${organizerId}
+            AND lt.status = 'ACTIVE'
+            AND t.status <> 'DELETED'
+            AND o.status = 'ACTIVE'
+        ) AS activeOrganizationsCount,
+        (
+          SELECT COUNT(DISTINCT t.id)
+          FROM league_teams lt
+          INNER JOIN league_editions le ON le.id = lt.league_edition_id
+          INNER JOIN teams t ON t.id = lt.team_id
+          INNER JOIN organizations o ON o.id = t.organization_id
+          WHERE le.organizer_id = ${organizerId}
+            AND lt.status = 'ACTIVE'
+            AND t.status = 'ACTIVE'
+            AND o.status = 'ACTIVE'
+        ) AS activeTeamsCount,
+        (
+          SELECT COUNT(DISTINCT u.id)
+          FROM league_team_members ltm
+          INNER JOIN league_teams lt ON lt.id = ltm.league_team_id
+          INNER JOIN league_editions le ON le.id = lt.league_edition_id
+          INNER JOIN users u ON u.id = ltm.user_id
+          WHERE le.organizer_id = ${organizerId}
+            AND lt.status = 'ACTIVE'
+            AND ltm.status = 'ACTIVE'
+            AND ltm.role = 'PLAYER'
+            AND u.status = 'ACTIVE'
+        ) AS activePlayersCount,
+        (
+          SELECT COUNT(DISTINCT u.id)
+          FROM league_team_members ltm
+          INNER JOIN league_teams lt ON lt.id = ltm.league_team_id
+          INNER JOIN league_editions le ON le.id = lt.league_edition_id
+          INNER JOIN users u ON u.id = ltm.user_id
+          WHERE le.organizer_id = ${organizerId}
+            AND lt.status = 'ACTIVE'
+            AND ltm.status = 'ACTIVE'
+            AND ltm.role = 'COACH'
+            AND u.status = 'ACTIVE'
+        ) AS activeCoachesCount
+    `,
+    prisma.leagueEdition.count({ where: { organizerId, status: "ACTIVE" } }),
+    prisma.leagueEdition.count({
+      where: { organizerId, status: "REGISTRATION" },
+    }),
+    prisma.game.count({
+      where: { status: "LIVE", leagueEdition: { organizerId } },
+    }),
+    activeSeason
+      ? prisma.game.count({
+          where: {
+            status: "FINISHED",
+            leagueEdition: {
+              organizerId,
+              ageCategoryCutoff: { seasonId: activeSeason.id },
+            },
+          },
+        })
+      : Promise.resolve(0),
+    queryAdminAuditReport({ organizerId }, 5),
+    prisma.game.findMany({
+      where: {
+        leagueEdition: { organizerId },
+        OR: [
+          { status: "LIVE" },
+          {
+            status: "SCHEDULED",
+            scheduledDate: { gte: todayStart, lte: todayEnd },
+          },
+        ],
+      },
+      orderBy: [{ scheduledTime: "asc" }, { id: "asc" }],
+      take: 20,
+      select: DASHBOARD_GAME_SELECT,
+    }),
+    prisma.game.findMany({
+      where: { status: "LIVE", leagueEdition: { organizerId } },
+      orderBy: [
+        { scheduledDate: { sort: "asc", nulls: "last" } },
+        { scheduledTime: { sort: "asc", nulls: "last" } },
+        { id: "asc" },
+      ],
+      take: 6,
+      select: DASHBOARD_GAME_SELECT,
+    }),
+    prisma.game.findMany({
+      where: {
+        status: "SCHEDULED",
+        leagueEdition: { organizerId },
+        OR: [{ scheduledDate: { gte: todayStart } }, { scheduledDate: null }],
+      },
+      orderBy: [
+        { scheduledDate: { sort: "asc", nulls: "last" } },
+        { scheduledTime: { sort: "asc", nulls: "last" } },
+        { id: "asc" },
+      ],
+      take: 6,
+      select: DASHBOARD_GAME_SELECT,
+    }),
+    prisma.game.findMany({
+      where: { status: "FINISHED", leagueEdition: { organizerId } },
+      orderBy: [
+        { scheduledDate: { sort: "desc", nulls: "last" } },
+        { scheduledTime: { sort: "desc", nulls: "last" } },
+        { id: "desc" },
+      ],
+      take: 6,
+      select: DASHBOARD_GAME_SELECT,
+    }),
+  ]);
+
+  const counts = entityCountsRows[0];
+
+  return {
+    activeSeason,
+    overview: {
+      activeOrganizationsCount: Number(counts?.activeOrganizationsCount ?? 0),
+      activeTeamsCount: Number(counts?.activeTeamsCount ?? 0),
+      activePlayersCount: Number(counts?.activePlayersCount ?? 0),
+      activeCoachesCount: Number(counts?.activeCoachesCount ?? 0),
       openEditionsCount,
       registrationEditionsCount,
       liveGamesCount,

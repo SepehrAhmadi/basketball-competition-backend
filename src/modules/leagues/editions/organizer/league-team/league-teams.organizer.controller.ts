@@ -9,7 +9,10 @@ import type {
 } from "../../services/league-teams.service.ts";
 import type { MembersQuery } from "../../services/league-roster.service.ts";
 import type { CandidatesQuery } from "../../lib/league-edition.candidates.ts";
-import { notifyUserEvent } from "../../../../notifications/lib/notification.dispatcher.ts";
+import {
+  notifyOrganizerEvent,
+  notifyUserEvent,
+} from "../../../../notifications/lib/notification.dispatcher.ts";
 import {
   getLeagueTeamLabel,
   getOrganizationManagerUserIds,
@@ -67,15 +70,25 @@ async function register(req: Request, res: Response, next: NextFunction) {
       teamId: number;
       note?: string;
     };
+    const organizerId = req.organizerContext!.organizerId;
     const editionId = Number(req.params.editionId);
     const result = await leagueTeamsOrganizerService.registerOrInviteTeam(
-      req.organizerContext!.organizerId,
+      organizerId,
       editionId,
       input,
       asOrganizer(req),
     );
     if (result.mode === "DIRECT") {
-      // TODO(F2.4): notifyOrganizerEvent(organizerId, "league_team.registered", ...)
+      await notifyOrganizerEvent(organizerId, "league_team.registered", {
+        actorUserId: req.userId,
+        entityId: editionId,
+        metadata: {
+          editionId,
+          teamId: input.teamId,
+          leagueTeamId: result.leagueTeam.id,
+        },
+        params: { teamId: input.teamId, editionId },
+      });
       const [teamStakeholders, label] = await Promise.all([
         getTeamStakeholderUserIds(input.teamId),
         getLeagueTeamLabel(result.leagueTeam.id),
@@ -104,7 +117,21 @@ async function register(req: Request, res: Response, next: NextFunction) {
     }
 
     const { notifyMeta } = result;
-    // TODO(F2.4): notifyOrganizerEvent(organizerId, "league_invite.sent", ...)
+    await notifyOrganizerEvent(organizerId, "league_invite.sent", {
+      actorUserId: req.userId,
+      entityId: notifyMeta.requestId,
+      metadata: {
+        requestId: notifyMeta.requestId,
+        editionId: notifyMeta.editionId,
+        teamId: notifyMeta.teamId,
+        organizationId: notifyMeta.organizationId,
+        direction: "ORGANIZER_INVITE",
+      },
+      params: {
+        teamName: notifyMeta.teamName,
+        leagueName: notifyMeta.leagueName,
+      },
+    });
     const managerIds = await getOrganizationManagerUserIds([
       notifyMeta.organizationId,
     ]);
@@ -140,16 +167,22 @@ async function register(req: Request, res: Response, next: NextFunction) {
 
 async function unregister(req: Request, res: Response, next: NextFunction) {
   try {
+    const organizerId = req.organizerContext!.organizerId;
     const editionId = Number(req.params.editionId);
     const leagueTeamId = Number(req.params.leagueTeamId);
     const { stakeholderUserIds, label } =
       await leagueTeamsOrganizerService.unregisterTeam(
-        req.organizerContext!.organizerId,
+        organizerId,
         editionId,
         leagueTeamId,
         asOrganizer(req),
       );
-    // TODO(F2.4): notifyOrganizerEvent(organizerId, "league_team.unregistered", ...)
+    await notifyOrganizerEvent(organizerId, "league_team.unregistered", {
+      actorUserId: req.userId,
+      entityId: editionId,
+      metadata: { editionId, leagueTeamId },
+      params: { leagueTeamId, editionId },
+    });
     if (label) {
       await notifyUserEvent("league_team.unregistered", {
         recipientUserIds: stakeholderUserIds,
@@ -219,16 +252,26 @@ async function addMembers(req: Request, res: Response, next: NextFunction) {
     const input = (req.validatedBody ?? req.body) as {
       teamMemberIds: number[];
     };
+    const organizerId = req.organizerContext!.organizerId;
     const editionId = Number(req.params.editionId);
     const leagueTeamId = Number(req.params.leagueTeamId);
     const result = await leagueTeamsOrganizerService.addMembers(
-      req.organizerContext!.organizerId,
+      organizerId,
       editionId,
       leagueTeamId,
       input.teamMemberIds,
       asOrganizer(req),
     );
-    // TODO(F2.4): notifyOrganizerEvent(organizerId, "league_roster.members_added", ...)
+    await notifyOrganizerEvent(organizerId, "league_roster.members_added", {
+      actorUserId: req.userId,
+      entityId: leagueTeamId,
+      metadata: {
+        editionId,
+        leagueTeamId,
+        count: input.teamMemberIds.length,
+      },
+      params: { count: input.teamMemberIds.length, leagueTeamId, editionId },
+    });
     const [addedUserIds, label] = await Promise.all([
       getUserIdsFromTeamMembers(input.teamMemberIds),
       getLeagueTeamLabel(leagueTeamId),
@@ -255,17 +298,23 @@ async function addMembers(req: Request, res: Response, next: NextFunction) {
 
 async function removeMember(req: Request, res: Response, next: NextFunction) {
   try {
+    const organizerId = req.organizerContext!.organizerId;
     const editionId = Number(req.params.editionId);
     const leagueTeamId = Number(req.params.leagueTeamId);
     const memberId = Number(req.params.memberId);
     const { userId, label } = await leagueTeamsOrganizerService.removeMember(
-      req.organizerContext!.organizerId,
+      organizerId,
       editionId,
       leagueTeamId,
       memberId,
       asOrganizer(req),
     );
-    // TODO(F2.4): notifyOrganizerEvent(organizerId, "league_roster.member_removed", ...)
+    await notifyOrganizerEvent(organizerId, "league_roster.member_removed", {
+      actorUserId: req.userId,
+      entityId: leagueTeamId,
+      metadata: { editionId, leagueTeamId, memberId },
+      params: { memberId, leagueTeamId, editionId },
+    });
     if (label) {
       await notifyUserEvent("league_roster.removed", {
         recipientUserIds: [userId],

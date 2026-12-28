@@ -73,4 +73,51 @@ export function jalaliDateToTehranBoundary(
   );
 }
 
+/**
+ * Returns the start and end dates of the current Jalali year (based on Asia/Tehran).
+ */
+export function currentJalaliYearRange(now: Date = new Date()): {
+  dateFrom: Date;
+  dateTo: Date;
+  jalaliFrom: string;
+  jalaliTo: string;
+} {
+  const tehranIso = todayInTehran(now);
+  const jYear = moment.utc(tehranIso, "YYYY-MM-DD").jYear();
+  const lastDay = moment.jIsLeapYear(jYear) ? 30 : 29;
+  const jalaliFrom = `${jYear}/01/01`;
+  const jalaliTo = `${jYear}/12/${lastDay}`;
+  return {
+    dateFrom: jalaliToGregorian(jalaliFrom),
+    dateTo: jalaliToGregorian(jalaliTo),
+    jalaliFrom,
+    jalaliTo,
+  };
+}
+
+/**
+ * Returns a trailing N-day date range ending today (based on Asia/Tehran).
+ */
+export function trailingDaysRange(
+  days: number,
+  now: Date = new Date(),
+): {
+  dateFrom: Date;
+  dateTo: Date;
+  jalaliFrom: string;
+  jalaliTo: string;
+} {
+  const tehranIso = todayInTehran(now);
+  const endMoment = moment.utc(tehranIso, "YYYY-MM-DD");
+  const startMoment = endMoment.clone().subtract(days, "days");
+  const jalaliFrom = startMoment.format(JALALI_FORMAT);
+  const jalaliTo = endMoment.format(JALALI_FORMAT);
+  return {
+    dateFrom: jalaliToGregorian(jalaliFrom),
+    dateTo: jalaliToGregorian(jalaliTo),
+    jalaliFrom,
+    jalaliTo,
+  };
+}
+
 

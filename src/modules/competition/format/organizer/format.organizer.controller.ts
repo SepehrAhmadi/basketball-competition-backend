@@ -1,6 +1,7 @@
 import type { Request, Response, NextFunction } from "express";
 import { messages } from "../../../../language/message.ts";
 import apiResponse from "../../../../utils/apiResponse.ts";
+import { notifyOrganizerEvent } from "../../../notifications/lib/notification.dispatcher.ts";
 import type { FormatInput } from "../lib/format.rules.ts";
 import formatOrganizerService from "./format.organizer.service.ts";
 
@@ -24,12 +25,19 @@ async function get(req: Request, res: Response, next: NextFunction) {
 async function update(req: Request, res: Response, next: NextFunction) {
   try {
     const input = (req.validatedBody ?? req.body) as FormatInput;
+    const organizerId = req.organizerContext!.organizerId;
+    const editionId = Number(req.params.editionId);
     const format = await formatOrganizerService.updateFormat(
-      req.organizerContext!.organizerId,
-      Number(req.params.editionId),
+      organizerId,
+      editionId,
       input,
     );
-    // TODO(F2.4): notifyOrganizerEvent(organizerId, "league_format.updated", ...)
+    await notifyOrganizerEvent(organizerId, "league_format.updated", {
+      actorUserId: req.userId,
+      entityId: editionId,
+      metadata: { editionId, format: input.format },
+      params: { editionId },
+    });
     return apiResponse.sendResponse(
       res,
       200,

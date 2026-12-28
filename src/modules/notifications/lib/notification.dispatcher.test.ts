@@ -12,6 +12,7 @@ function makeDummyPayload(): NotificationPayload {
   return {
     id: 1,
     scope: "USER",
+    organizerId: null,
     type: "team_request.received",
     action: "invite",
     requiredPermission: null,
@@ -114,5 +115,51 @@ test("dispatchToChannels isolates channel failures via Promise.allSettled", asyn
   } finally {
     unregisterBroken();
     unregisterHealthy();
+  }
+});
+
+test("dispatchToChannels routes sendOrganizer and sendPlatformAdmin independently", async () => {
+  const received: string[] = [];
+
+  const unregister = registerNotificationChannel({
+    name: "test-multi-tenant",
+    channelType: "push",
+    sendOrganizer(organizerId, requiredPermission, payload) {
+      received.push(
+        `org:${organizerId}:${requiredPermission}:${payload.scope}`,
+      );
+    },
+    sendPlatformAdmin(requiredPermission, payload) {
+      received.push(`ops:${requiredPermission}:${payload.scope}`);
+    },
+  });
+
+  try {
+    const orgPayload: NotificationPayload = {
+      ...makeDummyPayload(),
+      scope: "ORGANIZER",
+      organizerId: 12,
+      requiredPermission: "leagues.update",
+    };
+    const opsPayload: NotificationPayload = {
+      ...makeDummyPayload(),
+      scope: "PLATFORM_ADMIN",
+      organizerId: null,
+      requiredPermission: "ops.leagues.review",
+    };
+
+    await dispatchToChannels((ch) =>
+      ch.sendOrganizer?.(12, "leagues.update", orgPayload),
+    );
+    await dispatchToChannels((ch) =>
+      ch.sendPlatformAdmin?.("ops.leagues.review", opsPayload),
+    );
+
+    assert.deepEqual(received, [
+      "org:12:leagues.update:ORGANIZER",
+      "ops:ops.leagues.review:PLATFORM_ADMIN",
+    ]);
+  } finally {
+    unregister();
   }
 });

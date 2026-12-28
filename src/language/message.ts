@@ -284,6 +284,11 @@ export const messages = {
     notification: {
       notFound: "اعلان یافت نشد",
     },
+    reports: {
+      seasonRequiresOrganizer:
+        "برای فیلتر بر اساس فصل، انتخاب برگزارکننده الزامی است",
+      dateRangeInvalid: "تاریخ شروع نمی‌تواند بعد از تاریخ پایان باشد",
+    },
     group: {
       notFound: "گروه یافت نشد",
       nameRequired: "نام گروه الزامی است",

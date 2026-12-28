@@ -33,17 +33,17 @@
 | competition/brackets | ✅ Done (Stage 5: cross-group seeding, Bye placement, `BracketRound` bestOf, initial-slot/Bye swap, `DRAFT`/`PUBLISHED`, manual bracket games, automatic series progression & excess `SCHEDULED` cancel) | Out of scope |
 | series | ✅ Done (LeagueSeries + LeagueEdition split; see `modules/league-series.md`) | Out of scope |
 | stats (competition/player-stats) | ✅ Done (Stage 6: live scoresheet `GameEvent` + `PlayerGameStat` box score, lineup/subs, period tracking, undo, finish, post-game manual edit) | Out of scope |
-| notifications + realtime | ✅ Done (Socket.IO live scoresheet & notification rooms, user/admin notification feeds & read state) | Out of scope |
-| home | ✅ Done (`GET /home` hybrid public + authenticated `myStatus` feed) | Out of scope |
+| notifications + realtime | ✅ Done (Socket.IO tenant/ops isolated rooms + live RBAC sync, `organizer:subscribe`/`unsubscribe`, user/admin/organizer notification feeds, `F2.4` dual-dispatch & staff invite events) | Out of scope |
+| home | ✅ Done (`GET /home` hybrid feed + `organizerId`/`province`/`city`/`dateFrom`/`dateTo`/conditional `seasonId` filters; global `topLeaders` defaults to current Jalali year w/ 365d fallback + `period`) | Out of scope |
 | directory | ✅ Done (`GET /directory` unified search for organizations & teams) | Out of scope |
 | games/schedule | ✅ Done (`GET /games/schedule` & `GET /games/my` public & personal schedules/results) | Out of scope |
 | public profiles (`public/*`) | ✅ Done (`/public/organizations`, `/public/teams`, `/public/users` profiles, scoped stats, career, rosters, recent results) | Out of scope |
-| reports (public + admin) | ✅ Done (`/reports/leaders/*` with `search`, `/reports/records`, `/admin/reports/*` dashboard, players, teams, competitions, organizations, audit) | Out of scope |
+| reports (public + admin + organizer) + dashboard/organizer | ✅ Done (public `/reports/*` w/ organizer/location/date filters & conditional `seasonId`; `/organizer/dashboard` + 7 `/organizer/reports/*` tenant/IDOR isolated; legacy `/admin/reports/*` preserved) | Out of scope |
 | security (`helmet` + `trust proxy` + `rateLimit`) | ✅ Done (`src/config/rateLimit.config.ts`, `helmet.middleware.ts`, tiered `rateLimit.middleware.ts`, `security.test.ts` — 10 tests) | Out of scope |
 | health check (`/health`) | ✅ Done (`src/routes/health.routes.ts` — DB `SELECT 1` ping, `200`/`503`, `no-store`) | Out of scope |
 | env validation (`env.config.ts`) | ✅ Done (Zod startup validation, production secret & `TRUST_PROXY` guards) | Out of scope |
 | global Prisma error handling | ✅ Done (`errorHandler.ts` maps Prisma known/validation/init/panic errors to localized JSON) | Out of scope |
-| background job scheduler (`src/jobs/`) | ✅ Done (`JobScheduler` with overlap prevention, `JOBS_ENABLED`, graceful shutdown) | Out of scope |
+| background job scheduler (`src/jobs/`) | ✅ Done (`JobScheduler` with overlap prevention, `JOBS_ENABLED`, graceful shutdown, tenant-scoped edition lifecycle notifications + `organizer-invite.expire-stale`) | Out of scope |
 | media / uploads | ⏳ In Progress (infra only, no module) | Out of scope |
 
 Based on mounted routes in `src/routes/index.ts` and existing service files.

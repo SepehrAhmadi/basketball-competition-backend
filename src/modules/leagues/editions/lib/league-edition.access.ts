@@ -33,6 +33,7 @@ export async function loadLeagueEditionContext(
     },
     select: {
       ...editionSummarySelect,
+      organizerId: true,
       _count: {
         select: {
           teams: {
@@ -61,6 +62,7 @@ export async function loadLeagueEditionContext(
     throw new AppError(404, messages.error.leagueEdition.notFound);
   return {
     id: row.id,
+    organizerId: row.organizerId,
     series: {
       ...row.series,
       logoUrl: getPublicFileUrl(row.series.logoUrl, process.env.BASE_URL),

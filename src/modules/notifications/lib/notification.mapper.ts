@@ -4,6 +4,7 @@ import type { NotificationPayload } from "../../../realtime/realtime.types.ts";
 export interface NotificationRowWithActor {
   id: number;
   scope: NotificationScope;
+  organizerId?: number | null;
   type: string;
   action: string;
   requiredPermission: string | null;
@@ -30,6 +31,7 @@ export function toNotificationPayload(
   return {
     id: row.id,
     scope: row.scope,
+    organizerId: row.organizerId ?? null,
     type: row.type,
     action: row.action,
     requiredPermission: row.requiredPermission,

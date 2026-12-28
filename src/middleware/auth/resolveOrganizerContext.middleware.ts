@@ -51,6 +51,7 @@ export function createResolveOrganizerContext(
       req.organizerContext = {
         organizerId: membership.organizer.id,
         memberId: membership.id,
+        memberCreatedAt: membership.createdAt ?? new Date(0),
         isOwner: membership.isOwner,
         organizer: membership.organizer,
         roles,

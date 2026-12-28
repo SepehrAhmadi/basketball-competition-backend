@@ -54,6 +54,7 @@ import bracketsRoutes from "../modules/competition/brackets/brackets.routes.ts";
 import bracketsAdminRoutes from "../modules/competition/brackets/admin/brackets.admin.routes.ts";
 import notificationsRoutes from "../modules/notifications/notifications.routes.ts";
 import notificationsAdminRoutes from "../modules/notifications/admin/notifications.admin.routes.ts";
+import notificationsOrganizerRoutes from "../modules/notifications/organizer/notifications.organizer.routes.ts";
 import requestsRoutes from "../modules/requests/requests.routes.ts";
 import {
   directRegistrationRequestsRouter,
@@ -67,6 +68,8 @@ import teamsPublicRoutes from "../modules/teams/public/teams.public.routes.ts";
 import usersPublicRoutes from "../modules/people/user/public/users.public.routes.ts";
 import reportsRoutes from "../modules/reports/reports.routes.ts";
 import reportsAdminRoutes from "../modules/reports/admin/reports.admin.routes.ts";
+import reportsOrganizerRoutes from "../modules/reports/organizer/reports.organizer.routes.ts";
+import dashboardOrganizerRoutes from "../modules/dashboard/organizer/dashboard.organizer.routes.ts";
 
 const router = Router();
 
@@ -92,6 +95,9 @@ router.use("/organizer/league-editions/:editionId/bracket", bracketsOrganizerRou
 router.use("/organizer/league-editions", leagueEditionsOrganizerRoutes);
 router.use("/organizer/registration-requests", leagueRegistrationRequestsOrganizerRoutes);
 router.use("/organizer/dropdowns", dropdownsOrganizerRoutes);
+router.use("/organizer/notifications", notificationsOrganizerRoutes);
+router.use("/organizer/dashboard", dashboardOrganizerRoutes);
+router.use("/organizer/reports", reportsOrganizerRoutes);
 router.use("/organizer-invites", userOrganizerInvitesRouter);
 router.use("/teams", teamsRoutes);
 router.use("/admin/teams", teamsAdminRoutes);

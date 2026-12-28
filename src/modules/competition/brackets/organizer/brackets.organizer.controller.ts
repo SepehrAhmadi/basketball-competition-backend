@@ -1,6 +1,7 @@
 import type { Request, Response, NextFunction } from "express";
 import { messages } from "../../../../language/message.ts";
 import apiResponse from "../../../../utils/apiResponse.ts";
+import { notifyOrganizerEvent } from "../../../notifications/lib/notification.dispatcher.ts";
 import type {
   BracketSlot,
   BracketStatus,
@@ -49,12 +50,19 @@ async function create(req: Request, res: Response, next: NextFunction) {
       roundBestOf?: Record<string, BestOfValue>;
       seeds?: number[];
     };
+    const organizerId = req.organizerContext!.organizerId;
+    const editionId = Number(req.params.editionId);
     const data = await bracketsOrganizerService.createBracket(
-      req.organizerContext!.organizerId,
-      Number(req.params.editionId),
+      organizerId,
+      editionId,
       input,
     );
-    // TODO(F2.4): notifyOrganizerEvent(organizerId, "bracket.created", ...)
+    await notifyOrganizerEvent(organizerId, "bracket.created", {
+      actorUserId: req.userId,
+      entityId: editionId,
+      metadata: { editionId },
+      params: { editionId },
+    });
     return apiResponse.sendResponse(
       res,
       201,
@@ -69,13 +77,21 @@ async function create(req: Request, res: Response, next: NextFunction) {
 async function updateRound(req: Request, res: Response, next: NextFunction) {
   try {
     const input = (req.validatedBody ?? req.body) as { bestOf: BestOfValue };
+    const organizerId = req.organizerContext!.organizerId;
+    const editionId = Number(req.params.editionId);
+    const roundNumber = Number(req.params.roundNumber);
     const data = await bracketsOrganizerService.updateRoundBestOf(
-      req.organizerContext!.organizerId,
-      Number(req.params.editionId),
-      Number(req.params.roundNumber),
+      organizerId,
+      editionId,
+      roundNumber,
       input.bestOf,
     );
-    // TODO(F2.4): notifyOrganizerEvent(organizerId, "bracket.round_updated", ...)
+    await notifyOrganizerEvent(organizerId, "bracket.round_updated", {
+      actorUserId: req.userId,
+      entityId: editionId,
+      metadata: { editionId, roundNumber, bestOf: input.bestOf },
+      params: { editionId, roundNumber, bestOf: input.bestOf },
+    });
     return apiResponse.sendResponse(
       res,
       200,
@@ -93,12 +109,19 @@ async function swap(req: Request, res: Response, next: NextFunction) {
       first: { seriesId: number; slot: BracketSlot };
       second: { seriesId: number; slot: BracketSlot };
     };
+    const organizerId = req.organizerContext!.organizerId;
+    const editionId = Number(req.params.editionId);
     const data = await bracketsOrganizerService.swapSlots(
-      req.organizerContext!.organizerId,
-      Number(req.params.editionId),
+      organizerId,
+      editionId,
       input,
     );
-    // TODO(F2.4): notifyOrganizerEvent(organizerId, "bracket.slots_swapped", ...)
+    await notifyOrganizerEvent(organizerId, "bracket.slots_swapped", {
+      actorUserId: req.userId,
+      entityId: editionId,
+      metadata: { editionId },
+      params: { editionId },
+    });
     return apiResponse.sendResponse(
       res,
       200,
@@ -113,12 +136,19 @@ async function swap(req: Request, res: Response, next: NextFunction) {
 async function updateStatus(req: Request, res: Response, next: NextFunction) {
   try {
     const input = (req.validatedBody ?? req.body) as { status: BracketStatus };
+    const organizerId = req.organizerContext!.organizerId;
+    const editionId = Number(req.params.editionId);
     const data = await bracketsOrganizerService.updateBracketStatus(
-      req.organizerContext!.organizerId,
-      Number(req.params.editionId),
+      organizerId,
+      editionId,
       input.status,
     );
-    // TODO(F2.4): notifyOrganizerEvent(organizerId, "bracket.status_updated", ...)
+    await notifyOrganizerEvent(organizerId, "bracket.status_updated", {
+      actorUserId: req.userId,
+      entityId: editionId,
+      metadata: { editionId, status: input.status },
+      params: { editionId, status: input.status },
+    });
     return apiResponse.sendResponse(
       res,
       200,
@@ -132,11 +162,18 @@ async function updateStatus(req: Request, res: Response, next: NextFunction) {
 
 async function remove(req: Request, res: Response, next: NextFunction) {
   try {
+    const organizerId = req.organizerContext!.organizerId;
+    const editionId = Number(req.params.editionId);
     const data = await bracketsOrganizerService.deleteBracket(
-      req.organizerContext!.organizerId,
-      Number(req.params.editionId),
+      organizerId,
+      editionId,
     );
-    // TODO(F2.4): notifyOrganizerEvent(organizerId, "bracket.deleted", ...)
+    await notifyOrganizerEvent(organizerId, "bracket.deleted", {
+      actorUserId: req.userId,
+      entityId: editionId,
+      metadata: { editionId },
+      params: { editionId },
+    });
     return apiResponse.sendResponse(
       res,
       200,

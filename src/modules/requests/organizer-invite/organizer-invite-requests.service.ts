@@ -16,6 +16,11 @@ import {
   isOrganizerInviteExpired,
   remainingOrganizerInviteDays,
 } from "./lib/organizer-invite-request.rules.ts";
+import { syncOrganizerSocketRooms } from "../../../realtime/socket.server.ts";
+import {
+  notifyOrganizerEvent,
+  notifyUserEvent,
+} from "../../notifications/lib/notification.dispatcher.ts";
 
 const baseUrl = process.env.BASE_URL;
 
@@ -94,7 +99,7 @@ export async function expireStaleOrganizerInvites(
     targetUserId?: number;
   },
 ): Promise<number> {
-  const result = await prisma.organizerMemberInvite.updateMany({
+  const candidates = await prisma.organizerMemberInvite.findMany({
     where: {
       status: "PENDING",
       expiresAt: { lte: now },
@@ -105,12 +110,58 @@ export async function expireStaleOrganizerInvites(
         ? { targetUserId: scope.targetUserId }
         : {}),
     },
-    data: {
-      status: "EXPIRED",
-      pendingKey: null,
+    select: {
+      id: true,
+      organizerId: true,
+      targetUserId: true,
+      organizer: { select: { name: true } },
+      targetUser: { select: { fullName: true } },
     },
   });
-  return result.count;
+  if (candidates.length === 0) return 0;
+
+  let expiredCount = 0;
+  for (const candidate of candidates) {
+    const claimed = await prisma.organizerMemberInvite.updateMany({
+      where: { id: candidate.id, status: "PENDING" },
+      data: {
+        status: "EXPIRED",
+        pendingKey: null,
+      },
+    });
+    if (claimed.count === 0) continue;
+    expiredCount += 1;
+
+    await Promise.all([
+      notifyUserEvent("organizer_invite.expired", {
+        recipientUserIds: [candidate.targetUserId],
+        actorUserId: null,
+        entityId: candidate.id,
+        metadata: {
+          inviteId: candidate.id,
+          organizerId: candidate.organizerId,
+          route: "/profile?tab=requests",
+        },
+        params: {
+          organizerName: candidate.organizer.name,
+        },
+      }),
+      notifyOrganizerEvent(candidate.organizerId, "organizer_invite.expired", {
+        actorUserId: null,
+        entityId: candidate.id,
+        metadata: {
+          inviteId: candidate.id,
+          organizerId: candidate.organizerId,
+          targetUserId: candidate.targetUserId,
+        },
+        params: {
+          userName: candidate.targetUser.fullName,
+        },
+      }),
+    ]);
+  }
+
+  return expiredCount;
 }
 
 export function toOrganizerInviteItem(
@@ -538,6 +589,8 @@ async function acceptInvite(requestId: number, userId: number) {
       return { updatedInvite: invite, createdMember: member };
     },
   );
+
+  await syncOrganizerSocketRooms(row.organizerId, userId);
 
   return {
     request: toOrganizerInviteItem(updatedInvite, {

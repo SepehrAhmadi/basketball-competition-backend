@@ -2,6 +2,9 @@ import type { PlayerPosition } from "../../../prisma/generated/prisma/enums.ts";
 import type { StatCounters } from "../../competition/player-stats/lib/stats.rules.ts";
 
 export interface ReportScopeFilter {
+  organizerId?: number;
+  province?: string;
+  city?: string;
   seasonId?: number;
   ageCategoryId?: number;
   seriesId?: number;
@@ -147,6 +150,7 @@ export interface HomeLeaderHighlight {
 
 export interface HomeTopLeadersResult {
   season: { id: number; name: string } | null;
+  period?: { dateFrom: string | null; dateTo: string | null } | null;
   topEff: HomeLeaderHighlight | null;
   topScorer: HomeLeaderHighlight | null;
   topRebounder: HomeLeaderHighlight | null;

@@ -16,6 +16,7 @@ import type { CandidatesQuery } from "./lib/league-edition.candidates.ts";
 import prisma from "../../../config/db.config.ts";
 import {
   notifyAdminEvent,
+  notifyOrganizerEvent,
   notifyUserEvent,
 } from "../../notifications/lib/notification.dispatcher.ts";
 import {
@@ -199,6 +200,24 @@ async function register(req: Request, res: Response, next: NextFunction) {
         metadata: { editionId, teamId: input.teamId, leagueTeamId: result.id },
         params: { teamName, leagueName },
       }),
+      ...(label?.organizerId
+        ? [
+            notifyOrganizerEvent(
+              label.organizerId,
+              "league_team.registered_by_manager",
+              {
+                actorUserId: req.userId,
+                entityId: editionId,
+                metadata: {
+                  editionId,
+                  teamId: input.teamId,
+                  leagueTeamId: result.id,
+                },
+                params: { teamName, leagueName },
+              },
+            ),
+          ]
+        : []),
     ]);
     return apiResponse.sendResponse(
       res,

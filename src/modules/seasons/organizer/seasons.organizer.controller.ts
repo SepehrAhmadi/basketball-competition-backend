@@ -1,6 +1,7 @@
 import type { Request, Response, NextFunction } from "express";
 import { messages } from "../../../language/message.ts";
 import apiResponse from "../../../utils/apiResponse.ts";
+import { notifyOrganizerEvent } from "../../notifications/lib/notification.dispatcher.ts";
 import seasonsOrganizerService from "./seasons.organizer.service.ts";
 
 async function list(req: Request, res: Response, next: NextFunction) {
@@ -51,11 +52,17 @@ async function create(req: Request, res: Response, next: NextFunction) {
       endDate: string;
       isActive: boolean;
     };
+    const organizerId = req.organizerContext!.organizerId;
     const season = await seasonsOrganizerService.createSeason(
-      req.organizerContext!.organizerId,
+      organizerId,
       input,
     );
-    // TODO(F2.4): notifyOrganizerEvent(organizerId, "season.created", ...)
+    await notifyOrganizerEvent(organizerId, "season.created", {
+      actorUserId: req.userId,
+      entityId: season.id,
+      metadata: { seasonId: season.id },
+      params: { name: season.name },
+    });
     return apiResponse.sendResponse(
       res,
       201,
@@ -75,12 +82,18 @@ async function update(req: Request, res: Response, next: NextFunction) {
       endDate?: string;
       isActive?: boolean;
     };
+    const organizerId = req.organizerContext!.organizerId;
     const season = await seasonsOrganizerService.updateSeason(
-      req.organizerContext!.organizerId,
+      organizerId,
       Number(req.params.seasonId),
       input,
     );
-    // TODO(F2.4): notifyOrganizerEvent(organizerId, "season.updated", ...)
+    await notifyOrganizerEvent(organizerId, "season.updated", {
+      actorUserId: req.userId,
+      entityId: season.id,
+      metadata: { seasonId: season.id },
+      params: { name: season.name },
+    });
     return apiResponse.sendResponse(
       res,
       200,
@@ -94,11 +107,15 @@ async function update(req: Request, res: Response, next: NextFunction) {
 
 async function remove(req: Request, res: Response, next: NextFunction) {
   try {
-    await seasonsOrganizerService.deleteSeason(
-      req.organizerContext!.organizerId,
-      Number(req.params.seasonId),
-    );
-    // TODO(F2.4): notifyOrganizerEvent(organizerId, "season.deleted", ...)
+    const organizerId = req.organizerContext!.organizerId;
+    const seasonId = Number(req.params.seasonId);
+    await seasonsOrganizerService.deleteSeason(organizerId, seasonId);
+    await notifyOrganizerEvent(organizerId, "season.deleted", {
+      actorUserId: req.userId,
+      entityId: seasonId,
+      metadata: { seasonId },
+      params: { seasonId },
+    });
     return apiResponse.sendResponse(res, 200, messages.success.season.deleted);
   } catch (error) {
     next(error);

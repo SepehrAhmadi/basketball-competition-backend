@@ -35,6 +35,7 @@ import type {
 export const PUBLIC_GAME_SQL = Prisma.sql`
   le.status <> 'INACTIVE'
   AND ls.status = 'ACTIVE'
+  AND orgz.status = 'ACTIVE'
   AND (
     g.bracket_series_id IS NULL
     OR EXISTS (
@@ -72,6 +73,15 @@ export function escapeLike(term: string): string {
 
 export function buildScopeSql(scope: ReportScopeFilter): Prisma.Sql {
   const clauses: Prisma.Sql[] = [];
+  if (scope.organizerId !== undefined) {
+    clauses.push(Prisma.sql`AND le.organizer_id = ${scope.organizerId}`);
+  }
+  if (scope.province !== undefined) {
+    clauses.push(Prisma.sql`AND orgz.province = ${scope.province}`);
+  }
+  if (scope.city !== undefined) {
+    clauses.push(Prisma.sql`AND orgz.city = ${scope.city}`);
+  }
   if (scope.seasonId !== undefined) {
     clauses.push(Prisma.sql`AND acc.season_id = ${scope.seasonId}`);
   }
@@ -170,6 +180,7 @@ export async function queryTeamAvailableScopes(
       s.start_date AS seasonStartDate
     FROM league_teams lt
     INNER JOIN league_editions le ON le.id = lt.league_edition_id
+    INNER JOIN organizers orgz ON orgz.id = le.organizer_id
     INNER JOIN league_series ls ON ls.id = le.series_id
     INNER JOIN age_category_cutoffs acc ON acc.id = le.age_category_cutoff_id
     INNER JOIN seasons s ON s.id = acc.season_id
@@ -178,6 +189,7 @@ export async function queryTeamAvailableScopes(
       AND lt.status = 'ACTIVE'
       AND le.status <> 'INACTIVE'
       AND ls.status = 'ACTIVE'
+      AND orgz.status = 'ACTIVE'
     ORDER BY s.start_date DESC, le.id DESC
   `;
   return toAvailableScopes(mapRawEditions(rows));
@@ -200,6 +212,7 @@ export async function queryPlayerAvailableScopes(
     FROM league_team_members ltm
     INNER JOIN league_teams lt ON lt.id = ltm.league_team_id
     INNER JOIN league_editions le ON le.id = lt.league_edition_id
+    INNER JOIN organizers orgz ON orgz.id = le.organizer_id
     INNER JOIN league_series ls ON ls.id = le.series_id
     INNER JOIN age_category_cutoffs acc ON acc.id = le.age_category_cutoff_id
     INNER JOIN seasons s ON s.id = acc.season_id
@@ -209,6 +222,7 @@ export async function queryPlayerAvailableScopes(
       AND lt.status = 'ACTIVE'
       AND le.status <> 'INACTIVE'
       AND ls.status = 'ACTIVE'
+      AND orgz.status = 'ACTIVE'
     ORDER BY s.start_date DESC, le.id DESC
   `;
   return toAvailableScopes(mapRawEditions(rows));
@@ -290,6 +304,7 @@ export async function querySingleTeamStats(
         FROM league_teams lt
         INNER JOIN games g ON g.home_league_team_id = lt.id
         INNER JOIN league_editions le ON le.id = g.league_edition_id
+        INNER JOIN organizers orgz ON orgz.id = le.organizer_id
         INNER JOIN league_series ls ON ls.id = le.series_id
         INNER JOIN age_category_cutoffs acc ON acc.id = le.age_category_cutoff_id
         WHERE lt.team_id = ${teamId}
@@ -308,6 +323,7 @@ export async function querySingleTeamStats(
         FROM league_teams lt
         INNER JOIN games g ON g.away_league_team_id = lt.id
         INNER JOIN league_editions le ON le.id = g.league_edition_id
+        INNER JOIN organizers orgz ON orgz.id = le.organizer_id
         INNER JOIN league_series ls ON ls.id = le.series_id
         INNER JOIN age_category_cutoffs acc ON acc.id = le.age_category_cutoff_id
         WHERE lt.team_id = ${teamId}
@@ -345,6 +361,7 @@ export async function querySingleTeamStats(
       INNER JOIN player_game_stats pgs ON pgs.league_team_id = lt.id
       INNER JOIN games g ON g.id = pgs.game_id
       INNER JOIN league_editions le ON le.id = g.league_edition_id
+      INNER JOIN organizers orgz ON orgz.id = le.organizer_id
       INNER JOIN league_series ls ON ls.id = le.series_id
       INNER JOIN age_category_cutoffs acc ON acc.id = le.age_category_cutoff_id
       WHERE lt.team_id = ${teamId}
@@ -376,6 +393,7 @@ export async function querySingleTeamStats(
         LEFT JOIN players p ON p.user_id = u.id
         INNER JOIN games g ON g.id = pgs.game_id
         INNER JOIN league_editions le ON le.id = g.league_edition_id
+        INNER JOIN organizers orgz ON orgz.id = le.organizer_id
         INNER JOIN league_series ls ON ls.id = le.series_id
         INNER JOIN age_category_cutoffs acc ON acc.id = le.age_category_cutoff_id
         WHERE lt.team_id = ${teamId}
@@ -480,6 +498,7 @@ export async function querySinglePlayerStats(
     INNER JOIN player_game_stats pgs ON pgs.league_team_member_id = ltm.id
     INNER JOIN games g ON g.id = pgs.game_id
     INNER JOIN league_editions le ON le.id = g.league_edition_id
+    INNER JOIN organizers orgz ON orgz.id = le.organizer_id
     INNER JOIN league_series ls ON ls.id = le.series_id
     INNER JOIN age_category_cutoffs acc ON acc.id = le.age_category_cutoff_id
     WHERE ltm.user_id = ${userId}
@@ -540,6 +559,7 @@ export async function queryPlayerGameLog(
   userId: number,
   scope: ReportScopeFilter = {},
   pagination: { page: number; pageSize: number } = { page: 1, pageSize: 20 },
+  options: { includeDraftAndInactive?: boolean } = {},
 ): Promise<{
   items: PlayerGameLogItem[];
   total: number;
@@ -547,6 +567,9 @@ export async function queryPlayerGameLog(
   pageSize: number;
 }> {
   const scopeSql = buildScopeSql(scope);
+  const visibilitySql = options.includeDraftAndInactive
+    ? Prisma.empty
+    : Prisma.sql`AND ${PUBLIC_GAME_SQL}`;
   const offset = (pagination.page - 1) * pagination.pageSize;
   const baseUrl = process.env.BASE_URL;
 
@@ -597,6 +620,7 @@ export async function queryPlayerGameLog(
       END
       INNER JOIN teams opp_t ON opp_t.id = opp_lt.team_id
       INNER JOIN league_editions le ON le.id = g.league_edition_id
+      INNER JOIN organizers orgz ON orgz.id = le.organizer_id
       INNER JOIN league_series ls ON ls.id = le.series_id
       INNER JOIN age_category_cutoffs acc ON acc.id = le.age_category_cutoff_id
       INNER JOIN age_categories ac ON ac.id = ls.age_category_id
@@ -606,7 +630,7 @@ export async function queryPlayerGameLog(
         AND my_lt.status = 'ACTIVE'
         AND g.status = 'FINISHED'
         AND g.result_type = 'NORMAL'
-        AND ${PUBLIC_GAME_SQL}
+        ${visibilitySql}
         AND ${PLAYER_APPEARED_SQL}
         ${scopeSql}
       ORDER BY (g.scheduled_date IS NULL) ASC, g.scheduled_date DESC, (g.scheduled_time IS NULL) ASC, g.scheduled_time DESC, g.id DESC
@@ -619,6 +643,7 @@ export async function queryPlayerGameLog(
       INNER JOIN player_game_stats pgs ON pgs.league_team_member_id = ltm.id
       INNER JOIN games g ON g.id = pgs.game_id
       INNER JOIN league_editions le ON le.id = g.league_edition_id
+      INNER JOIN organizers orgz ON orgz.id = le.organizer_id
       INNER JOIN league_series ls ON ls.id = le.series_id
       INNER JOIN age_category_cutoffs acc ON acc.id = le.age_category_cutoff_id
       WHERE ltm.user_id = ${userId}
@@ -626,7 +651,7 @@ export async function queryPlayerGameLog(
         AND my_lt.status = 'ACTIVE'
         AND g.status = 'FINISHED'
         AND g.result_type = 'NORMAL'
-        AND ${PUBLIC_GAME_SQL}
+        ${visibilitySql}
         AND ${PLAYER_APPEARED_SQL}
         ${scopeSql}
     `,
@@ -708,12 +733,20 @@ interface RawHomeLeaderRow {
   perGameVal: number | string;
 }
 
-export async function queryHomeTopLeaders(
-  season: { id: number; name: string } | null,
-): Promise<HomeTopLeadersResult> {
-  const seasonFilter = season
-    ? Prisma.sql`AND acc.season_id = ${season.id}`
-    : Prisma.empty;
+export async function queryHomeTopLeaders(options: {
+  season?: { id: number; name: string } | null;
+  scope?: ReportScopeFilter;
+  period?: { dateFrom: string | null; dateTo: string | null } | null;
+}): Promise<HomeTopLeadersResult> {
+  const season = options.season ?? null;
+  const period = options.period ?? null;
+  const scope: ReportScopeFilter = {
+    ...(options.scope ?? {}),
+    ...(season && options.scope?.seasonId === undefined
+      ? { seasonId: season.id }
+      : {}),
+  };
+  const scopeSql = buildScopeSql(scope);
   const baseUrl = process.env.BASE_URL;
 
   const rows = await prisma.$queryRaw<RawHomeLeaderRow[]>`
@@ -736,6 +769,7 @@ export async function queryHomeTopLeaders(
       LEFT JOIN players p ON p.user_id = u.id
       INNER JOIN games g ON g.id = pgs.game_id
       INNER JOIN league_editions le ON le.id = g.league_edition_id
+      INNER JOIN organizers orgz ON orgz.id = le.organizer_id
       INNER JOIN league_series ls ON ls.id = le.series_id
       INNER JOIN age_category_cutoffs acc ON acc.id = le.age_category_cutoff_id
       WHERE u.status = 'ACTIVE'
@@ -747,7 +781,7 @@ export async function queryHomeTopLeaders(
         AND g.result_type = 'NORMAL'
         AND ${PUBLIC_GAME_SQL}
         AND ${PLAYER_APPEARED_SQL}
-        ${seasonFilter}
+        ${scopeSql}
       GROUP BY u.id
       HAVING gp >= 1
     ),
@@ -776,6 +810,7 @@ export async function queryHomeTopLeaders(
   if (rows.length === 0) {
     return {
       season,
+      period,
       topEff: null,
       topScorer: null,
       topRebounder: null,
@@ -827,6 +862,7 @@ export async function queryHomeTopLeaders(
 
   return {
     season,
+    period,
     topEff: byCategory.get("EFF") ?? null,
     topScorer: byCategory.get("PPG") ?? null,
     topRebounder: byCategory.get("RPG") ?? null,
@@ -955,6 +991,7 @@ export async function queryPublicPlayerLeaders(params: {
       LEFT JOIN players p ON p.user_id = u.id
       INNER JOIN games g ON g.id = pgs.game_id
       INNER JOIN league_editions le ON le.id = g.league_edition_id
+      INNER JOIN organizers orgz ON orgz.id = le.organizer_id
       INNER JOIN league_series ls ON ls.id = le.series_id
       INNER JOIN age_category_cutoffs acc ON acc.id = le.age_category_cutoff_id
       WHERE u.status = 'ACTIVE'
@@ -988,6 +1025,7 @@ export async function queryPublicPlayerLeaders(params: {
         INNER JOIN users u ON u.id = ltm.user_id
         INNER JOIN games g ON g.id = pgs.game_id
         INNER JOIN league_editions le ON le.id = g.league_edition_id
+        INNER JOIN organizers orgz ON orgz.id = le.organizer_id
         INNER JOIN league_series ls ON ls.id = le.series_id
         INNER JOIN age_category_cutoffs acc ON acc.id = le.age_category_cutoff_id
         WHERE u.status = 'ACTIVE'
@@ -1186,6 +1224,7 @@ export async function queryPublicTeamLeaders(params: {
           FROM league_teams lt
           INNER JOIN games g ON g.home_league_team_id = lt.id
           INNER JOIN league_editions le ON le.id = g.league_edition_id
+          INNER JOIN organizers orgz ON orgz.id = le.organizer_id
           INNER JOIN league_series ls ON ls.id = le.series_id
           INNER JOIN age_category_cutoffs acc ON acc.id = le.age_category_cutoff_id
           WHERE lt.status = 'ACTIVE'
@@ -1203,6 +1242,7 @@ export async function queryPublicTeamLeaders(params: {
           FROM league_teams lt
           INNER JOIN games g ON g.away_league_team_id = lt.id
           INNER JOIN league_editions le ON le.id = g.league_edition_id
+          INNER JOIN organizers orgz ON orgz.id = le.organizer_id
           INNER JOIN league_series ls ON ls.id = le.series_id
           INNER JOIN age_category_cutoffs acc ON acc.id = le.age_category_cutoff_id
           WHERE lt.status = 'ACTIVE'
@@ -1233,6 +1273,7 @@ export async function queryPublicTeamLeaders(params: {
         INNER JOIN player_game_stats pgs ON pgs.league_team_id = lt.id
         INNER JOIN games g ON g.id = pgs.game_id
         INNER JOIN league_editions le ON le.id = g.league_edition_id
+        INNER JOIN organizers orgz ON orgz.id = le.organizer_id
         INNER JOIN league_series ls ON ls.id = le.series_id
         INNER JOIN age_category_cutoffs acc ON acc.id = le.age_category_cutoff_id
         WHERE lt.status = 'ACTIVE'
@@ -1294,6 +1335,7 @@ export async function queryPublicTeamLeaders(params: {
           FROM league_teams lt
           INNER JOIN games g ON g.home_league_team_id = lt.id
           INNER JOIN league_editions le ON le.id = g.league_edition_id
+          INNER JOIN organizers orgz ON orgz.id = le.organizer_id
           INNER JOIN league_series ls ON ls.id = le.series_id
           INNER JOIN age_category_cutoffs acc ON acc.id = le.age_category_cutoff_id
           WHERE lt.status = 'ACTIVE'
@@ -1305,6 +1347,7 @@ export async function queryPublicTeamLeaders(params: {
           FROM league_teams lt
           INNER JOIN games g ON g.away_league_team_id = lt.id
           INNER JOIN league_editions le ON le.id = g.league_edition_id
+          INNER JOIN organizers orgz ON orgz.id = le.organizer_id
           INNER JOIN league_series ls ON ls.id = le.series_id
           INNER JOIN age_category_cutoffs acc ON acc.id = le.age_category_cutoff_id
           WHERE lt.status = 'ACTIVE'
@@ -1324,6 +1367,7 @@ export async function queryPublicTeamLeaders(params: {
         INNER JOIN player_game_stats pgs ON pgs.league_team_id = lt.id
         INNER JOIN games g ON g.id = pgs.game_id
         INNER JOIN league_editions le ON le.id = g.league_edition_id
+        INNER JOIN organizers orgz ON orgz.id = le.organizer_id
         INNER JOIN league_series ls ON ls.id = le.series_id
         INNER JOIN age_category_cutoffs acc ON acc.id = le.age_category_cutoff_id
         WHERE lt.status = 'ACTIVE'
@@ -1513,6 +1557,7 @@ export async function querySingleGameRecords(
         END
         INNER JOIN teams opp_t ON opp_t.id = opp_lt.team_id
         INNER JOIN league_editions le ON le.id = g.league_edition_id
+        INNER JOIN organizers orgz ON orgz.id = le.organizer_id
         INNER JOIN league_series ls ON ls.id = le.series_id
         INNER JOIN age_category_cutoffs acc ON acc.id = le.age_category_cutoff_id
         INNER JOIN age_categories ac ON ac.id = ls.age_category_id
@@ -1585,6 +1630,7 @@ export async function querySingleGameRecords(
         INNER JOIN league_teams alt ON alt.id = g.away_league_team_id
         INNER JOIN teams at ON at.id = alt.team_id
         INNER JOIN league_editions le ON le.id = g.league_edition_id
+        INNER JOIN organizers orgz ON orgz.id = le.organizer_id
         INNER JOIN league_series ls ON ls.id = le.series_id
         INNER JOIN age_category_cutoffs acc ON acc.id = le.age_category_cutoff_id
         INNER JOIN age_categories ac ON ac.id = ls.age_category_id
@@ -1639,6 +1685,7 @@ export async function querySingleGameRecords(
         FROM player_game_stats pgs
         INNER JOIN games g ON g.id = pgs.game_id
         INNER JOIN league_editions le ON le.id = g.league_edition_id
+        INNER JOIN organizers orgz ON orgz.id = le.organizer_id
         INNER JOIN league_series ls ON ls.id = le.series_id
         INNER JOIN age_category_cutoffs acc ON acc.id = le.age_category_cutoff_id
         WHERE g.status = 'FINISHED'

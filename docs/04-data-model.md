@@ -12,7 +12,8 @@
 
 ## Multi-Tenant Organizers & Pure Multi-Role RBAC (`F2.1`–`F2.3`)
 
-- `Organizer` (`organizers`) — tenant entity with `slug @unique`, `organizerType` (`FEDERATION | REGIONAL_BOARD | CLUB_ACADEMY | INDEPENDENT`), `entityKind` (`LEGAL_ENTITY | INDIVIDUAL`), `verificationBadge` (`NONE | VERIFIED | OFFICIAL`), `autoApproveLeagues`, and `status` (`ACTIVE | SUSPENDED`). Owns `seasons`, `leagueSeries`, `leagueEditions`, `members`, `roles`, and `invites`.
+- `Organizer` (`organizers`) — tenant entity with `slug @unique`, `organizerType` (`FEDERATION | REGIONAL_BOARD | CLUB_ACADEMY | INDEPENDENT`), `entityKind` (`LEGAL_ENTITY | INDIVIDUAL`), `verificationBadge` (`NONE | VERIFIED | OFFICIAL`), `autoApproveLeagues`, and `status` (`ACTIVE | SUSPENDED`). Owns `seasons`, `leagueSeries`, `leagueEditions`, `members`, `roles`, `invites`, and `notifications`.
+- `Notification` (`notifications`) — multi-tenant notification storage with `NotificationScope` (`USER | ADMIN | ORGANIZER | PLATFORM_ADMIN` — `ADMIN` retained until `F5.8`), nullable `organizerId` FK (`onDelete: Cascade`), and composite indexes `[scope, organizerId, createdAt]` and `[scope, organizerId, requiredPermission, createdAt]` (migration `20261228100000_add_organizer_notifications`).
 - `OrganizerMember` (`organizer_members`) — join `Organizer`–`User` with `isOwner` and `status` (`ACTIVE | SUSPENDED`), unique `[organizerId, userId]`.
 - `OrganizerRole` (`organizer_roles`), `OrganizerRolePermission` (`organizer_role_permissions`), `OrganizerMemberRole` (`organizer_member_roles`) — tenant-scoped Pure Multi-Role RBAC (4 editable starter roles seeded on creation: `مدیر لیگ`, `مسئول ثبت‌نام`, `آمارگیر زنده`, `ناظر`).
 - `OrganizerMemberInvite` (`organizer_member_invites`) & `OrganizerMemberInviteRole` (`organizer_member_invite_roles`) — consent-first staff invitation workflow (7-day expiry, nullable `@unique pendingKey`, `roleNameSnapshot` preserved via `onDelete: SetNull`).

@@ -4,6 +4,7 @@ import { registry } from "../../swagger/registry.ts";
 import { successResponseSchema } from "../../swagger/helpers.ts";
 import { directoryOrganizationCardSchema } from "../directory/directory.docs.ts";
 import { leagueEditionSchema } from "../leagues/editions/league-editions.docs.ts";
+import { homeQuerySchema } from "./home.validation.ts";
 
 const minimalGameTeamSchema = z.object({
   leagueTeamId: z.number(),
@@ -76,6 +77,13 @@ const homeFeedSchema = z
     recentResults: z.array(minimalGameSchema),
     topLeaders: z.object({
       season: z.object({ id: z.number(), name: z.string() }).nullable(),
+      period: z
+        .object({
+          dateFrom: z.string().nullable(),
+          dateTo: z.string().nullable(),
+        })
+        .nullable()
+        .optional(),
       topEff: homeLeaderHighlightSchema.nullable(),
       topScorer: homeLeaderHighlightSchema.nullable(),
       topRebounder: homeLeaderHighlightSchema.nullable(),
@@ -92,8 +100,9 @@ registry.registerPath({
   tags: ["Home"],
   summary: "Get hybrid home feed (optional auth)",
   description:
-    "Returns personalized `myStatus` when authenticated with active team/game activity (`null` otherwise), plus live games, 5 upcoming games, 5 recent results, season top leaders, open-registration leagues, and featured organizations.",
+    "Returns personalized `myStatus` when authenticated with active team/game activity (`null` otherwise), plus live games, 5 upcoming games, 5 recent results, period/season top leaders, open-registration leagues, and featured organizations. Supports optional `organizerId`, `province`, `city`, `dateFrom`, `dateTo`, and `seasonId` (requires `organizerId`).",
   security: [],
+  request: { query: homeQuerySchema },
   responses: {
     "200": {
       description: "Home feed fetched",

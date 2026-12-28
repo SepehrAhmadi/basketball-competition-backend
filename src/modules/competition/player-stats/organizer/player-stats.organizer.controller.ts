@@ -3,7 +3,10 @@ import { messages } from "../../../../language/message.ts";
 import apiResponse from "../../../../utils/apiResponse.ts";
 import playerStatsOrganizerService from "./player-stats.organizer.service.ts";
 import type { StatCounters, StatEventType } from "../lib/stats.rules.ts";
-import { notifyUserEvent } from "../../../notifications/lib/notification.dispatcher.ts";
+import {
+  notifyOrganizerEvent,
+  notifyUserEvent,
+} from "../../../notifications/lib/notification.dispatcher.ts";
 import { getGameAudienceUserIds } from "../../../notifications/lib/notification.recipients.ts";
 
 async function get(req: Request, res: Response, next: NextFunction) {
@@ -120,15 +123,31 @@ async function finish(req: Request, res: Response, next: NextFunction) {
     const input = (req.validatedBody ?? req.body) as {
       resultNote?: string | null;
     };
+    const organizerId = req.organizerContext!.organizerId;
     const editionId = Number(req.params.editionId);
     const gameId = Number(req.params.gameId);
     const data = await playerStatsOrganizerService.finishFromScoresheet(
-      req.organizerContext!.organizerId,
+      organizerId,
       editionId,
       gameId,
       input,
     );
-    // TODO(F2.4): notifyOrganizerEvent(organizerId, "game.finished", ...)
+    await notifyOrganizerEvent(organizerId, "game.finished", {
+      actorUserId: req.userId,
+      entityId: gameId,
+      metadata: {
+        editionId,
+        gameId,
+        homeScore: data.game.homeScore ?? 0,
+        awayScore: data.game.awayScore ?? 0,
+      },
+      params: {
+        homeTeam: data.game.homeTeam.team.name,
+        awayTeam: data.game.awayTeam.team.name,
+        homeScore: data.game.homeScore ?? 0,
+        awayScore: data.game.awayScore ?? 0,
+      },
+    });
     const { participantUserIds, groupMateUserIds } =
       await getGameAudienceUserIds({
         homeLeagueTeamId: data.game.homeTeam.leagueTeamId,
@@ -181,13 +200,24 @@ async function saveManualStats(
         StatCounters & { leagueTeamMemberId: number; isStarter?: boolean }
       >;
     };
+    const organizerId = req.organizerContext!.organizerId;
+    const editionId = Number(req.params.editionId);
+    const gameId = Number(req.params.gameId);
     const data = await playerStatsOrganizerService.saveManualStats(
-      req.organizerContext!.organizerId,
-      Number(req.params.editionId),
-      Number(req.params.gameId),
+      organizerId,
+      editionId,
+      gameId,
       input,
     );
-    // TODO(F2.4): notifyOrganizerEvent(organizerId, "game.manual_stats_saved", ...)
+    await notifyOrganizerEvent(organizerId, "game.manual_stats_saved", {
+      actorUserId: req.userId,
+      entityId: gameId,
+      metadata: { editionId, gameId },
+      params: {
+        homeTeam: data.game.homeTeam.team.name,
+        awayTeam: data.game.awayTeam.team.name,
+      },
+    });
     return apiResponse.sendResponse(
       res,
       200,

@@ -4,17 +4,24 @@ import type { Prisma } from "../../../prisma/generated/prisma/client.ts";
 
 const notificationLogger = createModuleLogger("notifications");
 import type { Permission } from "../../../shared/permissions/legacy.permissions.ts";
+import type { OrganizerPermission } from "../../../shared/permissions/organizer.permissions.ts";
+import type { PlatformPermission } from "../../../shared/permissions/platform.permissions.ts";
 import {
   emitAdminNotification,
+  emitOrganizerNotification,
+  emitPlatformAdminNotification,
   emitUserNotification,
 } from "../../../realtime/notification.emitter.ts";
 import type { NotificationPayload } from "../../../realtime/realtime.types.ts";
 import { toNotificationPayload } from "./notification.mapper.ts";
 import {
   ADMIN_NOTIFICATION_TEMPLATES,
+  ORGANIZER_NOTIFICATION_TEMPLATES,
   USER_NOTIFICATION_TEMPLATES,
   type AdminNotificationType,
   type AdminTemplateParams,
+  type OrganizerNotificationType,
+  type OrganizerTemplateParams,
   type UserNotificationType,
   type UserTemplateParams,
 } from "./notification.templates.ts";
@@ -46,6 +53,17 @@ export interface NotificationDeliveryChannel {
     payload: NotificationPayload,
     context?: NotificationDeliveryContext,
   ): void | Promise<void>;
+  sendOrganizer?(
+    organizerId: number,
+    requiredPermission: OrganizerPermission,
+    payload: NotificationPayload,
+    context?: NotificationDeliveryContext,
+  ): void | Promise<void>;
+  sendPlatformAdmin?(
+    requiredPermission: PlatformPermission,
+    payload: NotificationPayload,
+    context?: NotificationDeliveryContext,
+  ): void | Promise<void>;
 }
 
 const socketDeliveryChannel: NotificationDeliveryChannel = {
@@ -56,6 +74,12 @@ const socketDeliveryChannel: NotificationDeliveryChannel = {
   },
   sendAdmin(requiredPermission, payload) {
     emitAdminNotification(requiredPermission, payload);
+  },
+  sendOrganizer(organizerId, requiredPermission, payload) {
+    emitOrganizerNotification(organizerId, requiredPermission, payload);
+  },
+  sendPlatformAdmin(requiredPermission, payload) {
+    emitPlatformAdminNotification(requiredPermission, payload);
   },
 };
 
@@ -87,6 +111,33 @@ export type NotificationAction =
 
 export interface AdminNotificationInput {
   requiredPermission: Permission;
+  actorUserId?: number | null;
+  type: string;
+  action: NotificationAction;
+  entityType?: string | null;
+  entityId?: number | null;
+  title: string;
+  message: string;
+  metadata?: Record<string, unknown> | null;
+  deliveryContext?: NotificationDeliveryContext;
+}
+
+export interface OrganizerNotificationInput {
+  organizerId: number;
+  requiredPermission: OrganizerPermission;
+  actorUserId?: number | null;
+  type: string;
+  action: NotificationAction;
+  entityType?: string | null;
+  entityId?: number | null;
+  title: string;
+  message: string;
+  metadata?: Record<string, unknown> | null;
+  deliveryContext?: NotificationDeliveryContext;
+}
+
+export interface PlatformAdminNotificationInput {
+  requiredPermission: PlatformPermission;
   actorUserId?: number | null;
   type: string;
   action: NotificationAction;
@@ -278,6 +329,152 @@ export async function notifyAdminEvent<K extends AdminNotificationType>(
   const { title, message } = render(options.params);
 
   return notifyAdmin({
+    requiredPermission: template.requiredPermission,
+    actorUserId: options.actorUserId,
+    type,
+    action: template.action,
+    entityType: template.entityType,
+    entityId: options.entityId,
+    title,
+    message,
+    metadata: options.metadata,
+    deliveryContext: {
+      templateKey: type,
+      templateParams: (options.params ?? {}) as Record<string, unknown>,
+    },
+  });
+}
+
+/**
+ * Persists a single tenant-scoped organizer notification and dispatches it to
+ * all active delivery channels. Fail-safe.
+ */
+export async function notifyOrganizer(
+  input: OrganizerNotificationInput,
+): Promise<NotificationPayload | null> {
+  try {
+    const created = await prisma.notification.create({
+      data: {
+        scope: "ORGANIZER",
+        organizerId: input.organizerId,
+        recipientUserId: null,
+        requiredPermission: input.requiredPermission,
+        actorUserId: input.actorUserId ?? null,
+        type: input.type,
+        action: input.action,
+        entityType: input.entityType ?? null,
+        entityId: input.entityId ?? null,
+        title: input.title,
+        message: input.message,
+        metadata: (input.metadata ?? undefined) as
+          | Prisma.InputJsonValue
+          | undefined,
+      },
+      include: {
+        actorUser: { select: { fullName: true } },
+      },
+    });
+
+    const payload = toNotificationPayload(created, false);
+
+    await dispatchToChannels(
+      (ch) =>
+        ch.sendOrganizer?.(
+          input.organizerId,
+          input.requiredPermission,
+          payload,
+          input.deliveryContext,
+        ),
+      input.deliveryContext?.channels,
+    );
+
+    return payload;
+  } catch (err) {
+    notificationLogger.error(
+      { err, type: input.type, organizerId: input.organizerId },
+      "notifyOrganizer failed",
+    );
+    return null;
+  }
+}
+
+/**
+ * Persists a single permission-scoped platform admin (`ops`) notification and
+ * dispatches it to all active delivery channels. Fail-safe.
+ */
+export async function notifyPlatformAdmin(
+  input: PlatformAdminNotificationInput,
+): Promise<NotificationPayload | null> {
+  try {
+    const created = await prisma.notification.create({
+      data: {
+        scope: "PLATFORM_ADMIN",
+        organizerId: null,
+        recipientUserId: null,
+        requiredPermission: input.requiredPermission,
+        actorUserId: input.actorUserId ?? null,
+        type: input.type,
+        action: input.action,
+        entityType: input.entityType ?? null,
+        entityId: input.entityId ?? null,
+        title: input.title,
+        message: input.message,
+        metadata: (input.metadata ?? undefined) as
+          | Prisma.InputJsonValue
+          | undefined,
+      },
+      include: {
+        actorUser: { select: { fullName: true } },
+      },
+    });
+
+    const payload = toNotificationPayload(created, false);
+
+    await dispatchToChannels(
+      (ch) =>
+        ch.sendPlatformAdmin?.(
+          input.requiredPermission,
+          payload,
+          input.deliveryContext,
+        ),
+      input.deliveryContext?.channels,
+    );
+
+    return payload;
+  } catch (err) {
+    notificationLogger.error(
+      { err, type: input.type },
+      "notifyPlatformAdmin failed",
+    );
+    return null;
+  }
+}
+
+export interface NotifyOrganizerEventOptions<
+  K extends OrganizerNotificationType,
+> {
+  actorUserId?: number | null;
+  entityId?: number | null;
+  metadata?: Record<string, unknown> | null;
+  params: OrganizerTemplateParams<K>;
+}
+
+/**
+ * Type-safe template-based helper for emitting tenant-scoped organizer notifications.
+ */
+export async function notifyOrganizerEvent<K extends OrganizerNotificationType>(
+  organizerId: number,
+  type: K,
+  options: NotifyOrganizerEventOptions<K>,
+): Promise<NotificationPayload | null> {
+  const template = ORGANIZER_NOTIFICATION_TEMPLATES[type];
+  const render = template.render as (
+    params: OrganizerTemplateParams<K>,
+  ) => { title: string; message: string };
+  const { title, message } = render(options.params);
+
+  return notifyOrganizer({
+    organizerId,
     requiredPermission: template.requiredPermission,
     actorUserId: options.actorUserId,
     type,

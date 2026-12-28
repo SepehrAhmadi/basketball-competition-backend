@@ -37,6 +37,9 @@ export interface PublicLeagueEditionListQuery {
   pageSize: number;
   status?: "REGISTRATION" | "ACTIVE" | "FINISHED";
   openRegistration?: boolean;
+  organizerId?: number;
+  province?: string;
+  city?: string;
   seasonId?: number;
   ageCategoryId?: number;
   seriesId?: number;
@@ -57,6 +60,16 @@ async function listPublicLeagueEditions(
         { rosterDeadline: null },
         { rosterDeadline: { gte: tehranDayStart() } },
       ],
+    });
+  }
+  if (query.organizerId) filters.push({ organizerId: query.organizerId });
+  if (query.province || query.city) {
+    filters.push({
+      organizer: {
+        status: "ACTIVE",
+        ...(query.province ? { province: query.province } : {}),
+        ...(query.city ? { city: query.city } : {}),
+      },
     });
   }
   if (query.seriesId) filters.push({ seriesId: query.seriesId });

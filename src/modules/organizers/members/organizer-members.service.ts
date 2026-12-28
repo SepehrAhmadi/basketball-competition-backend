@@ -10,6 +10,7 @@ import {
 } from "../../../authz/organizer-context.ts";
 import { MAX_OWNED_ORGANIZERS_PER_USER } from "../lib/organizer.rules.ts";
 import { hasPrivilegeEscalation } from "../lib/organizer-rbac.rules.ts";
+import { syncOrganizerSocketRooms } from "../../../realtime/socket.server.ts";
 
 const baseUrl = process.env.BASE_URL;
 
@@ -205,6 +206,7 @@ async function replaceMemberRoles(
     });
   });
 
+  await syncOrganizerSocketRooms(ctx.organizerId, target.userId);
   return toOrganizerMemberItem(updated);
 }
 
@@ -237,6 +239,7 @@ async function updateMemberStatus(
     include: memberInclude,
   });
 
+  await syncOrganizerSocketRooms(ctx.organizerId, target.userId);
   return toOrganizerMemberItem(updated);
 }
 
@@ -262,9 +265,16 @@ async function removeMember(ctx: OrganizerContext, memberId: number) {
   await prisma.organizerMember.delete({
     where: { id: target.id },
   });
+
+  await syncOrganizerSocketRooms(ctx.organizerId, target.userId);
+  return {
+    removedMemberId: target.id,
+    removedUserId: target.userId,
+    removedUserName: target.user.fullName,
+  };
 }
 
-async function leaveOrganizer(ctx: OrganizerContext) {
+async function leaveOrganizer(ctx: OrganizerContext, userId: number) {
   if (ctx.isOwner) {
     throw new AppError(400, messages.error.organizerMember.ownerCannotLeave);
   }
@@ -272,6 +282,8 @@ async function leaveOrganizer(ctx: OrganizerContext) {
   await prisma.organizerMember.delete({
     where: { id: ctx.memberId },
   });
+
+  await syncOrganizerSocketRooms(ctx.organizerId, userId);
 }
 
 async function transferOwnership(
@@ -364,6 +376,11 @@ async function transferOwnership(
       previousOwner: updatedPreviousOwner,
     };
   });
+
+  await Promise.all([
+    syncOrganizerSocketRooms(ctx.organizerId, newOwner.userId),
+    syncOrganizerSocketRooms(ctx.organizerId, previousOwner.userId),
+  ]);
 
   return {
     newOwner: toOrganizerMemberItem(newOwner),

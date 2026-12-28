@@ -11,7 +11,8 @@ import {
 
 export const notificationItemSchema = z.object({
   id: z.number().int(),
-  scope: z.enum(["USER", "ADMIN"]),
+  scope: z.enum(["USER", "ADMIN", "ORGANIZER", "PLATFORM_ADMIN"]),
+  organizerId: z.number().int().nullable(),
   type: z.string(),
   action: z.string(),
   requiredPermission: z.string().nullable(),

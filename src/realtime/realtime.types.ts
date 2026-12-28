@@ -3,9 +3,12 @@ import type {
   GameEventType,
   GameResultType,
   GameStatus,
+  NotificationScope,
   Role,
 } from "../prisma/generated/prisma/enums.ts";
 import type { Permission } from "../shared/permissions/legacy.permissions.ts";
+import type { OrganizerPermission } from "../shared/permissions/organizer.permissions.ts";
+import type { PlatformPermission } from "../shared/permissions/platform.permissions.ts";
 import type { toPublicScoresheet } from "../modules/competition/player-stats/lib/stats.mapper.ts";
 
 export type PublicScoresheet = ReturnType<typeof toPublicScoresheet>;
@@ -17,8 +20,22 @@ export interface SocketUserData {
   permissions: Permission[];
 }
 
+export interface SocketOrganizerData {
+  organizerId: number;
+  isOwner: boolean;
+  permissions: OrganizerPermission[];
+}
+
+export interface SocketPlatformAdminData {
+  platformAdminId: number;
+  isSuperAdmin: boolean;
+  permissions: PlatformPermission[];
+}
+
 export interface SocketData {
   user: SocketUserData | null;
+  organizer: SocketOrganizerData | null;
+  platformAdmin: SocketPlatformAdminData | null;
 }
 
 export type LiveScoresheetUpdateReason =
@@ -67,7 +84,8 @@ export interface LiveGameSummaryPayload {
 
 export interface NotificationPayload {
   id: number;
-  scope: "USER" | "ADMIN";
+  scope: NotificationScope;
+  organizerId: number | null;
   type: string;
   action: string;
   requiredPermission: string | null;
@@ -90,6 +108,11 @@ export interface ClientToServerEvents {
   "game:unsubscribe": (gameId: number) => void;
   "live-games:subscribe": (ack?: (res: { ok: boolean }) => void) => void;
   "live-games:unsubscribe": () => void;
+  "organizer:subscribe": (
+    organizerId: number,
+    ack?: (res: { ok: boolean; error?: string }) => void,
+  ) => void;
+  "organizer:unsubscribe": (ack?: (res: { ok: boolean }) => void) => void;
 }
 
 export interface ServerToClientEvents {

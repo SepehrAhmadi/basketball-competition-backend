@@ -15,18 +15,129 @@ import {
   computeDerivedStats,
   didPlayerAppear,
 } from "../competition/player-stats/lib/stats.rules.ts";
+import {
+  currentJalaliYearRange,
+  jalaliToGregorianOrNull,
+  trailingDaysRange,
+} from "../../utils/date.util.ts";
 import { queryHomeTopLeaders } from "../reports/lib/reports.queries.ts";
+import type { HomeQuery } from "./home.validation.ts";
 
-async function loadLatestSeason() {
+async function loadOrganizerSeason(organizerId: number, seasonId?: number) {
+  if (seasonId !== undefined) {
+    return prisma.season.findFirst({
+      where: { id: seasonId, organizerId },
+      select: { id: true, name: true },
+    });
+  }
   const active = await prisma.season.findFirst({
-    where: { isActive: true },
+    where: { organizerId, isActive: true },
     orderBy: [{ startDate: "desc" }, { id: "desc" }],
     select: { id: true, name: true },
   });
   if (active) return active;
   return prisma.season.findFirst({
+    where: { organizerId },
     orderBy: [{ startDate: "desc" }, { id: "desc" }],
     select: { id: true, name: true },
+  });
+}
+
+function isTopLeadersEmpty(leaders: {
+  topEff: unknown;
+  topScorer: unknown;
+  topRebounder: unknown;
+  topAssister: unknown;
+}): boolean {
+  return (
+    leaders.topEff === null &&
+    leaders.topScorer === null &&
+    leaders.topRebounder === null &&
+    leaders.topAssister === null
+  );
+}
+
+async function resolveHomeTopLeaders(query: HomeQuery) {
+  const explicitFrom = jalaliToGregorianOrNull(query.dateFrom) ?? undefined;
+  const explicitTo = jalaliToGregorianOrNull(query.dateTo) ?? undefined;
+  const hasExplicitDates =
+    explicitFrom !== undefined || explicitTo !== undefined;
+
+  const baseLocationScope = {
+    organizerId: query.organizerId,
+    province: query.province,
+    city: query.city,
+  };
+
+  if (query.organizerId !== undefined) {
+    const selectedSeason =
+      query.seasonId !== undefined || !hasExplicitDates
+        ? await loadOrganizerSeason(query.organizerId, query.seasonId)
+        : null;
+
+    // If caller passed a seasonId that does not belong to organizerId,
+    // pass seasonId through so SQL returns empty rather than leaking another tenant.
+    const scopedSeasonId = selectedSeason?.id ?? query.seasonId;
+
+    return queryHomeTopLeaders({
+      season: selectedSeason,
+      scope: {
+        ...baseLocationScope,
+        seasonId: scopedSeasonId,
+        dateFrom: explicitFrom,
+        dateTo: explicitTo,
+      },
+      period: hasExplicitDates
+        ? { dateFrom: query.dateFrom ?? null, dateTo: query.dateTo ?? null }
+        : null,
+    });
+  }
+
+  if (hasExplicitDates) {
+    return queryHomeTopLeaders({
+      season: null,
+      scope: {
+        ...baseLocationScope,
+        dateFrom: explicitFrom,
+        dateTo: explicitTo,
+      },
+      period: {
+        dateFrom: query.dateFrom ?? null,
+        dateTo: query.dateTo ?? null,
+      },
+    });
+  }
+
+  const jalaliYear = currentJalaliYearRange();
+  const yearLeaders = await queryHomeTopLeaders({
+    season: null,
+    scope: {
+      ...baseLocationScope,
+      dateFrom: jalaliYear.dateFrom,
+      dateTo: jalaliYear.dateTo,
+    },
+    period: {
+      dateFrom: jalaliYear.jalaliFrom,
+      dateTo: jalaliYear.jalaliTo,
+    },
+  });
+
+  if (!isTopLeadersEmpty(yearLeaders)) {
+    return yearLeaders;
+  }
+
+  const fallback = trailingDaysRange(365);
+  return queryHomeTopLeaders({
+    season: null,
+    scope: {
+      ...baseLocationScope,
+      dateFrom: fallback.dateFrom,
+      dateTo: fallback.dateTo,
+    },
+    period: {
+      dateFrom: fallback.jalaliFrom,
+      dateTo: fallback.jalaliTo,
+    },
   });
 }
 
@@ -132,9 +243,32 @@ async function loadMyStatus(actor: Actor) {
   };
 }
 
-async function getHomeFeed(actor: Actor) {
+async function getHomeFeed(actor: Actor, query: HomeQuery = {}) {
   const baseUrl = process.env.BASE_URL;
-  const latestSeason = await loadLatestSeason();
+  const gameFilterClauses: Prisma.GameWhereInput[] = [publicCrossLeagueGameWhere];
+
+  if (
+    query.organizerId !== undefined ||
+    query.province !== undefined ||
+    query.city !== undefined
+  ) {
+    gameFilterClauses.push({
+      leagueEdition: {
+        ...(query.organizerId !== undefined
+          ? { organizerId: query.organizerId }
+          : {}),
+        organizer: {
+          status: "ACTIVE",
+          ...(query.province !== undefined ? { province: query.province } : {}),
+          ...(query.city !== undefined ? { city: query.city } : {}),
+        },
+      },
+    });
+  }
+  const baseGameWhere: Prisma.GameWhereInput =
+    gameFilterClauses.length === 1
+      ? gameFilterClauses[0]!
+      : { AND: gameFilterClauses };
 
   const [
     myStatus,
@@ -147,26 +281,33 @@ async function getHomeFeed(actor: Actor) {
   ] = await Promise.all([
     loadMyStatus(actor),
     prisma.game.findMany({
-      where: { AND: [publicCrossLeagueGameWhere, { status: "LIVE" }] },
+      where: { AND: [baseGameWhere, { status: "LIVE" }] },
       orderBy: upcomingGamesOrderBy,
       take: 10,
       include: crossLeagueGameInclude,
     }),
     prisma.game.findMany({
-      where: { AND: [publicCrossLeagueGameWhere, { status: "SCHEDULED" }] },
+      where: { AND: [baseGameWhere, { status: "SCHEDULED" }] },
       orderBy: upcomingGamesOrderBy,
       take: 5,
       include: crossLeagueGameInclude,
     }),
     prisma.game.findMany({
-      where: { AND: [publicCrossLeagueGameWhere, { status: "FINISHED" }] },
+      where: { AND: [baseGameWhere, { status: "FINISHED" }] },
       orderBy: recentResultsOrderBy,
       take: 5,
       include: crossLeagueGameInclude,
     }),
-    queryHomeTopLeaders(latestSeason),
+    resolveHomeTopLeaders(query),
     leagueEditionsService.listPublicLeagueEditions(
-      { openRegistration: true, page: 1, pageSize: 6 },
+      {
+        openRegistration: true,
+        organizerId: query.organizerId,
+        province: query.province,
+        city: query.city,
+        page: 1,
+        pageSize: 6,
+      },
       actor,
     ),
     prisma.organization.findMany({

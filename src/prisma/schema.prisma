@@ -161,6 +161,8 @@ enum BracketSlot {
 enum NotificationScope {
   USER
   ADMIN
+  ORGANIZER
+  PLATFORM_ADMIN
 }
 
 enum MembershipRequestKind {
@@ -834,6 +836,7 @@ model GameEvent {
 model Notification {
   id                 Int               @id @default(autoincrement())
   scope              NotificationScope
+  organizerId        Int?              @map("organizer_id")
   recipientUserId    Int?              @map("recipient_user_id")
   requiredPermission String?           @map("required_permission") @db.VarChar(64)
   actorUserId        Int?              @map("actor_user_id")
@@ -846,12 +849,15 @@ model Notification {
   metadata           Json?
   createdAt          DateTime          @default(now()) @map("created_at")
 
+  organizer     Organizer?         @relation(fields: [organizerId], references: [id], onDelete: Cascade)
   recipientUser User?              @relation("NotificationRecipient", fields: [recipientUserId], references: [id], onDelete: Cascade)
   actorUser     User?              @relation("NotificationActor", fields: [actorUserId], references: [id], onDelete: SetNull)
   reads         NotificationRead[]
 
   @@index([scope, recipientUserId, createdAt])
   @@index([scope, requiredPermission, createdAt])
+  @@index([scope, organizerId, createdAt])
+  @@index([scope, organizerId, requiredPermission, createdAt])
   @@index([createdAt])
   @@map("notifications")
 }
@@ -967,6 +973,7 @@ model Organizer {
   seasons        Season[]
   leagueSeries   LeagueSeries[]
   leagueEditions LeagueEdition[]
+  notifications  Notification[]
 
   @@index([status, organizerType])
   @@index([status, province, city])

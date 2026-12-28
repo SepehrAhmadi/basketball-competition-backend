@@ -1,7 +1,10 @@
 import type { Request, Response, NextFunction } from "express";
 import { messages } from "../../../../language/message.ts";
 import apiResponse from "../../../../utils/apiResponse.ts";
-import { notifyUserEvent } from "../../../notifications/lib/notification.dispatcher.ts";
+import {
+  notifyOrganizerEvent,
+  notifyUserEvent,
+} from "../../../notifications/lib/notification.dispatcher.ts";
 import {
   getOrganizationManagerUserIds,
   getTeamManagerAndHeadCoachUserIds,
@@ -134,15 +137,29 @@ async function reject(req: Request, res: Response, next: NextFunction) {
 
 async function cancel(req: Request, res: Response, next: NextFunction) {
   try {
+    const organizerId = req.organizerContext!.organizerId;
     const requestId = Number(req.params.requestId);
     const { item, notifyMeta } =
       await leagueRegistrationRequestsOrganizerService.cancelInvite(
-        req.organizerContext!.organizerId,
+        organizerId,
         requestId,
         req.userId!,
       );
 
-    // TODO(F2.4): notifyOrganizerEvent(organizerId, "league_invite.canceled", ...)
+    await notifyOrganizerEvent(organizerId, "league_invite.canceled", {
+      actorUserId: req.userId,
+      entityId: notifyMeta.requestId,
+      metadata: {
+        requestId: notifyMeta.requestId,
+        editionId: notifyMeta.editionId,
+        teamId: notifyMeta.teamId,
+        direction: "ORGANIZER_INVITE",
+      },
+      params: {
+        teamName: notifyMeta.teamName,
+        leagueName: notifyMeta.leagueName,
+      },
+    });
     const recipientUserIds = await getOrganizationManagerUserIds([
       notifyMeta.organizationId,
     ]);

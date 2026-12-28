@@ -1,6 +1,7 @@
 import type { Request, Response, NextFunction } from "express";
 import { messages } from "../../../../language/message.ts";
 import apiResponse from "../../../../utils/apiResponse.ts";
+import { notifyOrganizerEvent } from "../../../notifications/lib/notification.dispatcher.ts";
 import groupsOrganizerService from "./groups.organizer.service.ts";
 
 async function list(req: Request, res: Response, next: NextFunction) {
@@ -44,12 +45,19 @@ async function create(req: Request, res: Response, next: NextFunction) {
       name: string;
       qualifiersOverride?: number | null;
     };
+    const organizerId = req.organizerContext!.organizerId;
+    const editionId = Number(req.params.editionId);
     const data = await groupsOrganizerService.createGroup(
-      req.organizerContext!.organizerId,
-      Number(req.params.editionId),
+      organizerId,
+      editionId,
       input,
     );
-    // TODO(F2.4): notifyOrganizerEvent(organizerId, "group.created", ...)
+    await notifyOrganizerEvent(organizerId, "group.created", {
+      actorUserId: req.userId,
+      entityId: data.id,
+      metadata: { editionId, groupId: data.id },
+      params: { name: data.name, editionId },
+    });
     return apiResponse.sendResponse(
       res,
       201,
@@ -67,13 +75,21 @@ async function update(req: Request, res: Response, next: NextFunction) {
       name?: string;
       qualifiersOverride?: number | null;
     };
+    const organizerId = req.organizerContext!.organizerId;
+    const editionId = Number(req.params.editionId);
+    const groupId = Number(req.params.groupId);
     const data = await groupsOrganizerService.updateGroup(
-      req.organizerContext!.organizerId,
-      Number(req.params.editionId),
-      Number(req.params.groupId),
+      organizerId,
+      editionId,
+      groupId,
       input,
     );
-    // TODO(F2.4): notifyOrganizerEvent(organizerId, "group.updated", ...)
+    await notifyOrganizerEvent(organizerId, "group.updated", {
+      actorUserId: req.userId,
+      entityId: groupId,
+      metadata: { editionId, groupId },
+      params: { name: data.name, editionId },
+    });
     return apiResponse.sendResponse(
       res,
       200,
@@ -87,12 +103,20 @@ async function update(req: Request, res: Response, next: NextFunction) {
 
 async function remove(req: Request, res: Response, next: NextFunction) {
   try {
+    const organizerId = req.organizerContext!.organizerId;
+    const editionId = Number(req.params.editionId);
+    const groupId = Number(req.params.groupId);
     const data = await groupsOrganizerService.deleteGroup(
-      req.organizerContext!.organizerId,
-      Number(req.params.editionId),
-      Number(req.params.groupId),
+      organizerId,
+      editionId,
+      groupId,
     );
-    // TODO(F2.4): notifyOrganizerEvent(organizerId, "group.deleted", ...)
+    await notifyOrganizerEvent(organizerId, "group.deleted", {
+      actorUserId: req.userId,
+      entityId: groupId,
+      metadata: { editionId, groupId },
+      params: { groupId, editionId },
+    });
     return apiResponse.sendResponse(
       res,
       200,
@@ -106,13 +130,22 @@ async function remove(req: Request, res: Response, next: NextFunction) {
 
 async function assign(req: Request, res: Response, next: NextFunction) {
   try {
+    const organizerId = req.organizerContext!.organizerId;
+    const editionId = Number(req.params.editionId);
+    const groupId = Number(req.params.groupId);
+    const leagueTeamId = Number(req.params.leagueTeamId);
     const data = await groupsOrganizerService.assignTeam(
-      req.organizerContext!.organizerId,
-      Number(req.params.editionId),
-      Number(req.params.groupId),
-      Number(req.params.leagueTeamId),
+      organizerId,
+      editionId,
+      groupId,
+      leagueTeamId,
     );
-    // TODO(F2.4): notifyOrganizerEvent(organizerId, "group.team_assigned", ...)
+    await notifyOrganizerEvent(organizerId, "group.team_assigned", {
+      actorUserId: req.userId,
+      entityId: groupId,
+      metadata: { editionId, groupId, leagueTeamId },
+      params: { leagueTeamId, groupId, editionId },
+    });
     return apiResponse.sendResponse(
       res,
       200,
@@ -126,13 +159,22 @@ async function assign(req: Request, res: Response, next: NextFunction) {
 
 async function unassign(req: Request, res: Response, next: NextFunction) {
   try {
+    const organizerId = req.organizerContext!.organizerId;
+    const editionId = Number(req.params.editionId);
+    const groupId = Number(req.params.groupId);
+    const leagueTeamId = Number(req.params.leagueTeamId);
     const data = await groupsOrganizerService.removeTeam(
-      req.organizerContext!.organizerId,
-      Number(req.params.editionId),
-      Number(req.params.groupId),
-      Number(req.params.leagueTeamId),
+      organizerId,
+      editionId,
+      groupId,
+      leagueTeamId,
     );
-    // TODO(F2.4): notifyOrganizerEvent(organizerId, "group.team_removed", ...)
+    await notifyOrganizerEvent(organizerId, "group.team_removed", {
+      actorUserId: req.userId,
+      entityId: groupId,
+      metadata: { editionId, groupId, leagueTeamId },
+      params: { leagueTeamId, groupId, editionId },
+    });
     return apiResponse.sendResponse(
       res,
       200,

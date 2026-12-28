@@ -5,6 +5,7 @@ import {
 } from "../modules/leagues/editions/lib/league-edition.lifecycle.ts";
 import { expireStaleLeagueRegistrationRequests } from "../modules/requests/league-registration/lib/league-registration-request.lifecycle.ts";
 import { expireStaleMembershipRequests } from "../modules/requests/membership/lib/membership-request.lifecycle.ts";
+import organizerInviteRequestsService from "../modules/requests/organizer-invite/organizer-invite-requests.service.ts";
 import { cleanupExpiredSessions } from "../modules/people/auth/lib/auth.session.ts";
 import { cleanupExpiredOtpCodes } from "../modules/people/auth/lib/auth.otp.ts";
 import { JobScheduler } from "./jobScheduler.ts";
@@ -44,6 +45,12 @@ const scheduler = new JobScheduler([
     intervalMs: REQUEST_LIFECYCLE_INTERVAL_MS,
     initialDelayMs: 15_000,
     run: () => expireStaleLeagueRegistrationRequests(),
+  },
+  {
+    name: "organizer-invite.expire-stale",
+    intervalMs: REQUEST_LIFECYCLE_INTERVAL_MS,
+    initialDelayMs: 20_000,
+    run: () => organizerInviteRequestsService.expireStaleOrganizerInvites(),
   },
   {
     name: "user-session.cleanup-expired",

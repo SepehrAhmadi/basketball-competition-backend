@@ -5,15 +5,50 @@ import organizerInviteRequestsService, {
 } from "./organizer-invite-requests.service.ts";
 import { messages } from "../../../language/message.ts";
 import apiResponse from "../../../utils/apiResponse.ts";
+import {
+  notifyOrganizerEvent,
+  notifyUserEvent,
+} from "../../notifications/lib/notification.dispatcher.ts";
 
 async function create(req: Request, res: Response, next: NextFunction) {
   try {
+    const ctx = req.organizerContext!;
     const input = req.validatedBody as CreateOrganizerInviteInput;
     const result = await organizerInviteRequestsService.createInvite(
-      req.organizerContext!,
+      ctx,
       req.userId as number,
       input,
     );
+    const roleNames = result.roles.map((r) => r.name);
+    await Promise.all([
+      notifyOrganizerEvent(ctx.organizerId, "organizer_invite.sent", {
+        actorUserId: req.userId,
+        entityId: result.id,
+        metadata: {
+          inviteId: result.id,
+          organizerId: ctx.organizerId,
+          targetUserId: result.targetUser.id,
+        },
+        params: {
+          userName: result.targetUser.fullName,
+          roleNames,
+        },
+      }),
+      notifyUserEvent("organizer_invite.received", {
+        recipientUserIds: [result.targetUser.id],
+        actorUserId: req.userId,
+        entityId: result.id,
+        metadata: {
+          inviteId: result.id,
+          organizerId: ctx.organizerId,
+          route: "/profile?tab=requests",
+        },
+        params: {
+          organizerName: result.organizer.name,
+          roleNames,
+        },
+      }),
+    ]);
     return apiResponse.sendResponse(
       res,
       201,
@@ -49,11 +84,36 @@ async function listForOrganizer(
 
 async function cancel(req: Request, res: Response, next: NextFunction) {
   try {
+    const ctx = req.organizerContext!;
     const { id } = req.validatedParams as { id: number };
-    const result = await organizerInviteRequestsService.cancelInvite(
-      req.organizerContext!,
-      id,
-    );
+    const result = await organizerInviteRequestsService.cancelInvite(ctx, id);
+    await Promise.all([
+      notifyOrganizerEvent(ctx.organizerId, "organizer_invite.canceled", {
+        actorUserId: req.userId,
+        entityId: result.id,
+        metadata: {
+          inviteId: result.id,
+          organizerId: ctx.organizerId,
+          targetUserId: result.targetUser.id,
+        },
+        params: {
+          userName: result.targetUser.fullName,
+        },
+      }),
+      notifyUserEvent("organizer_invite.canceled", {
+        recipientUserIds: [result.targetUser.id],
+        actorUserId: req.userId,
+        entityId: result.id,
+        metadata: {
+          inviteId: result.id,
+          organizerId: ctx.organizerId,
+          route: "/profile?tab=requests",
+        },
+        params: {
+          organizerName: result.organizer.name,
+        },
+      }),
+    ]);
     return apiResponse.sendResponse(
       res,
       200,
@@ -71,6 +131,22 @@ async function accept(req: Request, res: Response, next: NextFunction) {
     const result = await organizerInviteRequestsService.acceptInvite(
       requestId,
       req.userId as number,
+    );
+    await notifyOrganizerEvent(
+      result.request.organizer.id,
+      "organizer_invite.accepted",
+      {
+        actorUserId: req.userId,
+        entityId: result.request.id,
+        metadata: {
+          inviteId: result.request.id,
+          organizerId: result.request.organizer.id,
+          memberId: result.member.id,
+        },
+        params: {
+          userName: result.request.targetUser.fullName,
+        },
+      },
     );
     return apiResponse.sendResponse(
       res,
@@ -91,6 +167,22 @@ async function reject(req: Request, res: Response, next: NextFunction) {
       requestId,
       req.userId as number,
       body.responseNote,
+    );
+    await notifyOrganizerEvent(
+      result.organizer.id,
+      "organizer_invite.rejected",
+      {
+        actorUserId: req.userId,
+        entityId: result.id,
+        metadata: {
+          inviteId: result.id,
+          organizerId: result.organizer.id,
+        },
+        params: {
+          userName: result.targetUser.fullName,
+          responseNote: result.responseNote,
+        },
+      },
     );
     return apiResponse.sendResponse(
       res,

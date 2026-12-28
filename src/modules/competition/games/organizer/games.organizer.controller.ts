@@ -4,7 +4,10 @@ import apiResponse from "../../../../utils/apiResponse.ts";
 import gamesOrganizerService from "./games.organizer.service.ts";
 import type { GamesListQuery } from "../lib/games.queries.ts";
 import type { ResultInput } from "../lib/games.rules.ts";
-import { notifyUserEvent } from "../../../notifications/lib/notification.dispatcher.ts";
+import {
+  notifyOrganizerEvent,
+  notifyUserEvent,
+} from "../../../notifications/lib/notification.dispatcher.ts";
 import { getGameAudienceUserIds } from "../../../notifications/lib/notification.recipients.ts";
 
 async function notifyGameUsers(
@@ -101,13 +104,23 @@ async function create(req: Request, res: Response, next: NextFunction) {
       scheduledTime?: string | null;
       rescheduledFromGameId?: number | null;
     };
+    const organizerId = req.organizerContext!.organizerId;
     const editionId = Number(req.params.editionId);
     const data = await gamesOrganizerService.createGame(
-      req.organizerContext!.organizerId,
+      organizerId,
       editionId,
       input,
     );
-    // TODO(F2.4): notifyOrganizerEvent(organizerId, "game.created", ...)
+    await notifyOrganizerEvent(organizerId, "game.created", {
+      actorUserId: req.userId,
+      entityId: data.id,
+      metadata: { editionId, gameId: data.id },
+      params: {
+        homeTeam: data.homeTeam.team.name,
+        awayTeam: data.awayTeam.team.name,
+        editionId,
+      },
+    });
     await notifyGameUsers("game.scheduled", {
       editionId,
       gameId: data.id,
@@ -135,15 +148,24 @@ async function updateSchedule(req: Request, res: Response, next: NextFunction) {
       scheduledDate?: string | null;
       scheduledTime?: string | null;
     };
+    const organizerId = req.organizerContext!.organizerId;
     const editionId = Number(req.params.editionId);
     const gameId = Number(req.params.gameId);
     const data = await gamesOrganizerService.updateSchedule(
-      req.organizerContext!.organizerId,
+      organizerId,
       editionId,
       gameId,
       input,
     );
-    // TODO(F2.4): notifyOrganizerEvent(organizerId, "game.schedule_updated", ...)
+    await notifyOrganizerEvent(organizerId, "game.schedule_updated", {
+      actorUserId: req.userId,
+      entityId: gameId,
+      metadata: { editionId, gameId },
+      params: {
+        homeTeam: data.homeTeam.team.name,
+        awayTeam: data.awayTeam.team.name,
+      },
+    });
     await notifyGameUsers("game.schedule_updated", {
       editionId,
       gameId,
@@ -171,15 +193,28 @@ async function updateStatus(req: Request, res: Response, next: NextFunction) {
       status: "LIVE" | "CANCELED";
       cancelReason?: string | null;
     };
+    const organizerId = req.organizerContext!.organizerId;
     const editionId = Number(req.params.editionId);
     const gameId = Number(req.params.gameId);
     const data = await gamesOrganizerService.updateStatus(
-      req.organizerContext!.organizerId,
+      organizerId,
       editionId,
       gameId,
       input,
     );
-    // TODO(F2.4): notifyOrganizerEvent(organizerId, input.status === "LIVE" ? "game.started" : "game.canceled", ...)
+    await notifyOrganizerEvent(
+      organizerId,
+      input.status === "LIVE" ? "game.started" : "game.canceled",
+      {
+        actorUserId: req.userId,
+        entityId: gameId,
+        metadata: { editionId, gameId, status: input.status },
+        params: {
+          homeTeam: data.homeTeam.team.name,
+          awayTeam: data.awayTeam.team.name,
+        },
+      },
+    );
     await notifyGameUsers(
       input.status === "LIVE" ? "game.started" : "game.canceled",
       {
@@ -207,15 +242,31 @@ async function updateStatus(req: Request, res: Response, next: NextFunction) {
 async function enterResult(req: Request, res: Response, next: NextFunction) {
   try {
     const input = (req.validatedBody ?? req.body) as ResultInput;
+    const organizerId = req.organizerContext!.organizerId;
     const editionId = Number(req.params.editionId);
     const gameId = Number(req.params.gameId);
     const data = await gamesOrganizerService.enterResult(
-      req.organizerContext!.organizerId,
+      organizerId,
       editionId,
       gameId,
       input,
     );
-    // TODO(F2.4): notifyOrganizerEvent(organizerId, "game.result_entered", ...)
+    await notifyOrganizerEvent(organizerId, "game.result_entered", {
+      actorUserId: req.userId,
+      entityId: gameId,
+      metadata: {
+        editionId,
+        gameId,
+        homeScore: data.homeScore ?? 0,
+        awayScore: data.awayScore ?? 0,
+      },
+      params: {
+        homeTeam: data.homeTeam.team.name,
+        awayTeam: data.awayTeam.team.name,
+        homeScore: data.homeScore ?? 0,
+        awayScore: data.awayScore ?? 0,
+      },
+    });
     await notifyGameUsers("game.finished", {
       editionId,
       gameId,
@@ -241,12 +292,23 @@ async function enterResult(req: Request, res: Response, next: NextFunction) {
 
 async function clearResult(req: Request, res: Response, next: NextFunction) {
   try {
+    const organizerId = req.organizerContext!.organizerId;
+    const editionId = Number(req.params.editionId);
+    const gameId = Number(req.params.gameId);
     const data = await gamesOrganizerService.clearResult(
-      req.organizerContext!.organizerId,
-      Number(req.params.editionId),
-      Number(req.params.gameId),
+      organizerId,
+      editionId,
+      gameId,
     );
-    // TODO(F2.4): notifyOrganizerEvent(organizerId, "game.result_cleared", ...)
+    await notifyOrganizerEvent(organizerId, "game.result_cleared", {
+      actorUserId: req.userId,
+      entityId: gameId,
+      metadata: { editionId, gameId },
+      params: {
+        homeTeam: data.homeTeam.team.name,
+        awayTeam: data.awayTeam.team.name,
+      },
+    });
     return apiResponse.sendResponse(
       res,
       200,
@@ -260,12 +322,20 @@ async function clearResult(req: Request, res: Response, next: NextFunction) {
 
 async function remove(req: Request, res: Response, next: NextFunction) {
   try {
+    const organizerId = req.organizerContext!.organizerId;
+    const editionId = Number(req.params.editionId);
+    const gameId = Number(req.params.gameId);
     const data = await gamesOrganizerService.deleteGame(
-      req.organizerContext!.organizerId,
-      Number(req.params.editionId),
-      Number(req.params.gameId),
+      organizerId,
+      editionId,
+      gameId,
     );
-    // TODO(F2.4): notifyOrganizerEvent(organizerId, "game.deleted", ...)
+    await notifyOrganizerEvent(organizerId, "game.deleted", {
+      actorUserId: req.userId,
+      entityId: gameId,
+      metadata: { editionId, gameId },
+      params: { gameId, editionId },
+    });
     return apiResponse.sendResponse(
       res,
       200,

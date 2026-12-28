@@ -12,6 +12,7 @@ import {
   hasPrivilegeEscalation,
   MAX_ROLES_PER_ORGANIZER,
 } from "../lib/organizer-rbac.rules.ts";
+import { syncOrganizerRoleSocketRooms } from "../../../realtime/socket.server.ts";
 
 export interface ListOrganizerRolesQuery {
   search?: string;
@@ -248,6 +249,10 @@ async function updateRole(
         include: buildRoleInclude(now),
       });
     });
+
+    if (expandedNewPermissions !== undefined) {
+      await syncOrganizerRoleSocketRooms(ctx.organizerId, existing.id);
+    }
 
     return toOrganizerRoleItem(updated);
   } catch (err) {
