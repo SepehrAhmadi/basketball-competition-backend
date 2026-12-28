@@ -4,6 +4,7 @@ import prisma from "../../../config/db.config.ts";
 import { messages } from "../../../language/message.ts";
 import AppError from "../../../utils/appError.ts";
 import { revokeAllUserSessions } from "../auth/lib/auth.session.ts";
+import { disconnectUserSockets } from "../../../realtime/socket.server.ts";
 import type { Prisma } from "../../../prisma/generated/prisma/client.ts";
 import type {
   UpdateProfileInput,
@@ -216,8 +217,15 @@ export async function softDeleteUser(userId: number) {
     throw new AppError(409, messages.error.user.inOpenLeague);
   }
 
-  return prisma.$transaction(async (tx) => {
-    const deleted = await tx.user.update({
+  const ownedOrganizersCount = await prisma.organizerMember.count({
+    where: { userId, isOwner: true, status: "ACTIVE" },
+  });
+  if (ownedOrganizersCount > 0) {
+    throw new AppError(409, messages.error.user.isOrganizerOwner);
+  }
+
+  const deleted = await prisma.$transaction(async (tx) => {
+    const updatedUser = await tx.user.update({
       where: { id: userId },
       data: {
         status: "DELETED",
@@ -230,9 +238,24 @@ export async function softDeleteUser(userId: number) {
         deletedAt: new Date(),
       },
     });
+    await tx.organizerMember.updateMany({
+      where: { userId, isOwner: false, status: "ACTIVE" },
+      data: { status: "SUSPENDED" },
+    });
+    await tx.platformAdmin.updateMany({
+      where: { userId, status: "ACTIVE" },
+      data: { status: "SUSPENDED" },
+    });
+    await tx.organizerMemberInvite.updateMany({
+      where: { targetUserId: userId, status: "PENDING" },
+      data: { status: "CANCELED" },
+    });
     await revokeAllUserSessions(userId, tx);
-    return deleted;
+    return updatedUser;
   });
+
+  await disconnectUserSockets(userId);
+  return deleted;
 }
 
 const baseUrl = process.env.BASE_URL;

@@ -37,14 +37,14 @@ export async function syncBracketSeriesProgression(
 ): Promise<void> {
   const ref = await tx.bracketSeries.findUnique({
     where: { id: bracketSeriesId },
-    select: { id: true, nextSeriesId: true },
+    select: { id: true, bracketId: true, nextSeriesId: true },
   });
   if (!ref) return;
 
   const lockIds = ref.nextSeriesId
     ? [ref.id, ref.nextSeriesId]
     : [ref.id];
-  await lockBracketSeries(tx, lockIds);
+  await lockBracketSeries(tx, lockIds, ref.bracketId);
 
   const series = await tx.bracketSeries.findUnique({
     where: { id: bracketSeriesId },

@@ -13,6 +13,8 @@ export const competitionEditionSelect = {
   ...editionSummarySelect,
   startDate: true,
   endDate: true,
+  organizerId: true,
+  organizer: { select: { status: true } },
   series: { select: { id: true, name: true, logoUrl: true, status: true } },
 } satisfies Prisma.LeagueEditionSelect;
 

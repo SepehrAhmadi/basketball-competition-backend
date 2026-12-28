@@ -5,10 +5,10 @@ import type { PlayerPosition } from "../../../prisma/generated/prisma/enums.ts";
 import { mapPlayerPositionEntries } from "../../../shared/player-positions.ts";
 import AppError from "../../../utils/appError.ts";
 import {
+  dateDayEnd,
+  dateDayStart,
   gregorianToJalali,
-  jalaliDateToTehranBoundary,
   tehranDayStart,
-  todayInTehran,
 } from "../../../utils/date.util.ts";
 import getPublicFileUrl from "../../../utils/getFileUrl.ts";
 import { computePct } from "../../competition/player-stats/lib/stats.rules.ts";
@@ -721,6 +721,12 @@ export async function queryAdminTeamDetailReport(
   if (!team || team.status === "DELETED") {
     throw new AppError(404, messages.error.team.notFound);
   }
+  if (
+    scope.organizationId !== undefined &&
+    team.organization.id !== scope.organizationId
+  ) {
+    throw new AppError(404, messages.error.team.notFound);
+  }
 
   if (scope.organizerId !== undefined) {
     const participates = await prisma.leagueTeam.findFirst({
@@ -739,8 +745,24 @@ export async function queryAdminTeamDetailReport(
   const gameWhereFilters: Prisma.GameWhereInput[] = [
     {
       OR: [
-        { homeTeam: { teamId, status: "ACTIVE" } },
-        { awayTeam: { teamId, status: "ACTIVE" } },
+        {
+          homeTeam: {
+            teamId,
+            status: "ACTIVE",
+            ...(scope.organizationId !== undefined
+              ? { team: { organizationId: scope.organizationId } }
+              : {}),
+          },
+        },
+        {
+          awayTeam: {
+            teamId,
+            status: "ACTIVE",
+            ...(scope.organizationId !== undefined
+              ? { team: { organizationId: scope.organizationId } }
+              : {}),
+          },
+        },
       ],
     },
   ];
@@ -979,10 +1001,14 @@ export async function queryAdminCompetitionsReport(
 
   const gameDateClauses: Prisma.Sql[] = [];
   if (scope.dateFrom !== undefined) {
-    gameDateClauses.push(Prisma.sql`AND g.scheduled_date >= ${scope.dateFrom}`);
+    gameDateClauses.push(
+      Prisma.sql`AND g.scheduled_date >= ${dateDayStart(scope.dateFrom)}`,
+    );
   }
   if (scope.dateTo !== undefined) {
-    gameDateClauses.push(Prisma.sql`AND g.scheduled_date <= ${scope.dateTo}`);
+    gameDateClauses.push(
+      Prisma.sql`AND g.scheduled_date <= ${dateDayEnd(scope.dateTo)}`,
+    );
   }
   const gameDateSql =
     gameDateClauses.length > 0
@@ -1806,6 +1832,7 @@ export async function queryAdminAuditReport(
         SUM(pgs.pf) AS totalFouls
       FROM player_game_stats pgs
       INNER JOIN league_team_members ltm ON ltm.id = pgs.league_team_member_id
+      INNER JOIN league_teams lt ON lt.id = ltm.league_team_id
       INNER JOIN users u ON u.id = ltm.user_id
       LEFT JOIN players p ON p.user_id = u.id
       INNER JOIN games g ON g.id = pgs.game_id
@@ -1814,13 +1841,14 @@ export async function queryAdminAuditReport(
       INNER JOIN age_category_cutoffs acc ON acc.id = le.age_category_cutoff_id
       WHERE u.status <> 'DELETED'
         AND ltm.status = 'ACTIVE'
+        AND lt.status = 'ACTIVE'
         AND g.status = 'FINISHED'
         AND g.result_type = 'NORMAL'
         AND ${PLAYER_APPEARED_SQL}
         ${scopeSql}
       GROUP BY u.id
-      HAVING totalFouls > 0
-      ORDER BY totalFouls DESC, (totalFouls / gamesPlayed) DESC, u.id ASC
+      HAVING SUM(pgs.pf) > 0
+      ORDER BY SUM(pgs.pf) DESC, (SUM(pgs.pf) / COUNT(DISTINCT pgs.game_id)) DESC, u.id ASC
       LIMIT 20
     `,
   ]);
@@ -2001,13 +2029,7 @@ export async function queryAdminDashboard(): Promise<AdminDashboardReport> {
       select: { id: true, name: true },
     }));
 
-  const todayJalali = gregorianToJalali(new Date(`${todayInTehran()}T12:00:00Z`));
-  const todayStart = todayJalali
-    ? jalaliDateToTehranBoundary(todayJalali, "start")
-    : tehranDayStart();
-  const todayEnd = todayJalali
-    ? jalaliDateToTehranBoundary(todayJalali, "end")
-    : new Date(todayStart.getTime() + 24 * 60 * 60 * 1000 - 1);
+  const todayDate = tehranDayStart();
 
   const [
     activeOrganizationsCount,
@@ -2060,7 +2082,7 @@ export async function queryAdminDashboard(): Promise<AdminDashboardReport> {
           { status: "LIVE" },
           {
             status: "SCHEDULED",
-            scheduledDate: { gte: todayStart, lte: todayEnd },
+            scheduledDate: todayDate,
           },
         ],
       },
@@ -2081,7 +2103,7 @@ export async function queryAdminDashboard(): Promise<AdminDashboardReport> {
     prisma.game.findMany({
       where: {
         status: "SCHEDULED",
-        OR: [{ scheduledDate: { gte: todayStart } }, { scheduledDate: null }],
+        OR: [{ scheduledDate: { gte: todayDate } }, { scheduledDate: null }],
       },
       orderBy: [
         { scheduledDate: { sort: "asc", nulls: "last" } },
@@ -2145,13 +2167,7 @@ export async function queryOrganizerDashboard(
       select: { id: true, name: true },
     }));
 
-  const todayJalali = gregorianToJalali(new Date(`${todayInTehran()}T12:00:00Z`));
-  const todayStart = todayJalali
-    ? jalaliDateToTehranBoundary(todayJalali, "start")
-    : tehranDayStart();
-  const todayEnd = todayJalali
-    ? jalaliDateToTehranBoundary(todayJalali, "end")
-    : new Date(todayStart.getTime() + 24 * 60 * 60 * 1000 - 1);
+  const todayDate = tehranDayStart();
 
   const [
     entityCountsRows,
@@ -2247,7 +2263,7 @@ export async function queryOrganizerDashboard(
           { status: "LIVE" },
           {
             status: "SCHEDULED",
-            scheduledDate: { gte: todayStart, lte: todayEnd },
+            scheduledDate: todayDate,
           },
         ],
       },
@@ -2269,7 +2285,7 @@ export async function queryOrganizerDashboard(
       where: {
         status: "SCHEDULED",
         leagueEdition: { organizerId },
-        OR: [{ scheduledDate: { gte: todayStart } }, { scheduledDate: null }],
+        OR: [{ scheduledDate: { gte: todayDate } }, { scheduledDate: null }],
       },
       orderBy: [
         { scheduledDate: { sort: "asc", nulls: "last" } },

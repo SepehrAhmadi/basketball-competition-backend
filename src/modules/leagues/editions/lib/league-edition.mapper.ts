@@ -18,6 +18,7 @@ import {
 
 export const leagueEditionInclude = {
   series: { select: { id: true, name: true, logoUrl: true } },
+  organizer: { select: { status: true } },
   ageCategoryCutoff: {
     include: {
       ageCategory: { select: { id: true, name: true } },

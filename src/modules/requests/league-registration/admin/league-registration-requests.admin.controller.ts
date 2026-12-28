@@ -3,8 +3,10 @@ import { messages } from "../../../../language/message.ts";
 import apiResponse from "../../../../utils/apiResponse.ts";
 import {
   notifyAdminEvent,
+  notifyOrganizerEvent,
   notifyUserEvent,
 } from "../../../notifications/lib/notification.dispatcher.ts";
+import prisma from "../../../../config/db.config.ts";
 import {
   getOrganizationManagerUserIds,
   getTeamManagerAndHeadCoachUserIds,
@@ -57,22 +59,51 @@ async function approve(req: Request, res: Response, next: NextFunction) {
       notifyMeta.teamId,
       notifyMeta.organizationId,
     );
-    await notifyUserEvent("league_registration.approved", {
-      recipientUserIds,
-      actorUserId: req.userId,
-      entityId: notifyMeta.requestId,
-      metadata: {
-        requestId: notifyMeta.requestId,
-        editionId: notifyMeta.editionId,
-        teamId: notifyMeta.teamId,
-        leagueTeamId: notifyMeta.leagueTeamId,
-        seriesId: item.edition.series.id,
-      },
-      params: {
-        teamName: notifyMeta.teamName,
-        leagueName: notifyMeta.leagueName,
-      },
+    const edApprove = await prisma.leagueEdition.findUnique({
+      where: { id: notifyMeta.editionId },
+      select: { organizerId: true },
     });
+    await Promise.all([
+      notifyUserEvent("league_registration.approved", {
+        recipientUserIds,
+        actorUserId: req.userId,
+        entityId: notifyMeta.requestId,
+        metadata: {
+          requestId: notifyMeta.requestId,
+          editionId: notifyMeta.editionId,
+          teamId: notifyMeta.teamId,
+          leagueTeamId: notifyMeta.leagueTeamId,
+          seriesId: item.edition.series.id,
+        },
+        params: {
+          teamName: notifyMeta.teamName,
+          leagueName: notifyMeta.leagueName,
+        },
+      }),
+      ...(edApprove
+        ? [
+            notifyOrganizerEvent(
+              edApprove.organizerId,
+              "league_registration.approved",
+              {
+                actorUserId: req.userId,
+                entityId: notifyMeta.requestId,
+                metadata: {
+                  requestId: notifyMeta.requestId,
+                  editionId: notifyMeta.editionId,
+                  teamId: notifyMeta.teamId,
+                  leagueTeamId: notifyMeta.leagueTeamId,
+                  seriesId: item.edition.series.id,
+                },
+                params: {
+                  teamName: notifyMeta.teamName,
+                  leagueName: notifyMeta.leagueName,
+                },
+              },
+            ),
+          ]
+        : []),
+    ]);
 
     return apiResponse.sendResponse(
       res,
@@ -101,22 +132,51 @@ async function reject(req: Request, res: Response, next: NextFunction) {
     const recipientUserIds = await getOrganizationManagerUserIds([
       notifyMeta.organizationId,
     ]);
-    await notifyUserEvent("league_registration.rejected", {
-      recipientUserIds,
-      actorUserId: req.userId,
-      entityId: notifyMeta.requestId,
-      metadata: {
-        requestId: notifyMeta.requestId,
-        editionId: notifyMeta.editionId,
-        teamId: notifyMeta.teamId,
-        seriesId: item.edition.series.id,
-      },
-      params: {
-        teamName: notifyMeta.teamName,
-        leagueName: notifyMeta.leagueName,
-        responseNote: notifyMeta.responseNote,
-      },
+    const edReject = await prisma.leagueEdition.findUnique({
+      where: { id: notifyMeta.editionId },
+      select: { organizerId: true },
     });
+    await Promise.all([
+      notifyUserEvent("league_registration.rejected", {
+        recipientUserIds,
+        actorUserId: req.userId,
+        entityId: notifyMeta.requestId,
+        metadata: {
+          requestId: notifyMeta.requestId,
+          editionId: notifyMeta.editionId,
+          teamId: notifyMeta.teamId,
+          seriesId: item.edition.series.id,
+        },
+        params: {
+          teamName: notifyMeta.teamName,
+          leagueName: notifyMeta.leagueName,
+          responseNote: notifyMeta.responseNote,
+        },
+      }),
+      ...(edReject
+        ? [
+            notifyOrganizerEvent(
+              edReject.organizerId,
+              "league_registration.rejected",
+              {
+                actorUserId: req.userId,
+                entityId: notifyMeta.requestId,
+                metadata: {
+                  requestId: notifyMeta.requestId,
+                  editionId: notifyMeta.editionId,
+                  teamId: notifyMeta.teamId,
+                  seriesId: item.edition.series.id,
+                },
+                params: {
+                  teamName: notifyMeta.teamName,
+                  leagueName: notifyMeta.leagueName,
+                  responseNote: notifyMeta.responseNote,
+                },
+              },
+            ),
+          ]
+        : []),
+    ]);
 
     return apiResponse.sendResponse(
       res,

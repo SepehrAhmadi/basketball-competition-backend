@@ -295,7 +295,7 @@ export async function persistAddedMembers(
 
   try {
     return await runReadCommittedTransaction(async (tx) => {
-      await lockLeagueTeams(tx, [leagueTeamId]);
+      await lockLeagueTeams(tx, [leagueTeamId], leagueEditionId);
 
       const freshEdition = await tx.leagueEdition.findFirst({
         where: {
@@ -383,7 +383,7 @@ async function removeMember(
     throw new AppError(403, lockReasonMessage(decision.lockReason));
 
   await runReadCommittedTransaction(async (tx) => {
-    await lockLeagueTeams(tx, [leagueTeamId]);
+    await lockLeagueTeams(tx, [leagueTeamId], leagueEditionId);
 
     const freshEdition = await tx.leagueEdition.findFirst({
       where: {

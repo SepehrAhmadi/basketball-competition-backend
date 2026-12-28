@@ -37,6 +37,7 @@ export interface CreateMembershipRequestInput {
 export interface IncomingRequestsQuery {
   page: number;
   pageSize: number;
+  organizationId?: number;
   status?: "PENDING" | "ACCEPTED" | "REJECTED" | "CANCELED" | "EXPIRED";
 }
 
@@ -276,7 +277,12 @@ async function listIncomingRequests(query: IncomingRequestsQuery, actor: Actor) 
   const now = new Date();
   await expireStaleMembershipRequests(now, { targetUserId: userId });
 
-  const baseWhere: Prisma.MembershipRequestWhereInput = { targetUserId: userId };
+  const baseWhere: Prisma.MembershipRequestWhereInput = {
+    targetUserId: userId,
+    ...(query.organizationId !== undefined
+      ? { organizationId: query.organizationId }
+      : {}),
+  };
   const where: Prisma.MembershipRequestWhereInput = query.status
     ? { ...baseWhere, status: query.status }
     : baseWhere;

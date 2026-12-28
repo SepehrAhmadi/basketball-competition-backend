@@ -34,6 +34,7 @@ export async function loadLeagueEditionContext(
     select: {
       ...editionSummarySelect,
       organizerId: true,
+      organizer: { select: { status: true } },
       _count: {
         select: {
           teams: {

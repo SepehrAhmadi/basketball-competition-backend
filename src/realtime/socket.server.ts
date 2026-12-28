@@ -29,6 +29,7 @@ import {
   LIVE_GAMES_ROOM,
   userRoom,
 } from "./realtime.rooms.ts";
+import { isEditionPubliclyVisible } from "../modules/leagues/editions/lib/league-edition.visibility.ts";
 import type {
   ClientToServerEvents,
   ServerToClientEvents,
@@ -86,6 +87,7 @@ async function resolveSocketOrganizerSession(
   const membership = await loadOrganizerMembership(organizerId, userId);
   if (
     !membership ||
+    membership.user.status !== "ACTIVE" ||
     membership.status !== "ACTIVE" ||
     membership.organizer.status !== "ACTIVE"
   ) {
@@ -106,7 +108,7 @@ async function resolveSocketPlatformSession(
   userId: number,
 ): Promise<SocketPlatformAdminData | null> {
   const record = await loadPlatformAdminRecord(userId);
-  if (!record || record.status !== "ACTIVE") {
+  if (!record || record.user.status !== "ACTIVE" || record.status !== "ACTIVE") {
     return null;
   }
   const { permissions } = resolvePlatformRolesAndPermissions(
@@ -120,15 +122,46 @@ async function resolveSocketPlatformSession(
   };
 }
 
-function leaveAllOrganizerRooms(socket: {
+async function leaveAllOrganizerRooms(socket: {
   rooms: Set<string>;
   leave: (room: string) => unknown;
-}): void {
+}): Promise<void> {
+  const leaves: unknown[] = [];
   for (const room of socket.rooms) {
     if (isOrganizerRoom(room)) {
-      void socket.leave(room);
+      leaves.push(socket.leave(room));
     }
   }
+  if (leaves.length > 0) {
+    await Promise.all(leaves);
+  }
+}
+
+async function canSubscribeToGame(
+  socket: { data: SocketData },
+  gameId: number,
+): Promise<boolean> {
+  const game = await prisma.game.findUnique({
+    where: { id: gameId },
+    select: {
+      leagueEdition: {
+        select: {
+          organizerId: true,
+          status: true,
+          series: { select: { status: true } },
+          organizer: { select: { status: true } },
+        },
+      },
+    },
+  });
+  if (!game) return false;
+  if (isEditionPubliclyVisible(game.leagueEdition)) return true;
+  if (socket.data.platformAdmin) return true;
+  if (socket.data.user?.adminLevel) return true;
+  if (socket.data.organizer?.organizerId === game.leagueEdition.organizerId) {
+    return true;
+  }
+  return false;
 }
 
 export function initSocket(httpServer: HttpServer): TypedIOServer {
@@ -162,6 +195,13 @@ export function initSocket(httpServer: HttpServer): TypedIOServer {
 
     try {
       const decoded = verifyAccessToken(token);
+      const dbUser = await prisma.user.findUnique({
+        where: { id: decoded.userId },
+        select: { status: true },
+      });
+      if (!dbUser || dbUser.status !== "ACTIVE") {
+        return next(new Error("UNAUTHORIZED"));
+      }
       socket.data.user = {
         userId: decoded.userId,
         roles: decoded.roles,
@@ -228,17 +268,18 @@ export function initSocket(httpServer: HttpServer): TypedIOServer {
     return next();
   });
 
-  instance.on("connection", (socket) => {
+  instance.on("connection", async (socket) => {
     const user = socket.data.user;
+    let organizerSubSeq = 0;
 
     if (user) {
-      void socket.join(userRoom(user.userId));
+      await socket.join(userRoom(user.userId));
       const adminRooms = getAdminRoomsForSession(
         user.adminLevel,
         user.permissions,
       );
       if (adminRooms.length > 0) {
-        void socket.join(adminRooms);
+        await socket.join(adminRooms);
       }
 
       if (socket.data.platformAdmin) {
@@ -247,7 +288,7 @@ export function initSocket(httpServer: HttpServer): TypedIOServer {
           socket.data.platformAdmin.permissions,
         );
         if (platformRooms.length > 0) {
-          void socket.join(platformRooms);
+          await socket.join(platformRooms);
         }
       }
 
@@ -258,18 +299,29 @@ export function initSocket(httpServer: HttpServer): TypedIOServer {
           socket.data.organizer.permissions,
         );
         if (organizerRooms.length > 0) {
-          void socket.join(organizerRooms);
+          await socket.join(organizerRooms);
         }
       }
     }
 
-    socket.on("game:subscribe", (gameId, ack) => {
+    socket.on("game:subscribe", async (gameId, ack) => {
       if (!isPositiveInt(gameId)) {
         ack?.({ ok: false, error: "INVALID_GAME_ID" });
         return;
       }
-      void socket.join(gameRoom(gameId));
-      ack?.({ ok: true });
+      try {
+        const allowed = await canSubscribeToGame(socket, gameId);
+        if (!allowed) {
+          ack?.({ ok: false, error: "FORBIDDEN" });
+          return;
+        }
+        if (!socket.connected) return;
+        await socket.join(gameRoom(gameId));
+        ack?.({ ok: true });
+      } catch (err) {
+        socketLogger.error({ err, socketId: socket.id, gameId }, "game:subscribe failed");
+        ack?.({ ok: false, error: "INTERNAL_ERROR" });
+      }
     });
 
     socket.on("game:unsubscribe", (gameId) => {
@@ -277,8 +329,8 @@ export function initSocket(httpServer: HttpServer): TypedIOServer {
       void socket.leave(gameRoom(gameId));
     });
 
-    socket.on("live-games:subscribe", (ack) => {
-      void socket.join(LIVE_GAMES_ROOM);
+    socket.on("live-games:subscribe", async (ack) => {
+      await socket.join(LIVE_GAMES_ROOM);
       ack?.({ ok: true });
     });
 
@@ -296,15 +348,23 @@ export function initSocket(httpServer: HttpServer): TypedIOServer {
         return;
       }
 
-      leaveAllOrganizerRooms(socket);
+      const seq = ++organizerSubSeq;
+      await leaveAllOrganizerRooms(socket);
       try {
         const session = await resolveSocketOrganizerSession(
           organizerId,
           socket.data.user.userId,
         );
+        if (!socket.connected || seq !== organizerSubSeq) {
+          return;
+        }
         if (!session) {
           socket.data.organizer = null;
           ack?.({ ok: false, error: "FORBIDDEN" });
+          return;
+        }
+        await leaveAllOrganizerRooms(socket);
+        if (!socket.connected || seq !== organizerSubSeq) {
           return;
         }
         socket.data.organizer = session;
@@ -318,6 +378,7 @@ export function initSocket(httpServer: HttpServer): TypedIOServer {
         }
         ack?.({ ok: true });
       } catch (err) {
+        if (seq !== organizerSubSeq) return;
         socketLogger.error(
           { err, socketId: socket.id, userId: socket.data.user.userId, organizerId },
           "organizer:subscribe failed",
@@ -327,8 +388,9 @@ export function initSocket(httpServer: HttpServer): TypedIOServer {
       }
     });
 
-    socket.on("organizer:unsubscribe", (ack) => {
-      leaveAllOrganizerRooms(socket);
+    socket.on("organizer:unsubscribe", async (ack) => {
+      ++organizerSubSeq;
+      await leaveAllOrganizerRooms(socket);
       socket.data.organizer = null;
       ack?.({ ok: true });
     });
@@ -530,6 +592,33 @@ export async function syncPlatformAdminSocketRooms(
     }
   } catch (err) {
     socketLogger.error({ err, userId }, "syncPlatformAdminSocketRooms failed");
+  }
+}
+
+/**
+ * Evicts all sockets currently subscribed to an organizer's rooms (e.g. on suspension).
+ */
+export async function evictOrganizerSockets(organizerId: number): Promise<void> {
+  const server = getIO();
+  if (!server) return;
+
+  try {
+    const sockets = await server.fetchSockets();
+    const targetSockets = sockets.filter(
+      (s) => s.data.organizer?.organizerId === organizerId,
+    );
+    await Promise.all(
+      targetSockets.map(async (socket) => {
+        socket.data.organizer = null;
+        for (const room of socket.rooms) {
+          if (isOrganizerRoom(room, organizerId)) {
+            await socket.leave(room);
+          }
+        }
+      }),
+    );
+  } catch (err) {
+    socketLogger.error({ err, organizerId }, "evictOrganizerSockets failed");
   }
 }
 

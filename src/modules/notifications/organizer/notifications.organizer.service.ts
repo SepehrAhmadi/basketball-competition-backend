@@ -165,27 +165,31 @@ async function markAllOrganizerNotificationsRead(
   const baseWhere = buildOrganizerBaseWhere(ctx);
   if (!baseWhere) return { markedCount: 0 };
 
-  const unreadRows = await prisma.notification.findMany({
-    where: {
-      ...baseWhere,
-      reads: { none: { userId } },
-    },
-    select: { id: true },
-  });
+  let markedCount = 0;
+  while (true) {
+    const unreadRows = await prisma.notification.findMany({
+      where: {
+        ...baseWhere,
+        reads: { none: { userId } },
+      },
+      select: { id: true },
+      take: 1000,
+    });
 
-  if (unreadRows.length === 0) {
-    return { markedCount: 0 };
+    if (unreadRows.length === 0) break;
+
+    const result = await prisma.notificationRead.createMany({
+      data: unreadRows.map((row) => ({
+        notificationId: row.id,
+        userId,
+      })),
+      skipDuplicates: true,
+    });
+    markedCount += result.count;
+    if (unreadRows.length < 1000 || result.count === 0) break;
   }
 
-  const result = await prisma.notificationRead.createMany({
-    data: unreadRows.map((row) => ({
-      notificationId: row.id,
-      userId,
-    })),
-    skipDuplicates: true,
-  });
-
-  return { markedCount: result.count };
+  return { markedCount };
 }
 
 export default {

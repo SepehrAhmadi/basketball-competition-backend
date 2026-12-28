@@ -5,6 +5,7 @@ import type {
   OrganizerStatus,
   OrganizerType,
   OrganizerVerificationBadge,
+  UserStatus,
 } from "../prisma/generated/prisma/enums.ts";
 import {
   expandOrganizerPermissions,
@@ -51,6 +52,7 @@ export interface OrganizerMembershipRecord {
   isOwner: boolean;
   status: OrganizerMemberStatus;
   createdAt?: Date;
+  user: { status: UserStatus };
   organizer: OrganizerSummary;
   roles: OrganizerMembershipRoleRecord[];
 }
@@ -115,6 +117,7 @@ export const loadOrganizerMembership: OrganizerContextLoader = async (
       isOwner: true,
       status: true,
       createdAt: true,
+      user: { select: { status: true } },
       organizer: {
         select: {
           id: true,

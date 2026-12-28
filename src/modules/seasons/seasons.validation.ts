@@ -41,6 +41,7 @@ const dateOrderRefine = {
 
 export const createSeasonSchema = z
   .object(seasonBaseFields)
+  .strict()
   .refine(dateOrderRefine.refine, {
     message: dateOrderRefine.message,
     path: dateOrderRefine.path,
@@ -49,6 +50,7 @@ export const createSeasonSchema = z
 export const updateSeasonSchema = z
   .object(seasonBaseFields)
   .partial()
+  .strict()
   .refine((data) => Object.keys(data).length > 0, {
     message: "At least one field must be provided",
   })

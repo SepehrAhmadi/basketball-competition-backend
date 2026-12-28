@@ -480,7 +480,7 @@ async function unregisterTeam(
   );
   const leagueTeam = await loadLeagueTeam(leagueEdition, leagueTeamId);
   await runReadCommittedTransaction(async (tx) => {
-    await lockLeagueTeams(tx, [leagueTeamId]);
+    await lockLeagueTeams(tx, [leagueTeamId], leagueEditionId);
 
     const freshEdition = await tx.leagueEdition.findFirst({
       where: {

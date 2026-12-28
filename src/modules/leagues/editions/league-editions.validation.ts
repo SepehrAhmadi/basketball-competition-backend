@@ -77,31 +77,49 @@ export const addMembersSchema = z
   })
   .strict();
 
-export const publicLeagueEditionListQuerySchema = paginationQuerySchema.extend({
-  status: z.enum(["REGISTRATION", "ACTIVE", "FINISHED"]).optional(),
-  openRegistration: z
-    .enum(["true", "false"])
-    .transform((value) => value === "true")
-    .optional()
-    .openapi({
-      example: "true",
+export const publicLeagueEditionListQuerySchema = paginationQuerySchema
+  .extend({
+    status: z.enum(["REGISTRATION", "ACTIVE", "FINISHED"]).optional(),
+    openRegistration: z
+      .enum(["true", "false"])
+      .transform((value) => value === "true")
+      .optional()
+      .openapi({
+        example: "true",
+        description:
+          "Limit to REGISTRATION editions whose rosterDeadline is null or today/future (Asia/Tehran).",
+      }),
+    organizerId: z.coerce
+      .number()
+      .int()
+      .positive()
+      .optional()
+      .openapi({ example: 1 }),
+    province: z.string().trim().min(1).max(100).optional(),
+    city: z.string().trim().min(1).max(100).optional(),
+    seasonId: z.coerce.number().int().positive().optional().openapi({ example: 1 }),
+    seriesId: z.coerce.number().int().positive().optional().openapi({ example: 1 }),
+    ageCategoryId: z.coerce
+      .number()
+      .int()
+      .positive()
+      .optional()
+      .openapi({ example: 1 }),
+    search: optionalSearchSchema.openapi({
+      example: "برتر",
       description:
-        "Limit to REGISTRATION editions whose rosterDeadline is null or today/future (Asia/Tehran).",
+        "Series name contains. Trimmed, with Arabic ي/ك mapped to Persian ی/ک.",
     }),
-  seasonId: z.coerce.number().int().positive().optional().openapi({ example: 1 }),
-  seriesId: z.coerce.number().int().positive().optional().openapi({ example: 1 }),
-  ageCategoryId: z.coerce
-    .number()
-    .int()
-    .positive()
-    .optional()
-    .openapi({ example: 1 }),
-  search: optionalSearchSchema.openapi({
-    example: "برتر",
-    description:
-      "Series name contains. Trimmed, with Arabic ي/ك mapped to Persian ی/ک.",
-  }),
-});
+  })
+  .superRefine((data, ctx) => {
+    if (data.seasonId !== undefined && data.organizerId === undefined) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "برای فیلتر بر اساس فصل، ارسال شناسه برگزارکننده (organizerId) الزامی است",
+        path: ["organizerId"],
+      });
+    }
+  });
 
 export const myLeagueEditionsQuerySchema = paginationQuerySchema.extend({
   status: z

@@ -23,6 +23,10 @@ export function createResolvePlatformAdminContext(
         );
       }
 
+      if (record.user.status !== "ACTIVE") {
+        return next(new AppError(403, messages.error.auth.accountNotActive));
+      }
+
       if (record.status !== "ACTIVE") {
         return next(new AppError(403, messages.error.auth.accountNotActive));
       }

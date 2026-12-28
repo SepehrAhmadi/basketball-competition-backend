@@ -1,6 +1,10 @@
 import prisma from "../../../config/db.config.ts";
 import { Prisma } from "../../../prisma/generated/prisma/client.ts";
-import { gregorianToJalali } from "../../../utils/date.util.ts";
+import {
+  dateDayEnd,
+  dateDayStart,
+  gregorianToJalali,
+} from "../../../utils/date.util.ts";
 import getPublicFileUrl from "../../../utils/getFileUrl.ts";
 import {
   computeDerivedStats,
@@ -95,10 +99,10 @@ export function buildScopeSql(scope: ReportScopeFilter): Prisma.Sql {
     clauses.push(Prisma.sql`AND le.id = ${scope.editionId}`);
   }
   if (scope.dateFrom !== undefined) {
-    clauses.push(Prisma.sql`AND g.scheduled_date >= ${scope.dateFrom}`);
+    clauses.push(Prisma.sql`AND g.scheduled_date >= ${dateDayStart(scope.dateFrom)}`);
   }
   if (scope.dateTo !== undefined) {
-    clauses.push(Prisma.sql`AND g.scheduled_date <= ${scope.dateTo}`);
+    clauses.push(Prisma.sql`AND g.scheduled_date <= ${dateDayEnd(scope.dateTo)}`);
   }
   return clauses.length > 0 ? Prisma.join(clauses, " ") : Prisma.empty;
 }
@@ -567,6 +571,19 @@ export async function queryPlayerGameLog(
   pageSize: number;
 }> {
   const scopeSql = buildScopeSql(scope);
+  const playerTeamClauses: Prisma.Sql[] = [];
+  if (scope.organizationId !== undefined) {
+    playerTeamClauses.push(
+      Prisma.sql`AND my_t.organization_id = ${scope.organizationId}`,
+    );
+  }
+  if (scope.teamId !== undefined) {
+    playerTeamClauses.push(Prisma.sql`AND my_t.id = ${scope.teamId}`);
+  }
+  const playerTeamScopeSql =
+    playerTeamClauses.length > 0
+      ? Prisma.join(playerTeamClauses, " ")
+      : Prisma.empty;
   const visibilitySql = options.includeDraftAndInactive
     ? Prisma.empty
     : Prisma.sql`AND ${PUBLIC_GAME_SQL}`;
@@ -632,6 +649,7 @@ export async function queryPlayerGameLog(
         AND g.result_type = 'NORMAL'
         ${visibilitySql}
         AND ${PLAYER_APPEARED_SQL}
+        ${playerTeamScopeSql}
         ${scopeSql}
       ORDER BY (g.scheduled_date IS NULL) ASC, g.scheduled_date DESC, (g.scheduled_time IS NULL) ASC, g.scheduled_time DESC, g.id DESC
       LIMIT ${pagination.pageSize} OFFSET ${offset}
@@ -640,6 +658,7 @@ export async function queryPlayerGameLog(
       SELECT COUNT(*) AS total
       FROM league_team_members ltm
       INNER JOIN league_teams my_lt ON my_lt.id = ltm.league_team_id
+      INNER JOIN teams my_t ON my_t.id = my_lt.team_id
       INNER JOIN player_game_stats pgs ON pgs.league_team_member_id = ltm.id
       INNER JOIN games g ON g.id = pgs.game_id
       INNER JOIN league_editions le ON le.id = g.league_edition_id
@@ -653,6 +672,7 @@ export async function queryPlayerGameLog(
         AND g.result_type = 'NORMAL'
         ${visibilitySql}
         AND ${PLAYER_APPEARED_SQL}
+        ${playerTeamScopeSql}
         ${scopeSql}
     `,
   ]);

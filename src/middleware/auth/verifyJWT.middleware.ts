@@ -3,11 +3,6 @@ import AppError from "../../utils/appError.ts";
 import { getBearerToken, verifyAccessToken } from "./accessToken.utils.ts";
 
 const verifyJWT = (req: Request, res: Response, next: NextFunction) => {
-  // Publicly served files (e.g. photos, gallery images) skip auth entirely
-  if (req.url.startsWith("/uploads")) {
-    return next();
-  }
-
   const token = getBearerToken(req.headers.authorization);
 
   if (!token) {

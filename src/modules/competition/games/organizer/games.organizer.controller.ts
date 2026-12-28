@@ -1,4 +1,5 @@
 import type { Request, Response, NextFunction } from "express";
+import prisma from "../../../../config/db.config.ts";
 import { messages } from "../../../../language/message.ts";
 import apiResponse from "../../../../utils/apiResponse.ts";
 import gamesOrganizerService from "./games.organizer.service.ts";
@@ -245,40 +246,64 @@ async function enterResult(req: Request, res: Response, next: NextFunction) {
     const organizerId = req.organizerContext!.organizerId;
     const editionId = Number(req.params.editionId);
     const gameId = Number(req.params.gameId);
+    const prevGame = await prisma.game.findFirst({
+      where: {
+        id: gameId,
+        leagueEditionId: editionId,
+        leagueEdition: { organizerId },
+      },
+      select: {
+        status: true,
+        resultType: true,
+        homeScore: true,
+        awayScore: true,
+        forfeitLeagueTeamId: true,
+        resultNote: true,
+      },
+    });
     const data = await gamesOrganizerService.enterResult(
       organizerId,
       editionId,
       gameId,
       input,
     );
-    await notifyOrganizerEvent(organizerId, "game.result_entered", {
-      actorUserId: req.userId,
-      entityId: gameId,
-      metadata: {
+    const resultUnchanged =
+      prevGame?.status === "FINISHED" &&
+      prevGame.resultType === data.resultType &&
+      prevGame.homeScore === data.homeScore &&
+      prevGame.awayScore === data.awayScore &&
+      prevGame.forfeitLeagueTeamId === data.forfeitLeagueTeamId &&
+      prevGame.resultNote === data.resultNote;
+    if (!resultUnchanged) {
+      await notifyOrganizerEvent(organizerId, "game.result_entered", {
+        actorUserId: req.userId,
+        entityId: gameId,
+        metadata: {
+          editionId,
+          gameId,
+          homeScore: data.homeScore ?? 0,
+          awayScore: data.awayScore ?? 0,
+        },
+        params: {
+          homeTeam: data.homeTeam.team.name,
+          awayTeam: data.awayTeam.team.name,
+          homeScore: data.homeScore ?? 0,
+          awayScore: data.awayScore ?? 0,
+        },
+      });
+      await notifyGameUsers("game.finished", {
         editionId,
         gameId,
-        homeScore: data.homeScore ?? 0,
-        awayScore: data.awayScore ?? 0,
-      },
-      params: {
+        homeLeagueTeamId: data.homeTeam.leagueTeamId,
+        awayLeagueTeamId: data.awayTeam.leagueTeamId,
+        groupId: data.group?.id ?? null,
         homeTeam: data.homeTeam.team.name,
         awayTeam: data.awayTeam.team.name,
         homeScore: data.homeScore ?? 0,
         awayScore: data.awayScore ?? 0,
-      },
-    });
-    await notifyGameUsers("game.finished", {
-      editionId,
-      gameId,
-      homeLeagueTeamId: data.homeTeam.leagueTeamId,
-      awayLeagueTeamId: data.awayTeam.leagueTeamId,
-      groupId: data.group?.id ?? null,
-      homeTeam: data.homeTeam.team.name,
-      awayTeam: data.awayTeam.team.name,
-      homeScore: data.homeScore ?? 0,
-      awayScore: data.awayScore ?? 0,
-      actorUserId: req.userId,
-    });
+        actorUserId: req.userId,
+      });
+    }
     return apiResponse.sendResponse(
       res,
       200,

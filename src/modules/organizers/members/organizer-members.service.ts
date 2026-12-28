@@ -233,6 +233,10 @@ async function updateMemberStatus(
     throw new AppError(403, messages.error.organizerMember.privilegeEscalation);
   }
 
+  if (status === "ACTIVE" && target.user.status !== "ACTIVE") {
+    throw new AppError(400, messages.error.organizerMember.userNotActive);
+  }
+
   const updated = await prisma.organizerMember.update({
     where: { id: target.id },
     data: { status },
@@ -295,46 +299,69 @@ async function transferOwnership(
     throw new AppError(403, messages.error.organizer.ownerRequired);
   }
 
-  const target = await prisma.organizerMember.findFirst({
-    where: { id: targetMemberId, organizerId: ctx.organizerId },
-    include: memberInclude,
-  });
-  if (!target) {
-    throw new AppError(404, messages.error.organizerMember.notFound);
-  }
-  if (target.id === ctx.memberId) {
+  if (targetMemberId === ctx.memberId) {
     throw new AppError(
       400,
       messages.error.organizerMember.transferToSelfNotAllowed,
     );
   }
-  if (target.status !== "ACTIVE" || target.user.status !== "ACTIVE") {
-    throw new AppError(
-      400,
-      messages.error.organizerMember.transferTargetMustBeActive,
-    );
-  }
-
-  const targetOwnedCount = await prisma.organizerMember.count({
-    where: { userId: target.userId, isOwner: true, status: "ACTIVE" },
-  });
-  if (targetOwnedCount >= MAX_OWNED_ORGANIZERS_PER_USER) {
-    throw new AppError(
-      400,
-      messages.error.organizerMember.transferTargetLimitReached,
-    );
-  }
-
-  const scopedPreviousOwnerRoles =
-    previousOwnerRoleIds !== undefined
-      ? await loadScopedRolesOrFail(ctx.organizerId, previousOwnerRoleIds)
-      : undefined;
 
   const { newOwner, previousOwner } = await prisma.$transaction(async (tx) => {
-    await tx.organizerMember.update({
-      where: { id: ctx.memberId },
+    const demoted = await tx.organizerMember.updateMany({
+      where: {
+        id: ctx.memberId,
+        organizerId: ctx.organizerId,
+        isOwner: true,
+        status: "ACTIVE",
+      },
       data: { isOwner: false },
     });
+    if (demoted.count !== 1) {
+      throw new AppError(409, messages.error.organizerMember.ownershipConflict);
+    }
+
+    const target = await tx.organizerMember.findFirst({
+      where: { id: targetMemberId, organizerId: ctx.organizerId },
+      include: memberInclude,
+    });
+    if (!target) {
+      throw new AppError(404, messages.error.organizerMember.notFound);
+    }
+    if (target.id === ctx.memberId) {
+      throw new AppError(
+        400,
+        messages.error.organizerMember.transferToSelfNotAllowed,
+      );
+    }
+    if (target.status !== "ACTIVE" || target.user.status !== "ACTIVE") {
+      throw new AppError(
+        400,
+        messages.error.organizerMember.transferTargetMustBeActive,
+      );
+    }
+
+    const targetOwnedCount = await tx.organizerMember.count({
+      where: { userId: target.userId, isOwner: true, status: "ACTIVE" },
+    });
+    if (targetOwnedCount >= MAX_OWNED_ORGANIZERS_PER_USER) {
+      throw new AppError(
+        400,
+        messages.error.organizerMember.transferTargetLimitReached,
+      );
+    }
+
+    let scopedPreviousOwnerRoles: { id: number }[] | undefined;
+    if (previousOwnerRoleIds !== undefined) {
+      const uniqueIds = [...new Set(previousOwnerRoleIds)];
+      const roles = await tx.organizerRole.findMany({
+        where: { id: { in: uniqueIds }, organizerId: ctx.organizerId },
+        select: { id: true },
+      });
+      if (roles.length !== uniqueIds.length) {
+        throw new AppError(400, messages.error.organizerRole.someRolesNotFound);
+      }
+      scopedPreviousOwnerRoles = roles;
+    }
 
     if (scopedPreviousOwnerRoles !== undefined) {
       await tx.organizerMemberRole.deleteMany({

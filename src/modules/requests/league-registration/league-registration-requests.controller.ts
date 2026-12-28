@@ -1,6 +1,7 @@
 import type { Request, Response, NextFunction } from "express";
 import { messages } from "../../../language/message.ts";
 import apiResponse from "../../../utils/apiResponse.ts";
+import prisma from "../../../config/db.config.ts";
 import {
   notifyAdminEvent,
   notifyOrganizerEvent,
@@ -102,6 +103,29 @@ async function cancel(req: Request, res: Response, next: NextFunction) {
       req.actor!,
       editionId,
     );
+    const edRow = await prisma.leagueEdition.findUnique({
+      where: { id: result.edition.id },
+      select: { organizerId: true },
+    });
+    if (edRow) {
+      await notifyOrganizerEvent(
+        edRow.organizerId,
+        "league_registration.canceled",
+        {
+          actorUserId: req.userId,
+          entityId: result.id,
+          metadata: {
+            requestId: result.id,
+            editionId: result.edition.id,
+            teamId: result.team.id,
+          },
+          params: {
+            teamName: result.team.name,
+            leagueName: result.edition.series.name,
+          },
+        },
+      );
+    }
     return apiResponse.sendResponse(
       res,
       200,

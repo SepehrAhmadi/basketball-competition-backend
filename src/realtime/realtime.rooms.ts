@@ -33,9 +33,7 @@ export function getAdminRoomsForSession(
   if (adminLevel === "SUPER_ADMIN") return [ADMIN_ALL_ROOM];
 
   const expanded = expandPermissions(rawPermissions);
-  return expanded
-    .filter((code) => code.endsWith(".view"))
-    .map((code) => adminPermRoom(code));
+  return expanded.map((code) => adminPermRoom(code));
 }
 
 export function organizerOwnerRoom(organizerId: number): string {

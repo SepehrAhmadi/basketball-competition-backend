@@ -266,34 +266,41 @@ export async function notifyUsers(
     const payloads: NotificationPayload[] = [];
 
     for (const recipientUserId of uniqueIds) {
-      const created = await prisma.notification.create({
-        data: {
-          scope: "USER",
-          recipientUserId,
-          requiredPermission: null,
-          actorUserId: input.actorUserId ?? null,
-          type: input.type,
-          action: input.action,
-          entityType: input.entityType ?? null,
-          entityId: input.entityId ?? null,
-          title: input.title,
-          message: input.message,
-          metadata: (input.metadata ?? undefined) as
-            | Prisma.InputJsonValue
-            | undefined,
-        },
-      });
+      try {
+        const created = await prisma.notification.create({
+          data: {
+            scope: "USER",
+            recipientUserId,
+            requiredPermission: null,
+            actorUserId: input.actorUserId ?? null,
+            type: input.type,
+            action: input.action,
+            entityType: input.entityType ?? null,
+            entityId: input.entityId ?? null,
+            title: input.title,
+            message: input.message,
+            metadata: (input.metadata ?? undefined) as
+              | Prisma.InputJsonValue
+              | undefined,
+          },
+        });
 
-      const payload = toNotificationPayload(
-        { ...created, actorUser: actor },
-        false,
-      );
-      payloads.push(payload);
+        const payload = toNotificationPayload(
+          { ...created, actorUser: actor },
+          false,
+        );
+        payloads.push(payload);
 
-      await dispatchToChannels(
-        (ch) => ch.sendUser?.(recipientUserId, payload, input.deliveryContext),
-        input.deliveryContext?.channels,
-      );
+        await dispatchToChannels(
+          (ch) => ch.sendUser?.(recipientUserId, payload, input.deliveryContext),
+          input.deliveryContext?.channels,
+        );
+      } catch (recipientErr) {
+        notificationLogger.error(
+          { err: recipientErr, type: input.type, recipientUserId },
+          "notifyUsers recipient delivery failed",
+        );
+      }
     }
 
     return payloads;

@@ -11,6 +11,7 @@ import {
   unwrap,
   type CompetitionEdition,
 } from "../../lib/competition.access.ts";
+import { isEditionPubliclyVisible } from "../../../leagues/editions/lib/league-edition.visibility.ts";
 import { runReadCommittedTransaction } from "../../../../shared/transaction.ts";
 import {
   lockBracket,
@@ -155,6 +156,7 @@ async function broadcastGameLiveChange(
   game: GameRow,
   reason: LiveScoresheetUpdateReason,
 ) {
+  if (!isEditionPubliclyVisible(leagueEdition)) return;
   const hasRoom = hasGameLiveSubscribers(game.id);
   const hasList = hasLiveGamesListSubscribers();
   if (!hasRoom && !hasList) return;
@@ -299,7 +301,11 @@ async function createBracketGame(
   let created: GameRow;
   try {
     created = await runReadCommittedTransaction(async (tx) => {
-      await lockLeagueTeams(tx, [input.homeLeagueTeamId, input.awayLeagueTeamId]);
+      await lockLeagueTeams(
+        tx,
+        [input.homeLeagueTeamId, input.awayLeagueTeamId],
+        leagueEdition.id,
+      );
       const activeTeamCount = await tx.leagueTeam.count({
         where: {
           id: { in: [input.homeLeagueTeamId, input.awayLeagueTeamId] },
@@ -316,8 +322,8 @@ async function createBracketGame(
       });
       if (!bracket) throw new AppError(404, messages.error.game.seriesNotFound);
 
-      await lockBracket(tx, bracket.id);
-      await lockBracketSeries(tx, [bracketSeriesId]);
+      await lockBracket(tx, bracket.id, leagueEdition.id);
+      await lockBracketSeries(tx, [bracketSeriesId], bracket.id);
 
       const series = await tx.bracketSeries.findFirst({
         where: { id: bracketSeriesId, bracketId: bracket.id },
@@ -427,7 +433,11 @@ async function createGroupGame(
   let result: { created: GameRow; existingPair: PairGame[] };
   try {
     result = await runReadCommittedTransaction(async (tx) => {
-      await lockLeagueTeams(tx, [input.homeLeagueTeamId, input.awayLeagueTeamId]);
+      await lockLeagueTeams(
+        tx,
+        [input.homeLeagueTeamId, input.awayLeagueTeamId],
+        leagueEdition.id,
+      );
       const activeTeamCount = await tx.leagueTeam.count({
         where: {
           id: { in: [input.homeLeagueTeamId, input.awayLeagueTeamId] },
@@ -461,7 +471,7 @@ async function createGroupGame(
         throw new AppError(400, messages.error.game.teamsNotInSameGroup);
 
       const groupId = homeMembership.groupId;
-      await lockGroups(tx, [groupId]);
+      await lockGroups(tx, [groupId], leagueEdition.id);
 
       const bracketCount = await tx.bracket.count({
         where: { leagueEditionId: leagueEdition.id },
@@ -658,12 +668,13 @@ async function enterResult(
     if (game.bracketSeriesId !== null) {
       const ref = await tx.bracketSeries.findUnique({
         where: { id: game.bracketSeriesId },
-        select: { id: true, nextSeriesId: true },
+        select: { id: true, bracketId: true, nextSeriesId: true },
       });
       if (ref) {
         await lockBracketSeries(
           tx,
           ref.nextSeriesId ? [ref.id, ref.nextSeriesId] : [ref.id],
+          ref.bracketId,
         );
       }
     }
@@ -758,12 +769,13 @@ async function clearResult(
     if (game.bracketSeriesId !== null) {
       const ref = await tx.bracketSeries.findUnique({
         where: { id: game.bracketSeriesId },
-        select: { id: true, nextSeriesId: true },
+        select: { id: true, bracketId: true, nextSeriesId: true },
       });
       if (ref) {
         await lockBracketSeries(
           tx,
           ref.nextSeriesId ? [ref.id, ref.nextSeriesId] : [ref.id],
+          ref.bracketId,
         );
       }
     }

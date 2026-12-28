@@ -244,16 +244,24 @@ async function unregister(req: Request, res: Response, next: NextFunction) {
       req.actor!,
     );
     if (prevLabel) {
-      await notifyUserEvent("league_team.unregistered", {
-        recipientUserIds: prevStakeholders,
-        actorUserId: req.userId,
-        entityId: editionId,
-        metadata: { editionId, leagueTeamId },
-        params: {
-          teamName: prevLabel.teamName,
-          leagueName: prevLabel.leagueName,
-        },
-      });
+      await Promise.all([
+        notifyUserEvent("league_team.unregistered", {
+          recipientUserIds: prevStakeholders,
+          actorUserId: req.userId,
+          entityId: editionId,
+          metadata: { editionId, leagueTeamId },
+          params: {
+            teamName: prevLabel.teamName,
+            leagueName: prevLabel.leagueName,
+          },
+        }),
+        notifyOrganizerEvent(prevLabel.organizerId, "league_team.unregistered", {
+          actorUserId: req.userId,
+          entityId: editionId,
+          metadata: { editionId, leagueTeamId },
+          params: { leagueTeamId, editionId },
+        }),
+      ]);
     }
     return apiResponse.sendResponse(
       res,
@@ -303,13 +311,21 @@ async function addMembers(req: Request, res: Response, next: NextFunction) {
       getLeagueTeamLabel(leagueTeamId),
     ]);
     if (label) {
-      await notifyUserEvent("league_roster.added", {
-        recipientUserIds: addedUserIds,
-        actorUserId: req.userId,
-        entityId: editionId,
-        metadata: { editionId, leagueTeamId },
-        params: { teamName: label.teamName, leagueName: label.leagueName },
-      });
+      await Promise.all([
+        notifyUserEvent("league_roster.added", {
+          recipientUserIds: addedUserIds,
+          actorUserId: req.userId,
+          entityId: editionId,
+          metadata: { editionId, leagueTeamId },
+          params: { teamName: label.teamName, leagueName: label.leagueName },
+        }),
+        notifyOrganizerEvent(label.organizerId, "league_roster.members_added", {
+          actorUserId: req.userId,
+          entityId: leagueTeamId,
+          metadata: { editionId, leagueTeamId, count: result.length },
+          params: { count: result.length, leagueTeamId, editionId },
+        }),
+      ]);
     }
     return apiResponse.sendResponse(
       res,
@@ -341,13 +357,21 @@ async function removeMember(req: Request, res: Response, next: NextFunction) {
       req.actor!,
     );
     if (removedLeagueMember && label) {
-      await notifyUserEvent("league_roster.removed", {
-        recipientUserIds: [removedLeagueMember.userId],
-        actorUserId: req.userId,
-        entityId: editionId,
-        metadata: { editionId, leagueTeamId },
-        params: { teamName: label.teamName, leagueName: label.leagueName },
-      });
+      await Promise.all([
+        notifyUserEvent("league_roster.removed", {
+          recipientUserIds: [removedLeagueMember.userId],
+          actorUserId: req.userId,
+          entityId: editionId,
+          metadata: { editionId, leagueTeamId },
+          params: { teamName: label.teamName, leagueName: label.leagueName },
+        }),
+        notifyOrganizerEvent(label.organizerId, "league_roster.member_removed", {
+          actorUserId: req.userId,
+          entityId: leagueTeamId,
+          metadata: { editionId, leagueTeamId, memberId },
+          params: { memberId, leagueTeamId, editionId },
+        }),
+      ]);
     }
     return apiResponse.sendResponse(
       res,

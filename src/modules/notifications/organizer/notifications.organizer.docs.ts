@@ -35,6 +35,10 @@ registry.registerPath({
         },
       },
     },
+    400: {
+      description: "Invalid query or missing X-Organizer-Id header",
+      content: { "application/json": { schema: errorResponseSchema(400) } },
+    },
     401: {
       description: "Unauthorized",
       content: { "application/json": { schema: errorResponseSchema(401) } },
@@ -61,6 +65,18 @@ registry.registerPath({
         },
       },
     },
+    400: {
+      description: "Invalid or missing X-Organizer-Id header",
+      content: { "application/json": { schema: errorResponseSchema(400) } },
+    },
+    401: {
+      description: "Unauthorized",
+      content: { "application/json": { schema: errorResponseSchema(401) } },
+    },
+    403: {
+      description: "Forbidden (organizer membership required)",
+      content: { "application/json": { schema: errorResponseSchema(403) } },
+    },
   },
 });
 
@@ -78,6 +94,18 @@ registry.registerPath({
           schema: successResponseSchema(markAllReadDataSchema),
         },
       },
+    },
+    400: {
+      description: "Invalid or missing X-Organizer-Id header",
+      content: { "application/json": { schema: errorResponseSchema(400) } },
+    },
+    401: {
+      description: "Unauthorized",
+      content: { "application/json": { schema: errorResponseSchema(401) } },
+    },
+    403: {
+      description: "Forbidden (organizer membership required)",
+      content: { "application/json": { schema: errorResponseSchema(403) } },
     },
   },
 });
@@ -99,6 +127,18 @@ registry.registerPath({
           schema: successResponseSchema(notificationItemSchema),
         },
       },
+    },
+    400: {
+      description: "Invalid notification ID or missing X-Organizer-Id header",
+      content: { "application/json": { schema: errorResponseSchema(400) } },
+    },
+    401: {
+      description: "Unauthorized",
+      content: { "application/json": { schema: errorResponseSchema(401) } },
+    },
+    403: {
+      description: "Forbidden (organizer membership required)",
+      content: { "application/json": { schema: errorResponseSchema(403) } },
     },
     404: {
       description: "Notification not found",

@@ -87,6 +87,7 @@ async function getPublicUser(userId: number) {
         leagueTeamMember: {
           status: "ACTIVE",
           userId,
+          leagueTeam: { status: "ACTIVE" },
         },
         game: {
           status: "FINISHED",
@@ -94,6 +95,7 @@ async function getPublicUser(userId: number) {
           leagueEdition: {
             status: { not: "INACTIVE" },
             series: { status: "ACTIVE" },
+            organizer: { status: "ACTIVE" },
           },
         },
       },

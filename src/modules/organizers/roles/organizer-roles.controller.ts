@@ -6,6 +6,7 @@ import organizerRolesService, {
 } from "./organizer-roles.service.ts";
 import { messages } from "../../../language/message.ts";
 import apiResponse from "../../../utils/apiResponse.ts";
+import { notifyOrganizerEvent } from "../../notifications/lib/notification.dispatcher.ts";
 
 function getPermissionCatalog(
   _req: Request,
@@ -68,6 +69,19 @@ async function create(req: Request, res: Response, next: NextFunction) {
       req.organizerContext!,
       input,
     );
+    await notifyOrganizerEvent(
+      req.organizerContext!.organizerId,
+      "organizer_role.created",
+      {
+        actorUserId: req.userId,
+        entityId: result.id,
+        metadata: {
+          organizerId: req.organizerContext!.organizerId,
+          roleId: result.id,
+        },
+        params: { roleName: result.name },
+      },
+    );
     return apiResponse.sendResponse(
       res,
       201,
@@ -88,6 +102,19 @@ async function update(req: Request, res: Response, next: NextFunction) {
       id,
       input,
     );
+    await notifyOrganizerEvent(
+      req.organizerContext!.organizerId,
+      "organizer_role.updated",
+      {
+        actorUserId: req.userId,
+        entityId: result.id,
+        metadata: {
+          organizerId: req.organizerContext!.organizerId,
+          roleId: result.id,
+        },
+        params: { roleName: result.name },
+      },
+    );
     return apiResponse.sendResponse(
       res,
       200,
@@ -103,6 +130,19 @@ async function remove(req: Request, res: Response, next: NextFunction) {
   try {
     const { id } = req.validatedParams as { id: number };
     await organizerRolesService.deleteRole(req.organizerContext!, id);
+    await notifyOrganizerEvent(
+      req.organizerContext!.organizerId,
+      "organizer_role.deleted",
+      {
+        actorUserId: req.userId,
+        entityId: id,
+        metadata: {
+          organizerId: req.organizerContext!.organizerId,
+          roleId: id,
+        },
+        params: { roleId: id },
+      },
+    );
     return apiResponse.sendResponse(
       res,
       200,

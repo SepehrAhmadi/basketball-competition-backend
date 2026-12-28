@@ -8,7 +8,10 @@ export async function getOrganizationManagerUserIds(
 ): Promise<number[]> {
   if (organizationIds.length === 0) return [];
   const rows = await prisma.organizationManager.findMany({
-    where: { organizationId: { in: [...organizationIds] } },
+    where: {
+      organizationId: { in: [...organizationIds] },
+      user: { status: "ACTIVE" },
+    },
     select: { userId: true },
   });
   return [...new Set(rows.map((r) => r.userId))];
@@ -32,6 +35,7 @@ export async function getTeamStakeholderUserIds(
       where: {
         teamId,
         status: "ACTIVE",
+        user: { status: "ACTIVE" },
       },
       select: { userId: true },
     }),
@@ -57,7 +61,7 @@ export async function getLeagueTeamsStakeholderUserIds(
     select: {
       team: { select: { organizationId: true } },
       members: {
-        where: { status: "ACTIVE" },
+        where: { status: "ACTIVE", user: { status: "ACTIVE" } },
         select: { userId: true },
       },
     },
@@ -153,7 +157,10 @@ export async function getUserIdsFromTeamMembers(
 ): Promise<number[]> {
   if (teamMemberIds.length === 0) return [];
   const rows = await prisma.teamMember.findMany({
-    where: { id: { in: [...teamMemberIds] } },
+    where: {
+      id: { in: [...teamMemberIds] },
+      user: { status: "ACTIVE" },
+    },
     select: { userId: true },
   });
   return [...new Set(rows.map((r) => r.userId))];

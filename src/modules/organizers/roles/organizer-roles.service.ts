@@ -13,6 +13,7 @@ import {
   MAX_ROLES_PER_ORGANIZER,
 } from "../lib/organizer-rbac.rules.ts";
 import { syncOrganizerRoleSocketRooms } from "../../../realtime/socket.server.ts";
+import { expireStaleOrganizerInvites } from "../../requests/organizer-invite/organizer-invite-requests.service.ts";
 
 export interface ListOrganizerRolesQuery {
   search?: string;
@@ -279,17 +280,7 @@ async function deleteRole(ctx: OrganizerContext, roleId: number) {
 
   const now = new Date();
   // Expire stale pending invites first so already-expired invites never block deletion.
-  await prisma.organizerMemberInvite.updateMany({
-    where: {
-      organizerId: ctx.organizerId,
-      status: "PENDING",
-      expiresAt: { lte: now },
-    },
-    data: {
-      status: "EXPIRED",
-      pendingKey: null,
-    },
-  });
+  await expireStaleOrganizerInvites(now, { organizerId: ctx.organizerId });
 
   const [memberAssignmentsCount, pendingInviteAssignmentsCount] =
     await Promise.all([

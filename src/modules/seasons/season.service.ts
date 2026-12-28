@@ -53,7 +53,7 @@ async function listSeasons(
   const effectiveIsAdmin = scope.mode === "ORGANIZER" ? true : Boolean(isAdmin);
   let where: Prisma.SeasonWhereInput;
   if (!effectiveIsAdmin) {
-    where = { isActive: true };
+    where = { isActive: true, organizer: { status: "ACTIVE" } };
   } else if (status === "ACTIVE") {
     where = { isActive: true };
   } else if (status === "INACTIVE") {
@@ -99,12 +99,16 @@ async function getSeasonById(
   canSeeInactive = false,
   scope: TenantScope = LEGACY_ADMIN_SCOPE,
 ) {
-  const season = await prisma.season.findFirst({
-    where: { id: seasonId, ...organizerWhere(scope) },
-  });
-  if (!season) throw new AppError(404, messages.error.season.notFound);
   const effectiveCanSeeInactive =
     scope.mode === "ORGANIZER" ? true : canSeeInactive;
+  const season = await prisma.season.findFirst({
+    where: {
+      id: seasonId,
+      ...organizerWhere(scope),
+      ...(!effectiveCanSeeInactive ? { organizer: { status: "ACTIVE" } } : {}),
+    },
+  });
+  if (!season) throw new AppError(404, messages.error.season.notFound);
   if (!season.isActive && !effectiveCanSeeInactive)
     throw new AppError(404, messages.error.season.notFound);
   return toJalaliResponse(
@@ -183,7 +187,8 @@ async function updateSeason(
   const updated = await prisma.season.update({
     where: { id: seasonId },
     data: {
-      ...rest,
+      ...(rest.name !== undefined ? { name: rest.name } : {}),
+      ...(rest.isActive !== undefined ? { isActive: rest.isActive } : {}),
       ...(startDate !== undefined
         ? { startDate: jalaliToGregorian(startDate) }
         : {}),

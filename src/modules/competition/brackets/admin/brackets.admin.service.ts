@@ -389,6 +389,7 @@ async function createBracket(
         await lockGroups(
           tx,
           groupRows.map((g) => g.id),
+          leagueEditionId,
         );
         existing = await tx.bracket.findUnique({
           where: { leagueEditionId },
@@ -416,7 +417,7 @@ async function createBracket(
             select: { id: true },
           })
         ).map((t) => t.id);
-        await lockLeagueTeams(tx, editionTeamIds);
+        await lockLeagueTeams(tx, editionTeamIds, leagueEditionId);
         existing = await tx.bracket.findUnique({
           where: { leagueEditionId },
           select: { id: true },
@@ -551,11 +552,11 @@ async function updateRoundBestOf(
     });
     if (!edition) throw new AppError(404, messages.error.leagueEdition.notFound);
 
-    await lockBracket(tx, existing.id);
+    await lockBracket(tx, existing.id, leagueEditionId);
     const roundSeriesIds = existing.series
       .filter((s) => s.roundNumber === roundNumber)
       .map((s) => s.id);
-    await lockBracketSeries(tx, roundSeriesIds);
+    await lockBracketSeries(tx, roundSeriesIds, existing.id);
 
     const freshBracket = await loadBracketOrThrow(leagueEditionId, tx);
     const round = freshBracket.rounds.find(
@@ -633,8 +634,12 @@ async function swapSlots(
     });
     if (!edition) throw new AppError(404, messages.error.leagueEdition.notFound);
 
-    await lockBracket(tx, existing.id);
-    await lockBracketSeries(tx, [input.first.seriesId, input.second.seriesId]);
+    await lockBracket(tx, existing.id, leagueEditionId);
+    await lockBracketSeries(
+      tx,
+      [input.first.seriesId, input.second.seriesId],
+      existing.id,
+    );
 
     const freshBracket = await loadBracketOrThrow(leagueEditionId, tx);
     const firstSeries = freshBracket.series.find(
@@ -757,7 +762,7 @@ async function updateBracketStatus(
     });
     if (!edition) throw new AppError(404, messages.error.leagueEdition.notFound);
 
-    await lockBracket(tx, existing.id);
+    await lockBracket(tx, existing.id, leagueEditionId);
     const freshBracket = await loadBracketOrThrow(leagueEditionId, tx);
     const hasStartedBracketGames = freshBracket.series.some((s) =>
       s.games.some((g) => g.status === "LIVE" || g.status === "FINISHED"),
@@ -813,7 +818,7 @@ async function deleteBracket(
     });
     if (!edition) throw new AppError(404, messages.error.leagueEdition.notFound);
 
-    await lockBracket(tx, existing.id);
+    await lockBracket(tx, existing.id, leagueEditionId);
     const seriesRows = await tx.bracketSeries.findMany({
       where: { bracketId: existing.id },
       select: { id: true },
@@ -821,6 +826,7 @@ async function deleteBracket(
     await lockBracketSeries(
       tx,
       seriesRows.map((s) => s.id),
+      existing.id,
     );
 
     const startedCount = await tx.game.count({

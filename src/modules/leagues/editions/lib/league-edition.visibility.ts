@@ -13,13 +13,13 @@ export function isEditionPubliclyVisible(
   edition: {
     status: string;
     series: { status: string };
-    organizer?: { status: string };
+    organizer: { status: string };
   },
   _actor?: Actor,
 ): boolean {
   return (
     edition.status !== "INACTIVE" &&
     edition.series.status === "ACTIVE" &&
-    (edition.organizer === undefined || edition.organizer.status === "ACTIVE")
+    edition.organizer.status === "ACTIVE"
   );
 }

@@ -26,18 +26,18 @@ import type { HomeQuery } from "./home.validation.ts";
 async function loadOrganizerSeason(organizerId: number, seasonId?: number) {
   if (seasonId !== undefined) {
     return prisma.season.findFirst({
-      where: { id: seasonId, organizerId },
+      where: { id: seasonId, organizerId, organizer: { status: "ACTIVE" } },
       select: { id: true, name: true },
     });
   }
   const active = await prisma.season.findFirst({
-    where: { organizerId, isActive: true },
+    where: { organizerId, isActive: true, organizer: { status: "ACTIVE" } },
     orderBy: [{ startDate: "desc" }, { id: "desc" }],
     select: { id: true, name: true },
   });
   if (active) return active;
   return prisma.season.findFirst({
-    where: { organizerId },
+    where: { organizerId, organizer: { status: "ACTIVE" } },
     orderBy: [{ startDate: "desc" }, { id: "desc" }],
     select: { id: true, name: true },
   });

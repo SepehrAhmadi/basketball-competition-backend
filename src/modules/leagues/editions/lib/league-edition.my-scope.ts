@@ -73,6 +73,7 @@ export function myEditionsWhere(
 
   const baseFilter: Prisma.LeagueEditionWhereInput = {
     series: seriesWhere,
+    organizer: { status: "ACTIVE" },
     ...(filter.seriesId !== undefined ? { seriesId: filter.seriesId } : {}),
     ...(Object.keys(cutoffFilter).length > 0
       ? { ageCategoryCutoff: cutoffFilter }

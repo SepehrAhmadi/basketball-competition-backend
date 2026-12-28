@@ -29,7 +29,7 @@ async function getPublicSeries(
   if (!leagueSeries) throw new AppError(404, messages.error.leagueSeries.notFound);
   const [seasons, editions] = await Promise.all([
     prisma.season.findMany({
-      where: { isActive: true },
+      where: { isActive: true, organizerId: leagueSeries.organizerId },
       orderBy: [{ startDate: "desc" }, { id: "desc" }],
       select: { id: true, name: true, startDate: true },
     }),
@@ -113,35 +113,55 @@ async function listPublicSeries(
   actor: Actor,
 ) {
   const seasons = await prisma.season.findMany({
-    where: { isActive: true },
+    where: { isActive: true, organizer: { status: "ACTIVE" } },
     orderBy: [{ startDate: "desc" }, { id: "desc" }],
-    select: { id: true, name: true },
+    select: { id: true, name: true, organizerId: true },
   });
-  const latestSeason = seasons[0] ?? null;
+  const latestSeasonByOrganizer = new Map<number, { id: number; name: string }>();
+  for (const season of seasons) {
+    if (!latestSeasonByOrganizer.has(season.organizerId)) {
+      latestSeasonByOrganizer.set(season.organizerId, {
+        id: season.id,
+        name: season.name,
+      });
+    }
+  }
+  const latestPairs = [...latestSeasonByOrganizer.entries()];
 
   const editionPublicFilter = publicEditionWhere(actor);
   let statusFilter: Prisma.LeagueSeriesWhereInput = {};
   if (query.status) {
-    if (!latestSeason) {
+    if (latestPairs.length === 0) {
       statusFilter = query.status === "NOT_HELD" ? {} : { id: { in: [] } };
     } else if (query.status === "NOT_HELD") {
+      const organizerIdsWithSeason = latestPairs.map(([orgId]) => orgId);
       statusFilter = {
-        editions: {
-          none: {
-            ...editionPublicFilter,
-            ageCategoryCutoff: { seasonId: latestSeason.id },
-          },
-        },
+        OR: [
+          { organizerId: { notIn: organizerIdsWithSeason } },
+          ...latestPairs.map(([organizerId, season]) => ({
+            organizerId,
+            editions: {
+              none: {
+                ...editionPublicFilter,
+                ageCategoryCutoff: { seasonId: season.id },
+              },
+            },
+          })),
+        ],
       };
     } else {
+      const editionStatus = query.status;
       statusFilter = {
-        editions: {
-          some: {
-            ...editionPublicFilter,
-            status: query.status,
-            ageCategoryCutoff: { seasonId: latestSeason.id },
+        OR: latestPairs.map(([organizerId, season]) => ({
+          organizerId,
+          editions: {
+            some: {
+              ...editionPublicFilter,
+              status: editionStatus,
+              ageCategoryCutoff: { seasonId: season.id },
+            },
           },
-        },
+        })),
       };
     }
   }
@@ -162,6 +182,7 @@ async function listPublicSeries(
       take: query.pageSize,
       select: {
         id: true,
+        organizerId: true,
         name: true,
         logoUrl: true,
         ageCategory: { select: { id: true, name: true } },
@@ -220,8 +241,9 @@ async function listPublicSeries(
   );
 
   return {
-    items: series.map((item) =>
-      toPublicSeriesItem(item, {
+    items: series.map((item) => {
+      const latestSeason = latestSeasonByOrganizer.get(item.organizerId) ?? null;
+      return toPublicSeriesItem(item, {
         editionsCount: countBySeries.get(item.id) ?? 0,
         latestSeason,
         latestSeasonEdition: latestSeason
@@ -248,9 +270,8 @@ async function listPublicSeries(
               season: editionsBySeries.get(item.id)![0]!.ageCategoryCutoff.season,
             }
           : null,
-      }),
-    ),
-    latestSeason,
+      });
+    }),
     total,
     page: query.page,
     pageSize: query.pageSize,

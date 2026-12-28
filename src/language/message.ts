@@ -118,6 +118,8 @@ export const messages = {
       transferToSelfNotAllowed: "شما هم‌اکنون مالک این برگزارکننده هستید",
       transferTargetLimitReached:
         "کاربر مقصد به حداکثر تعداد مجاز مالکیت برگزارکننده رسیده است",
+      ownershipConflict:
+        "تغییر هم‌زمان مالکیت برگزارکننده رخ داد؛ لطفاً صفحه را تازه‌سازی کنید و دوباره تلاش کنید",
     },
     organizerInvite: {
       notFound: "دعوت‌نامه همکاری یافت نشد",
@@ -337,6 +339,7 @@ export const messages = {
     },
     upload: {
       largeFile: "فایل بسیار بزرگ است",
+      invalidFileType: "فرمت یا محتوای فایل نامعتبر است",
     },
     user: {
       notFound: "کاربر یافت نشد",
@@ -344,6 +347,8 @@ export const messages = {
       notDeleted: "این کاربر حذف نشده است",
       inOpenLeague:
         "این کاربر در لیگی که در حال ثبت‌نام یا فعال است عضو تیم می‌باشد و قابل حذف نیست",
+      isOrganizerOwner:
+        "این کاربر مالک یک یا چند برگزارکننده فعال است؛ ابتدا مالکیت برگزارکننده را منتقل کنید",
       restoreFieldsRequired:
         "برای بازیابی کاربر، وارد کردن شماره تلفن، ایمیل و کد ملی الزامی است",
       currentPasswordIncorrect: "رمز عبور فعلی نادرست است",

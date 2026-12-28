@@ -1,5 +1,8 @@
 import prisma from "../config/db.config.ts";
-import type { PlatformAdminStatus } from "../prisma/generated/prisma/enums.ts";
+import type {
+  PlatformAdminStatus,
+  UserStatus,
+} from "../prisma/generated/prisma/enums.ts";
 import {
   expandPlatformPermissions,
   PLATFORM_PERMISSION_CODES,
@@ -32,6 +35,7 @@ export interface PlatformAdminRecord {
   userId: number;
   isSuperAdmin: boolean;
   status: PlatformAdminStatus;
+  user: { status: UserStatus };
   roles: PlatformAdminRoleRecord[];
 }
 
@@ -78,6 +82,7 @@ export const loadPlatformAdminRecord: PlatformAdminContextLoader = async (
       userId: true,
       isSuperAdmin: true,
       status: true,
+      user: { select: { status: true } },
       roles: {
         orderBy: { assignedAt: "asc" },
         select: {

@@ -33,6 +33,10 @@ export function createResolveOrganizerContext(
         return next(new AppError(403, messages.error.organizer.notMember));
       }
 
+      if (membership.user.status !== "ACTIVE") {
+        return next(new AppError(403, messages.error.auth.accountNotActive));
+      }
+
       if (membership.organizer.status !== "ACTIVE") {
         return next(new AppError(403, messages.error.organizer.suspended));
       }

@@ -97,10 +97,11 @@ export async function lockLeagueEdition(
 export async function lockLeagueTeams(
   tx: TransactionClient,
   leagueTeamIds: number[],
+  leagueEditionId: number,
 ): Promise<void> {
   const ids = [...new Set(leagueTeamIds)].sort((a, b) => a - b);
   if (ids.length === 0) return;
   await tx.$queryRaw(
-    Prisma.sql`SELECT id FROM league_teams WHERE id IN (${Prisma.join(ids)}) ORDER BY id FOR UPDATE`,
+    Prisma.sql`SELECT id FROM league_teams WHERE id IN (${Prisma.join(ids)}) AND league_edition_id = ${leagueEditionId} ORDER BY id FOR UPDATE`,
   );
 }

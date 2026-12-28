@@ -77,10 +77,15 @@ async function getPlayerGameLog(
   if (!user || user.status === "DELETED") {
     throw new AppError(404, messages.error.user.notFound);
   }
-  return queryPlayerGameLog(userId, toScopeFilter(query), {
-    page: query.page,
-    pageSize: query.pageSize,
-  });
+  return queryPlayerGameLog(
+    userId,
+    toScopeFilter(query),
+    {
+      page: query.page,
+      pageSize: query.pageSize,
+    },
+    { includeDraftAndInactive: true },
+  );
 }
 
 async function getTeamsReport(query: AdminTeamsReportQuery) {

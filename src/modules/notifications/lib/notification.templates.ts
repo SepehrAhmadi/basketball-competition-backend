@@ -879,6 +879,39 @@ export const ORGANIZER_NOTIFICATION_TEMPLATES = {
       message: `درخواست ثبت‌نام تیم «${p.teamName}» برای دوره «${p.leagueName}» ارسال شد و در انتظار بررسی است.`,
     }),
   },
+  "league_registration.approved": {
+    requiredPermission: "league-registrations.view" as const,
+    action: "accept" as const,
+    entityType: "LEAGUE_REGISTRATION_REQUEST",
+    render: (p: { teamName: string; leagueName: string }) => ({
+      title: "درخواست ثبت‌نام تایید شد",
+      message: `درخواست ثبت‌نام تیم «${p.teamName}» در دوره «${p.leagueName}» تایید شد.`,
+    }),
+  },
+  "league_registration.rejected": {
+    requiredPermission: "league-registrations.view" as const,
+    action: "reject" as const,
+    entityType: "LEAGUE_REGISTRATION_REQUEST",
+    render: (p: {
+      teamName: string;
+      leagueName: string;
+      responseNote?: string | null;
+    }) => ({
+      title: "درخواست ثبت‌نام رد شد",
+      message: p.responseNote
+        ? `درخواست ثبت‌نام تیم «${p.teamName}» در دوره «${p.leagueName}» رد شد. دلیل: ${p.responseNote}`
+        : `درخواست ثبت‌نام تیم «${p.teamName}» در دوره «${p.leagueName}» رد شد.`,
+    }),
+  },
+  "league_registration.canceled": {
+    requiredPermission: "league-registrations.view" as const,
+    action: "cancel" as const,
+    entityType: "LEAGUE_REGISTRATION_REQUEST",
+    render: (p: { teamName: string; leagueName: string }) => ({
+      title: "درخواست ثبت‌نام لغو شد",
+      message: `درخواست ثبت‌نام تیم «${p.teamName}» برای دوره «${p.leagueName}» توسط باشگاه لغو شد.`,
+    }),
+  },
   "league_invite.sent": {
     requiredPermission: "league-teams.view" as const,
     action: "invite" as const,
@@ -1230,6 +1263,33 @@ export const ORGANIZER_NOTIFICATION_TEMPLATES = {
     render: (p: { newOwnerName: string }) => ({
       title: "مالکیت برگزارکننده منتقل شد",
       message: `مالکیت برگزارکننده به «${p.newOwnerName}» منتقل شد.`,
+    }),
+  },
+  "organizer_role.created": {
+    requiredPermission: "organizer.roles.view" as const,
+    action: "create" as const,
+    entityType: "ORGANIZER_ROLE",
+    render: (p: { roleName: string }) => ({
+      title: "نقش جدید برگزارکننده ایجاد شد",
+      message: `نقش «${p.roleName}» در برگزارکننده ایجاد شد.`,
+    }),
+  },
+  "organizer_role.updated": {
+    requiredPermission: "organizer.roles.view" as const,
+    action: "update" as const,
+    entityType: "ORGANIZER_ROLE",
+    render: (p: { roleName: string }) => ({
+      title: "نقش برگزارکننده ویرایش شد",
+      message: `اطلاعات یا دسترسی‌های نقش «${p.roleName}» به‌روزرسانی شد.`,
+    }),
+  },
+  "organizer_role.deleted": {
+    requiredPermission: "organizer.roles.view" as const,
+    action: "delete" as const,
+    entityType: "ORGANIZER_ROLE",
+    render: (p: { roleId: number }) => ({
+      title: "نقش برگزارکننده حذف شد",
+      message: `نقش با شناسه #${p.roleId} از برگزارکننده حذف شد.`,
     }),
   },
 } as const satisfies Record<string, OrganizerTemplateEntry<any>>;

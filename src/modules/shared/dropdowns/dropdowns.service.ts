@@ -189,7 +189,10 @@ async function getSeasonsDropdown(
 }
 
 async function getPublicSeasonsDropdown(query: SearchQuery) {
-  const where: Prisma.SeasonWhereInput = { isActive: true };
+  const where: Prisma.SeasonWhereInput = {
+    isActive: true,
+    organizer: { status: "ACTIVE" },
+  };
   if (query.search?.trim()) where.name = { contains: query.search.trim() };
   const [items, total] = await prisma.$transaction([
     prisma.season.findMany({
@@ -197,12 +200,17 @@ async function getPublicSeasonsDropdown(query: SearchQuery) {
       orderBy: [{ startDate: "desc" }, { id: "desc" }],
       skip: (query.page - 1) * query.pageSize,
       take: query.pageSize,
-      select: { id: true, name: true, isActive: true },
+      select: { id: true, name: true, isActive: true, organizerId: true },
     }),
     prisma.season.count({ where }),
   ]);
   return {
-    items: items.map((season) => ({ value: season.id, label: season.name, isActive: season.isActive })),
+    items: items.map((season) => ({
+      value: season.id,
+      label: season.name,
+      isActive: season.isActive,
+      organizerId: season.organizerId,
+    })),
     total,
     page: query.page,
     pageSize: query.pageSize,

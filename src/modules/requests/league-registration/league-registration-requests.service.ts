@@ -59,6 +59,7 @@ async function createRequest(
 
   await expireStaleLeagueRegistrationRequests(new Date(), {
     leagueEditionId: editionId,
+    organizationId: { in: [...actor.managedOrgIds] },
   });
 
   const leagueEdition = await loadLeagueEditionContext(editionId, actor);
@@ -184,6 +185,7 @@ async function listMyEditionRequests(editionId: number, actor: Actor) {
 
   await expireStaleLeagueRegistrationRequests(new Date(), {
     leagueEditionId: editionId,
+    organizationId: { in: [...actor.managedOrgIds] },
   });
 
   const rows = await prisma.leagueRegistrationRequest.findMany({

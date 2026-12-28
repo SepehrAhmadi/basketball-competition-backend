@@ -351,7 +351,7 @@ async function assignTeam(
   let assignment: { changed: boolean; previousGroupId: number | null };
   try {
     assignment = await runReadCommittedTransaction(async (tx) => {
-      await lockLeagueTeams(tx, [leagueTeamId]);
+      await lockLeagueTeams(tx, [leagueTeamId], leagueEditionId);
       const activeCount = await tx.leagueTeam.count({
         where: { id: leagueTeamId, leagueEditionId, status: "ACTIVE" },
       });
@@ -368,7 +368,7 @@ async function assignTeam(
         before && before.groupId !== groupId
           ? [groupId, before.groupId]
           : [groupId];
-      await lockGroups(tx, groupIdsToLock);
+      await lockGroups(tx, groupIdsToLock, leagueEditionId);
 
       // 3. Re-read after acquiring locks: the team may have moved meanwhile.
       const existing = await tx.groupTeam.findUnique({
@@ -431,8 +431,8 @@ async function removeTeam(
   );
   await assertNoBracket(leagueEditionId);
   await runReadCommittedTransaction(async (tx) => {
-    await lockLeagueTeams(tx, [leagueTeamId]);
-    await lockGroups(tx, [groupId]);
+    await lockLeagueTeams(tx, [leagueTeamId], leagueEditionId);
+    await lockGroups(tx, [groupId], leagueEditionId);
     await assertNoBracket(leagueEditionId, tx);
     await assertGroupHasNoGames(groupId, tx);
     const row = await tx.groupTeam.findFirst({

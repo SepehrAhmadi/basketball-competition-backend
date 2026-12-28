@@ -212,6 +212,7 @@ async function listMyTeams(editionId: number, actor: Actor) {
   if (actor.managedOrgIds.size > 0) {
     await expireStaleLeagueRegistrationRequests(new Date(), {
       leagueEditionId: editionId,
+      organizationId: { in: [...actor.managedOrgIds] },
     });
   }
 

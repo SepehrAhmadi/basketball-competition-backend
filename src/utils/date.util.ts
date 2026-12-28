@@ -56,6 +56,20 @@ export function tehranDayStart(now: Date = new Date()): Date {
   return new Date(`${todayInTehran(now)}T00:00:00Z`);
 }
 
+/** Start of the UTC calendar day (00:00:00.000Z) for raw SQL DATE comparisons. */
+export function dateDayStart(date: Date): Date {
+  return new Date(
+    Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate(), 0, 0, 0, 0),
+  );
+}
+
+/** End of the UTC calendar day (23:59:59.999Z) for raw SQL DATE comparisons. */
+export function dateDayEnd(date: Date): Date {
+  return new Date(
+    Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate(), 23, 59, 59, 999),
+  );
+}
+
 /**
  * Converts a Jalali YYYY/MM/DD string into a UTC Date representing the
  * start (00:00:00.000) or end (23:59:59.999) of that day in Asia/Tehran.

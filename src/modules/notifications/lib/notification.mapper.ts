@@ -42,7 +42,7 @@ export function toNotificationPayload(
     title: row.title,
     message: row.message,
     metadata:
-      row.metadata && typeof row.metadata === "object"
+      row.metadata && typeof row.metadata === "object" && !Array.isArray(row.metadata)
         ? (row.metadata as Record<string, unknown>)
         : null,
     isRead,

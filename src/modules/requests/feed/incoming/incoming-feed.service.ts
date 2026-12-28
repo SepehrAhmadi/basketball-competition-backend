@@ -133,6 +133,7 @@ async function listIncomingFeed(input: IncomingFeedQueryInput, actor: Actor) {
       {
         page: input.page,
         pageSize: input.pageSize,
+        organizationId: input.organizationId,
         status: mappedStatus,
       },
       actor,
@@ -140,6 +141,15 @@ async function listIncomingFeed(input: IncomingFeedQueryInput, actor: Actor) {
   }
 
   if (effectiveType === "ORGANIZER_INVITE") {
+    if (input.organizationId !== undefined) {
+      return {
+        items: [],
+        total: 0,
+        pendingCount: 0,
+        page: input.page,
+        pageSize: input.pageSize,
+      };
+    }
     const mappedStatus =
       input.status === "APPROVED" ? "ACCEPTED" : input.status;
     return organizerInvitesService.listIncomingForUser(userId, {

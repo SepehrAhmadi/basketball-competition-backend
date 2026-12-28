@@ -16,7 +16,6 @@ import {
   isOrganizerInviteExpired,
   remainingOrganizerInviteDays,
 } from "./lib/organizer-invite-request.rules.ts";
-import { syncOrganizerSocketRooms } from "../../../realtime/socket.server.ts";
 import {
   notifyOrganizerEvent,
   notifyUserEvent,
@@ -114,8 +113,8 @@ export async function expireStaleOrganizerInvites(
       id: true,
       organizerId: true,
       targetUserId: true,
-      organizer: { select: { name: true } },
-      targetUser: { select: { fullName: true } },
+      organizer: { select: { name: true, status: true } },
+      targetUser: { select: { fullName: true, status: true } },
     },
   });
   if (candidates.length === 0) return 0;
@@ -132,20 +131,28 @@ export async function expireStaleOrganizerInvites(
     if (claimed.count === 0) continue;
     expiredCount += 1;
 
+    if (candidate.organizer.status !== "ACTIVE") {
+      continue;
+    }
+
     await Promise.all([
-      notifyUserEvent("organizer_invite.expired", {
-        recipientUserIds: [candidate.targetUserId],
-        actorUserId: null,
-        entityId: candidate.id,
-        metadata: {
-          inviteId: candidate.id,
-          organizerId: candidate.organizerId,
-          route: "/profile?tab=requests",
-        },
-        params: {
-          organizerName: candidate.organizer.name,
-        },
-      }),
+      ...(candidate.targetUser.status === "ACTIVE"
+        ? [
+            notifyUserEvent("organizer_invite.expired", {
+              recipientUserIds: [candidate.targetUserId],
+              actorUserId: null,
+              entityId: candidate.id,
+              metadata: {
+                inviteId: candidate.id,
+                organizerId: candidate.organizerId,
+                route: "/profile?tab=requests",
+              },
+              params: {
+                organizerName: candidate.organizer.name,
+              },
+            }),
+          ]
+        : []),
       notifyOrganizerEvent(candidate.organizerId, "organizer_invite.expired", {
         actorUserId: null,
         entityId: candidate.id,
@@ -379,10 +386,7 @@ async function cancelInvite(ctx: OrganizerContext, inviteId: number) {
 
   const now = new Date();
   if (isOrganizerInviteExpired(row, now)) {
-    await prisma.organizerMemberInvite.updateMany({
-      where: { id: row.id, status: "PENDING" },
-      data: { status: "EXPIRED", pendingKey: null },
-    });
+    await expireStaleOrganizerInvites(now, { organizerId: ctx.organizerId });
     throw new AppError(409, messages.error.organizerInvite.expired);
   }
 
@@ -489,10 +493,7 @@ async function acceptInvite(requestId: number, userId: number) {
 
   const now = new Date();
   if (isOrganizerInviteExpired(row, now)) {
-    await prisma.organizerMemberInvite.updateMany({
-      where: { id: row.id, status: "PENDING" },
-      data: { status: "EXPIRED", pendingKey: null },
-    });
+    await expireStaleOrganizerInvites(now, { targetUserId: userId });
     throw new AppError(409, messages.error.organizerInvite.expired);
   }
 
@@ -512,8 +513,30 @@ async function acceptInvite(requestId: number, userId: number) {
 
   const { updatedInvite, createdMember } = await prisma.$transaction(
     async (tx) => {
+      const [freshOrg, freshUser] = await Promise.all([
+        tx.organizer.findUnique({
+          where: { id: row.organizerId },
+          select: { status: true },
+        }),
+        tx.user.findUnique({
+          where: { id: userId },
+          select: { status: true },
+        }),
+      ]);
+      if (!freshOrg || freshOrg.status !== "ACTIVE") {
+        throw new AppError(409, messages.error.organizerInvite.organizerSuspended);
+      }
+      if (!freshUser || freshUser.status !== "ACTIVE") {
+        throw new AppError(403, messages.error.organizerMember.userNotActive);
+      }
+
       const claimed = await tx.organizerMemberInvite.updateMany({
-        where: { id: row.id, targetUserId: userId, status: "PENDING" },
+        where: {
+          id: row.id,
+          targetUserId: userId,
+          status: "PENDING",
+          OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+        },
         data: {
           status: "ACCEPTED",
           pendingKey: null,
@@ -541,7 +564,7 @@ async function acceptInvite(requestId: number, userId: number) {
         where: { organizerId: row.organizerId, id: { in: roleIds } },
         select: { id: true },
       });
-      if (validRoles.length === 0) {
+      if (validRoles.length !== roleIds.length) {
         throw new AppError(409, messages.error.organizerInvite.invalidRoles);
       }
 
@@ -590,8 +613,6 @@ async function acceptInvite(requestId: number, userId: number) {
     },
   );
 
-  await syncOrganizerSocketRooms(row.organizerId, userId);
-
   return {
     request: toOrganizerInviteItem(updatedInvite, {
       viewerUserId: userId,
@@ -622,15 +643,17 @@ async function rejectInvite(
 
   const now = new Date();
   if (isOrganizerInviteExpired(row, now)) {
-    await prisma.organizerMemberInvite.updateMany({
-      where: { id: row.id, status: "PENDING" },
-      data: { status: "EXPIRED", pendingKey: null },
-    });
+    await expireStaleOrganizerInvites(now, { targetUserId: userId });
     throw new AppError(409, messages.error.organizerInvite.expired);
   }
 
   const claimed = await prisma.organizerMemberInvite.updateMany({
-    where: { id: row.id, targetUserId: userId, status: "PENDING" },
+    where: {
+      id: row.id,
+      targetUserId: userId,
+      status: "PENDING",
+      OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+    },
     data: {
       status: "REJECTED",
       pendingKey: null,

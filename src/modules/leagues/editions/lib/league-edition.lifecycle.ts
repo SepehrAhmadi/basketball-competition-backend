@@ -99,6 +99,7 @@ export async function processPreDeadlineRosterReminders(
     where: {
       status: "REGISTRATION",
       rosterDeadline: { gte: todayStart },
+      organizer: { status: "ACTIVE" },
     },
     select: {
       id: true,
@@ -245,6 +246,7 @@ export async function advanceExpiredRegistrations(
     where: {
       status: "REGISTRATION",
       rosterDeadline: { lt: expiredBefore },
+      organizer: { status: "ACTIVE" },
     },
     select: {
       id: true,
@@ -391,63 +393,72 @@ export async function advanceExpiredRegistrations(
 
   if (promotable.length === 0) return 0;
 
-  const result = await prisma.leagueEdition.updateMany({
-    where: { id: { in: promotable }, status: "REGISTRATION" },
-    data: { status: "ACTIVE" },
-  });
-
-  if (result.count > 0) {
-    await expireStaleLeagueRegistrationRequests(now, {
-      leagueEditionId: { in: promotable },
+  let promotedCount = 0;
+  for (const editionId of promotable) {
+    const claimed = await prisma.leagueEdition.updateMany({
+      where: { id: editionId, status: "REGISTRATION" },
+      data: { status: "ACTIVE" },
     });
+    if (claimed.count !== 1) continue;
+    promotedCount += 1;
 
-    for (const editionId of promotable) {
-      const ed = editionById.get(editionId);
-      await Promise.all([
-        notifyAdminEvent("league_edition.auto_activated", {
-          actorUserId: null,
-          entityId: editionId,
-          metadata: { editionId, status: "ACTIVE", automated: true },
-          params: { editionId },
-        }),
-        ...(ed
-          ? [
-              notifyOrganizerEvent(
-                ed.organizerId,
-                "league_edition.auto_activated",
-                {
-                  actorUserId: null,
-                  entityId: editionId,
-                  metadata: {
-                    organizerId: ed.organizerId,
-                    editionId,
-                    status: "ACTIVE",
-                    automated: true,
-                  },
-                  params: { editionId },
-                },
-              ),
-            ]
-          : []),
-      ]);
-      const { userIds, leagueName } =
-        await getLeagueEditionStakeholderUserIds(editionId);
-      await notifyUserEvent("league_edition.status_updated", {
-        recipientUserIds: userIds,
-        actorUserId: null,
-        entityId: editionId,
-        metadata: {
-          editionId,
-          ...(ed ? { organizerId: ed.organizerId } : {}),
-          status: "ACTIVE",
-          automated: true,
-        },
-        params: { leagueName, status: "ACTIVE" },
-      });
-    }
+    await expireStaleLeagueRegistrationRequests(now, {
+      leagueEditionId: editionId,
+    });
+    await notifyEditionAutoActivated(
+      editionId,
+      editionById.get(editionId)?.organizerId,
+    );
   }
 
-  return result.count;
+  return promotedCount;
+}
+
+async function notifyEditionAutoActivated(
+  editionId: number,
+  organizerId?: number,
+): Promise<void> {
+  await Promise.all([
+    notifyAdminEvent("league_edition.auto_activated", {
+      actorUserId: null,
+      entityId: editionId,
+      metadata: { editionId, status: "ACTIVE", automated: true },
+      params: { editionId },
+    }),
+    ...(organizerId !== undefined
+      ? [
+          notifyOrganizerEvent(
+            organizerId,
+            "league_edition.auto_activated",
+            {
+              actorUserId: null,
+              entityId: editionId,
+              metadata: {
+                organizerId,
+                editionId,
+                status: "ACTIVE",
+                automated: true,
+              },
+              params: { editionId },
+            },
+          ),
+        ]
+      : []),
+  ]);
+  const { userIds, leagueName } =
+    await getLeagueEditionStakeholderUserIds(editionId);
+  await notifyUserEvent("league_edition.status_updated", {
+    recipientUserIds: userIds,
+    actorUserId: null,
+    entityId: editionId,
+    metadata: {
+      editionId,
+      ...(organizerId !== undefined ? { organizerId } : {}),
+      status: "ACTIVE",
+      automated: true,
+    },
+    params: { leagueName, status: "ACTIVE" },
+  });
 }
 
 /**
@@ -460,7 +471,7 @@ export async function advanceLeagueEditionIfExpired(
 ): Promise<void> {
   const leagueEdition = await prisma.leagueEdition.findUnique({
     where: { id: leagueEditionId },
-    select: { id: true, status: true, rosterDeadline: true },
+    select: { id: true, organizerId: true, status: true, rosterDeadline: true },
   });
   if (
     !leagueEdition ||
@@ -478,5 +489,9 @@ export async function advanceLeagueEditionIfExpired(
     await expireStaleLeagueRegistrationRequests(now, {
       leagueEditionId: leagueEdition.id,
     });
+    await notifyEditionAutoActivated(
+      leagueEdition.id,
+      leagueEdition.organizerId,
+    );
   }
 }

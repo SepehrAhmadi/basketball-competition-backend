@@ -25,12 +25,11 @@ export function registerProcessHandlers(server: http.Server): void {
     forceTimer.unref?.();
 
     try {
-      const stopJobsPromise = stopBackgroundJobs();
+      await stopBackgroundJobs();
       await closeSocket();
       await new Promise<void>((resolve) => {
         server.close(() => resolve());
       });
-      await stopJobsPromise;
       await prisma.$disconnect();
     } catch (err) {
       logger.error({ err, signal }, "Error during graceful shutdown");

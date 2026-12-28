@@ -6,6 +6,7 @@ import {
   unwrap,
   type CompetitionEdition,
 } from "../../lib/competition.access.ts";
+import { isEditionPubliclyVisible } from "../../../leagues/editions/lib/league-edition.visibility.ts";
 import { lockBracketSeries, lockGame } from "../../lib/competition.locks.ts";
 import { loadGame } from "../../games/lib/games.access.ts";
 import {
@@ -102,7 +103,7 @@ async function buildAdminPayload(
     dependentSeriesIds,
   });
 
-  if (broadcastReason) {
+  if (broadcastReason && isEditionPubliclyVisible(leagueEdition)) {
     const timestamp = new Date().toISOString();
     if (hasGameLiveSubscribers(game.id)) {
       const publicScoresheet = toPublicScoresheet({
@@ -181,7 +182,7 @@ async function updateLineup(
   });
 
   await runReadCommittedTransaction(async (tx) => {
-    await lockGame(tx, gameId);
+    await lockGame(tx, gameId, leagueEditionId);
     const game = await tx.game.findFirst({
       where: { id: gameId, leagueEditionId },
       include: gameInclude,
@@ -350,7 +351,7 @@ async function updatePeriod(
   });
 
   await runReadCommittedTransaction(async (tx) => {
-    await lockGame(tx, gameId);
+    await lockGame(tx, gameId, leagueEditionId);
     const game = await tx.game.findFirst({
       where: { id: gameId, leagueEditionId },
       include: gameInclude,
@@ -392,7 +393,7 @@ async function recordEvent(
   });
 
   await runReadCommittedTransaction(async (tx) => {
-    await lockGame(tx, gameId);
+    await lockGame(tx, gameId, leagueEditionId);
     const game = await tx.game.findFirst({
       where: { id: gameId, leagueEditionId },
       include: gameInclude,
@@ -508,7 +509,7 @@ async function deleteEvent(
   });
 
   await runReadCommittedTransaction(async (tx) => {
-    await lockGame(tx, gameId);
+    await lockGame(tx, gameId, leagueEditionId);
     const game = await tx.game.findFirst({
       where: { id: gameId, leagueEditionId },
       include: gameInclude,
@@ -607,17 +608,18 @@ async function finishFromScoresheet(
     if (preGame.bracketSeriesId !== null) {
       const ref = await tx.bracketSeries.findUnique({
         where: { id: preGame.bracketSeriesId },
-        select: { id: true, nextSeriesId: true },
+        select: { id: true, bracketId: true, nextSeriesId: true },
       });
       if (ref) {
         await lockBracketSeries(
           tx,
           ref.nextSeriesId ? [ref.id, ref.nextSeriesId] : [ref.id],
+          ref.bracketId,
         );
       }
     }
 
-    await lockGame(tx, gameId);
+    await lockGame(tx, gameId, leagueEditionId);
     const freshGame = await tx.game.findFirst({
       where: { id: gameId, leagueEditionId },
       include: gameInclude,
@@ -697,7 +699,7 @@ async function saveManualStats(
   });
 
   await runReadCommittedTransaction(async (tx) => {
-    await lockGame(tx, gameId);
+    await lockGame(tx, gameId, leagueEditionId);
     const game = await tx.game.findFirst({
       where: { id: gameId, leagueEditionId },
       include: gameInclude,

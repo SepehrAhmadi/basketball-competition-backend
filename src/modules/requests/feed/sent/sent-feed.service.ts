@@ -85,7 +85,17 @@ async function listSentFeed(input: SentFeedQueryInput, actor: Actor) {
       );
     }
 
-    await expireStaleLeagueRegistrationRequests(new Date());
+    if (actor.isAdmin) {
+      await expireStaleLeagueRegistrationRequests(new Date());
+    } else if (actor.managedOrgIds.size > 0) {
+      await expireStaleLeagueRegistrationRequests(new Date(), {
+        organizationId: { in: [...actor.managedOrgIds] },
+      });
+    } else if (actor.userId !== null) {
+      await expireStaleLeagueRegistrationRequests(new Date(), {
+        requestedByUserId: actor.userId,
+      });
+    }
     const where = await buildLeagueRegistrationPrismaWhere(filters, actor);
     if (!where) {
       return {
